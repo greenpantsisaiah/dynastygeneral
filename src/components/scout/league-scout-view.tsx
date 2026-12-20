@@ -164,6 +164,7 @@ export function TeamScoutCard({ t, totalTeams, thisSeason }: { t: ScoutTeam; tot
 export function tradeNote(trade: LeagueScout["trade"]): string | null {
   if (trade.open) return null;
   if (trade.reason === "best_ball") return "Best ball has no trades, so each card reads the build only.";
+  if (trade.reason === "trades_off") return "This league has trades turned off, so each card reads the build only.";
   return trade.reopens
     ? `Trades are closed in this league until after ${trade.reopens}. These are the moves for when they reopen.`
     : "The trade deadline has passed in this league, so the cards read each build without trade moves.";

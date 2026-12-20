@@ -240,6 +240,12 @@ export interface WaiverClaim {
   /** This week's waiver run is over: the add is a free-agent add now, not a bid (claimTiming, issue #796). */
   addNow?: boolean;
   /**
+   * The add was dropped inside the league's waiver_clear_days: he stays on waivers until this day
+   * (onWaiversMap, #849), so claimTiming never turns the claim into "add now" before it, and the
+   * chip says he clears then.
+   */
+  onWaiversUntil?: { at: string; label: string } | null;
+  /**
    * The add's kickoff in the week the claim is for (nflverse schedule, the one Game Day reads):
    * ISO time and "Sun 12:00 PM CT". Null when his team has no game or the schedule was down.
    * Claims saved before it read it from the schedule at render (claimTiming's kickoffOf).
@@ -289,7 +295,7 @@ export function waiverDayOf(c: Pick<WaiverClaim, "waiverDay" | "runsLabel">): nu
  * off (`addKickoff`, filled from `kickoffOf` for claims saved without it) the
  * claim is `locked`: surfaces drop it through `openClaims`. Idempotent.
  */
-export function claimTiming<C extends Pick<WaiverClaim, "waiverDay" | "runsLabel" | "faab" | "addNow"> & Partial<Pick<WaiverClaim, "add" | "addKickoff" | "locked">>>(
+export function claimTiming<C extends Pick<WaiverClaim, "waiverDay" | "runsLabel" | "faab" | "addNow"> & Partial<Pick<WaiverClaim, "add" | "addKickoff" | "locked" | "onWaiversUntil">>>(
   c0: C,
   now: Date | null | undefined,
   opts: { kickoffOf?: (team: string) => { at: string; label: string } | null | undefined } = {},
@@ -303,6 +309,8 @@ export function claimTiming<C extends Pick<WaiverClaim, "waiverDay" | "runsLabel
   }
   // Once his game kicks off Sleeper locks him: no add, bid or start fills this week's spot with him (AI7).
   if (!c.locked && c.addKickoff && now.getTime() >= Date.parse(c.addKickoff.at)) c = { ...c, locked: true };
+  // Dropped inside the clear period: still on waivers after the run, so a claim, not an add (#849).
+  if (c.onWaiversUntil && now.getTime() < Date.parse(c.onWaiversUntil.at)) return c.addNow ? { ...c, addNow: false } : c;
   if (c.addNow) return c;
   const d = waiverDayOf(c);
   if (d == null) return c;
@@ -323,7 +331,14 @@ export function claimTiming<C extends Pick<WaiverClaim, "waiverDay" | "runsLabel
  * 12:00 PM CT, PIT kickoff", one line at 390). With no schedule read the add
  * prints without a clock rather than a guessed one.
  */
-export function claimActionChip(c: Pick<WaiverClaim, "faab" | "addNow"> & Partial<Pick<WaiverClaim, "add" | "addKickoff">>): string | null {
+export function claimActionChip(c: Pick<WaiverClaim, "faab" | "addNow"> & Partial<Pick<WaiverClaim, "add" | "addKickoff" | "onWaiversUntil">>): string | null {
+  if (!c.addNow && c.onWaiversUntil) {
+    // FAAB leagues keep the clear day too (design-qa on #956: 12 Man. read only "Bid: your call").
+    const verb = c.faab ? "bid on him" : "claim him";
+    // Clears after his game: only a stash keeps such a player (a lineup claim moves to the next free agent in build-brief).
+    if (c.addKickoff && Date.parse(c.onWaiversUntil.at) > Date.parse(c.addKickoff.at)) return `On waivers until ${c.onWaiversUntil.label}, after his game: ${verb} as a stash`;
+    return `On waivers until ${c.onWaiversUntil.label}: ${verb}`;
+  }
   if (c.addNow) {
     return c.addKickoff && c.add?.team ? `Add by ${c.addKickoff.label}, ${c.add.team} kickoff` : "Free agent: add now";
   }

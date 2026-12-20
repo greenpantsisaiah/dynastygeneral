@@ -228,6 +228,9 @@ export type LeagueSettings = {
   waiver_type_raw: number | null;
   /** True when the league is configured as best ball (lineups auto-optimize). */
   best_ball: boolean;
+  /** Sleeper settings.disable_trades / disable_adds (1 = off). Best ball does not imply either (#410). */
+  trades_disabled: boolean;
+  adds_disabled: boolean;
 };
 
 export type LeagueSnapshot = {
@@ -471,6 +474,8 @@ function parseLeagueSettings(league: SleeperLeague): LeagueSettings {
     playoff_week_start: num("playoff_week_start"),
     waiver_type_raw: num("waiver_type"),
     best_ball: (num("best_ball") ?? 0) > 0,
+    trades_disabled: (num("disable_trades") ?? 0) > 0,
+    adds_disabled: (num("disable_adds") ?? 0) > 0,
   };
 }
 

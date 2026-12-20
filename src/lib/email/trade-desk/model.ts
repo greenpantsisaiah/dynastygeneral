@@ -72,6 +72,8 @@ export interface DeskLeague {
    * keeps the email's claim (emailed-claims.ts).
    */
   waiversChecked?: boolean;
+  /** League settings turn waiver adds off (#410): the hold says so, never "no claim named". */
+  addsOff?: boolean;
   /** Every roster's players (taxi and reserve included) by its managerLabel, so /home can re-check an emailed trade's buyer side (emailed.ts). */
   playersByManager?: Record<string, string[]>;
   /** Dynasty and keeper only: the facts behind this team's plan (plan-read.ts). */
@@ -191,10 +193,9 @@ export interface TradeCard {
 export function hasNamedAsk(b: BuyerRead): boolean {
   return !!(b.ask && (b.ask.fair || b.ask.floor || b.ask.great));
 }
-/** A buyer the email may name: short at the position, not merely deep. */
-export function isShortAt(b: BuyerRead): boolean {
-  return b.startable_at_pos <= b.starters_at_pos;
-}
+/** A buyer the email may name: short at the position, not merely deep. One test, in buyers.ts. */
+import { isShortAt } from "@/lib/strategy/verdict/buyers";
+export { isShortAt };
 
 export function sellLeaningCount(p: Panel): number {
   return p.voices.filter((x) => SELL_LEANING.includes(x.stance)).length;
@@ -314,7 +315,7 @@ export function buildTradeDeskModel(args: {
     // brief (2026-12-02 Send now).
     const first = l.week.shifts.findIndex((s) => s.role === "seller" && s.action);
     const shifts = l.week.shifts.map((s, i) =>
-      i === first ? { ...s, action: `${s.action} Send it before ${by.label}, the ${l.leagueName.trim()} week ${by.week} deadline.` } : s,
+      i === first ? { ...s, action: `${s.action} Send it before ${by.label}, ${/^the\s/i.test(l.leagueName.trim()) ? "" : "the "}${l.leagueName.trim()} week ${by.week} deadline.` } : s,
     );
     return { ...l, week: { ...l.week, shifts } };
   });

@@ -420,6 +420,13 @@ async function main() {
     const headline = shiftsHeadline(shiftRows, dm);
     check("#647/OR20: the shifts headline lists no injury and names no injured player", !/Key injur/.test(headline) && ![...repeated].some((p) => headline.includes(p)) && !shiftRows.some((r) => r.injury && headline.includes(r.injury.player)) && statusRecital(headline) === null, headline);
     const shown = allShifts(dm);
+    // #196 design QA: inside each outlook group, a row with a move for you is never cut while a row
+    // without one is shown (12 Man. no-move rows cut Texas Mustangs' "Offer Tyler Allgeier for Dak Prescott").
+    const { forYou } = await import("../src/lib/email/trade-desk/render");
+    const group = (r: { from?: unknown; to?: unknown }) => !!(r.from && r.to);
+    const cut = shiftRows.slice(shown.length);
+    const wrongCut = cut.filter((r) => forYou(r, dm) !== null && shown.some((x) => group(x) === group(r) && forYou(x, dm) === null));
+    check("#196: a shift row with a move is never cut for a no-move row in its outlook group", wrongCut.length === 0, wrongCut.map((r) => `${r.league}: ${r.manager} ${r.why}`).join(" | "));
     const firstSaid = new Map<string, number>();
     shown.forEach((r, i) => { if (r.repeatedInjury && r.why.includes(`${r.repeatedInjury.player} is `)) firstSaid.set(r.repeatedInjury.player, (firstSaid.get(r.repeatedInjury.player) ?? 0) + 1); });
     check("#647/OR20: a repeated injury prints once, inside a shown row", [...repeated].every((p) => (firstSaid.get(p) ?? 0) <= 1), JSON.stringify([...firstSaid]));

@@ -15,8 +15,11 @@
  * Not odds: an average team's share (1 in N) and a roster's retained value
  * are definitions, not estimates. They print to the whole percent.
  */
+import { countNoun } from "@/lib/voice/count-noun";
 
-const LOW = 0.02;
+/** Below this a chance prints "under 2%" (and a team reads as out). */
+export const PRINTED_LOW = 0.02;
+const LOW = PRINTED_LOW;
 const HIGH = 0.98;
 /** Below this a chance rounds to 0 on the 5-point grid; above NEAR_HIGH, to 100. */
 const NEAR_LOW = 0.025;
@@ -88,4 +91,14 @@ export function playoffOddsSentence(
   if (o.game_win_pct == null) return `${cap(title)} to win the title.`;
   const game = formatOdds(o.game_win_pct, opts);
   return game === title ? `${cap(game)} to win this game and the title, ${GAME_CHANCE_BASIS}.` : `${cap(gameChancePhrase(o.game_win_pct, opts))}, ${title} to win the title.`;
+}
+
+/**
+ * A change in a simulated chance, in whole percentage points, said one way on every surface (#196 round 2:
+ * the brief printed "-1 pts" and the league card "0.6 pts" for one title change; voices said "1 points").
+ * Under half a point reads "under 1 point".
+ */
+export function oddsPointsWords(delta: number): string {
+  const n = Math.round(Math.abs(delta) * 100);
+  return n < 1 ? "under 1 point" : countNoun(n, "point");
 }

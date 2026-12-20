@@ -193,7 +193,10 @@ export function exemptNames(userNames: Array<string | null | undefined>): string
 export function bannedCopy(texts: string[], userNames: Array<string | null | undefined>): string[] {
   const names = exemptNames(userNames);
   const ours = texts.map((t) => withoutNames(t, names));
-  return BANNED.filter(([re]) => ours.some((t) => re.test(t))).map(([, what]) => `contains ${what}`);
+  const found = BANNED.filter(([re]) => ours.some((t) => re.test(t))).map(([, what]) => `contains ${what}`);
+  // Read before names are blanked: "the The Final Countdown" is our article in front of the user's name.
+  if (texts.some((t) => /\bthe The\b/.test(t))) found.push(`contains a doubled article ("the The ..."): a name that starts with The takes no extra "the"`);
+  return found;
 }
 
 /**
