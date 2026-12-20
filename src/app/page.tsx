@@ -7,34 +7,40 @@ import { founderProOpen } from "@/lib/billing/founder-pro-open";
 import { messageArmFor } from "@/lib/landing/message-test";
 import { SITE_ORIGIN } from "@/lib/site-url";
 import { loadLandingSeason } from "@/lib/landing/season-lead-load";
+import { PAGE_DESCRIPTION, type LandingSeason } from "@/lib/landing/season-lead";
 
-const DESCRIPTION =
-  `What type of team did you actually build? Advice on picks, trades and lineups across every dynasty league you're in: how each opponent is building, what kind of team you built, and your title odds from 5,000 simulated seasons. ${priceLine(founderProOpen())}`;
+/** The page description in this season (#903): the offseason one names only what the offseason carries. */
+function descriptionFor(season: LandingSeason): string {
+  return `${PAGE_DESCRIPTION[season]} ${priceLine(founderProOpen())}`;
+}
 
-export const metadata: Metadata = {
-  title: "Dynasty General: what type of team did you actually build?",
-  description: DESCRIPTION,
-  alternates: { canonical: "/" },
-  openGraph: {
-    title: "Dynasty General",
-    description: DESCRIPTION,
-    url: "/",
-    type: "website",
-    siteName: "Dynasty General",
-  },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const description = descriptionFor((await loadLandingSeason()).season);
+  return {
+    title: "Dynasty General: what type of team did you actually build?",
+    description,
+    alternates: { canonical: "/" },
+    openGraph: {
+      title: "Dynasty General",
+      description,
+      url: "/",
+      type: "website",
+      siteName: "Dynasty General",
+    },
+  };
+}
 
 // Homepage rebuilt 2026-11-26 around the weekly brief (the product's
 // front door) and one signup: email + Sleeper username. The 2026-05-12
 // lane-cohort hero and proof charts described the retired Strategic
 // Lanes surface; their components stay in components/landing/.
-const jsonLd = {
+const jsonLdFor = (season: LandingSeason) => ({
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
   name: "Dynasty General",
   applicationCategory: "SportsApplication",
   operatingSystem: "Web",
-  description: DESCRIPTION,
+  description: descriptionFor(season),
   url: SITE_ORIGIN,
   offers: {
     "@type": "Offer",
@@ -42,7 +48,7 @@ const jsonLd = {
     priceCurrency: "USD",
     description: priceLine(founderProOpen()),
   },
-};
+});
 
 // The samples compute their years from today (src/lib/landing/sample-time.ts).
 // Re-render daily so a statically built page never shows last season.
@@ -62,7 +68,7 @@ export default async function HomePage({
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLdFor(season.season)) }}
       />
       <SiteNav />
       <HomeBody arm={arm} read={season} shortPhoneSub={flagOn("landing_hero_short_sub", "homepage")} />

@@ -4,7 +4,7 @@ import { BriefSignupForm } from "@/components/landing/brief-signup-form";
 import { SampleTeams } from "@/components/landing/sample-teams";
 import { SampleOffseason } from "@/components/landing/sample-offseason";
 import { SampleTeamType } from "@/components/landing/sample-team-type";
-import type { LandingSeason } from "@/lib/landing/season-lead";
+import { HERO_SUBHEAD, HERO_SUBHEAD_SHORT, type LandingSeason } from "@/lib/landing/season-lead";
 import { priceShort } from "@/lib/landing/pricing-includes";
 import { founderProOpen } from "@/lib/billing/founder-pro-open";
 import { MESSAGE_TEST_BUTTON, type MessageArm } from "@/lib/landing/message-test";
@@ -48,18 +48,12 @@ export function Hero({
             </h1>
             {/* EXP-M1 (flag landing_hero_short_sub): one line at phone width. */}
             {shortPhoneSub ? (
-              <p className="mt-4 max-w-xl text-base leading-relaxed text-muted sm:hidden">
-                Advice on picks, trades and lineups for every Sleeper
-                league you&apos;re in. Type your username to see yours.
-              </p>
+              <p className="mt-4 max-w-xl text-base leading-relaxed text-muted sm:hidden">{HERO_SUBHEAD_SHORT[season]}</p>
             ) : null}
             <p
               className={`mt-4 max-w-xl text-base leading-relaxed text-muted sm:text-lg ${shortPhoneSub ? "hidden sm:block" : ""}`}
             >
-              Advice on picks, trades and lineups across every dynasty league
-              you&apos;re in. See how each opponent is building, what kind of
-              team you built, and your chances to win the title, so you can
-              make sharp decisions. Type your Sleeper username to see yours.
+              {HERO_SUBHEAD[season]}
             </p>
 
             <BriefSignupForm priceTag={priceShort(founderProOpen())} season={season} />

@@ -25,7 +25,7 @@ import { armForSeason } from "../src/lib/landing/message-test";
 import { FOUNDER_QUESTIONS } from "../src/lib/landing/founder-story";
 import { SAMPLE_TEAM_TYPE } from "../src/components/landing/sample-team-type";
 import { sampleLeadNameLine } from "../src/components/landing/sample-builds";
-import { EMAIL_USE, SIGNUP_DONE } from "../src/lib/landing/season-lead";
+import { EMAIL_USE, HERO_SUBHEAD, HERO_SUBHEAD_SHORT, PAGE_DESCRIPTION, SIGNUP_DONE } from "../src/lib/landing/season-lead";
 import { GAME_DAY_WEEKDAY } from "../src/lib/email/brief-schedule";
 import { OFFSEASON_SAMPLE_LABEL } from "../src/lib/landing/offseason-copy";
 import { MESSAGE_ARMS } from "../src/lib/landing/message-test";
@@ -102,6 +102,8 @@ const inSeasonBody: [string, RegExp][] = [
   ["start and sit headline", /Don't let one lineup call end your season/],
   ["the manager to ask", /the manager to ask|what to ask for/i],
   ["in-season team tile", inSeasonTile],
+  // #903: the hero subheads, the arm D line and the page description.
+  ["title chances or this week's move", /chances to win the title|what to do this week|trades and lineups/i],
 ];
 const pageSet = (read: typeof OFF | typeof ROLLED, tag: string): [string, string][] => [
   [`homepage${tag}`, text(renderToStaticMarkup(<HomeBody arm={null} read={read} shortPhoneSub />))],
@@ -136,6 +138,13 @@ check("founder page in the offseason: steward rewrite B word for word, never 'ev
 check("founder page after the rollover: the trades question asks what the answer answers", founderRolled.includes("Which of my veterans should I shop this offseason?") && !founderRolled.includes(tradesQ.question));
 const offHome = pages[0][1];
 check("the offseason body says what the offseason brief carries", /Tuesday, in the offseason/.test(offHome) && /Age watch/.test(offHome) && /Your next 1st/.test(offHome));
+// #903: the description (meta, Open Graph, JSON-LD) follows the season, through one table.
+for (const [what, re] of inSeasonBody) check(`offseason page description: no ${what}`, !re.test(PAGE_DESCRIPTION.offseason), (PAGE_DESCRIPTION.offseason.match(re) ?? [""])[0]);
+for (const [what, re] of inSeasonBody) check(`offseason hero subheads: no ${what}`, !re.test(HERO_SUBHEAD.offseason) && !re.test(HERO_SUBHEAD_SHORT.offseason));
+const pageSrc = readFileSync("src/app/page.tsx", "utf8");
+check("page.tsx builds its description from the season (generateMetadata + PAGE_DESCRIPTION)", /export async function generateMetadata/.test(pageSrc) && /PAGE_DESCRIPTION\[season\]/.test(pageSrc) && !/export const metadata/.test(pageSrc) && /jsonLdFor\(season\.season\)/.test(pageSrc));
+check("the offseason hero prints the offseason subhead", offHome.includes(HERO_SUBHEAD.offseason) && offHome.includes(HERO_SUBHEAD_SHORT.offseason));
+check("arm D's offseason line drops 'what to do this week'", armForSeason(MESSAGE_ARMS["arm-d"], "offseason")!.subhead === MESSAGE_ARMS["arm-d"].offseasonSubhead && pages.find(([w]) => w === "homepage arm-d")![1].includes(MESSAGE_ARMS["arm-d"].offseasonSubhead!));
 check("arm A stands down in the offseason (default page)", armForSeason(MESSAGE_ARMS["arm-a"], "offseason") === null && pages.find(([w]) => w === "homepage arm-a")![1] === offHome);
 check("arm A keeps its page in season", armForSeason(MESSAGE_ARMS["arm-a"], "in_season")?.id === "arm-a");
 check("arms B, C and D keep their pages in the offseason", ["arm-b", "arm-c", "arm-d"].every((id) => armForSeason(MESSAGE_ARMS[id as keyof typeof MESSAGE_ARMS], "offseason")?.id === id));
@@ -148,6 +157,7 @@ check("founder page drops the game-day question in the offseason", !founderOff.i
 console.log("\n5. In season the whole page is today's page");
 const ON = { season: "in_season", offseasonCard: false } as const;
 const inHome = text(renderToStaticMarkup(<HomeBody arm={null} read={ON} shortPhoneSub />));
+check("in season the hero keeps today's subheads word for word", inHome.includes(HERO_SUBHEAD.in_season) && HERO_SUBHEAD.in_season.includes("your chances to win the title") && armForSeason(MESSAGE_ARMS["arm-d"], "in_season")!.subhead.includes("what to do this week"));
 check("in season keeps the game-day and Tuesday sections", /Every game you're in/.test(inHome) && /The trade worth trying/.test(inHome) && !/Tuesday, in the offseason/.test(inHome));
 const founderOn = text(renderToStaticMarkup(<HomeBody arm={MESSAGE_ARMS["arm-d"]} read={ON} shortPhoneSub />));
 check("in season the founder intro still says four", /These are the four questions I kept asking/.test(founderOn));
