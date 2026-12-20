@@ -35,7 +35,8 @@ import { buildDefenseTable, defenseFor, SOFT_RANK, TOUGH_RANK, type DefenseRead 
 import { managerLabel } from "@/lib/coach/league-identity";
 import { MIN_PROJECTED_ENTRIES, recentProductionReader } from "@/lib/players/recent-production";
 import { pickHoleFreeAgent, whyNotHolePick } from "@/lib/roster/free-agent-pick";
-import { activeRosterSpots, dropCandidates, rosterRoom } from "@/lib/roster/roster-room";
+import { activeRosterSpots, dropCandidates, rosterRoom, wontScoreLine } from "@/lib/roster/roster-room";
+import type { ProjectedWeeks } from "@/lib/players/recent-production";
 
 // ---------- the Moneyballer's threshold (stats steward, 2026-11-26) ----------
 
@@ -196,6 +197,25 @@ export interface RoleHold {
   bench: LineupPlayer;
 }
 
+/** The cut a full roster's add needs (#837): the first player in the shared drop order (dropCandidates, with the
+ *  inputs Coach's me.drop_candidates reads) who is outside this week's lineup and worth less than the add. */
+export type LineupDrop = {
+  id: string;
+  name: string;
+  /** The drop order's reason: wontScoreLine for a player who will not score, else his value against the add's. */
+  why: string;
+  value: number | null;
+  addValue: number | null;
+};
+/** A free agent a full roster passed over: no player you can cut is worth less than him. */
+export type FullRosterPass = {
+  name: string;
+  points: number | null;
+  addValue: number | null;
+  /** The lowest-value player you could have cut, worth more than the add (null: nobody can be cut). */
+  cheapest: { name: string; value: number } | null;
+};
+
 export type FixKind = "cant_play" | "bye" | "empty" | "game_time";
 export interface StrategistFix {
   kind: FixKind;
@@ -250,9 +270,9 @@ export interface StrategistFix {
    * that was checked. Copy says "no free-agent RB has a role", never a nameless "a free agent" (#460). A pool
    * that failed to load leaves it null (that logs `[game-day:free-agents]` and opens an incident).
    */
-  faNone?: { pos: string; full?: string } | null;
+  faNone?: { pos: string; full?: FullRosterPass } | null;
   /** A free agent this week's projection favored, passed over because the roster is full and no drop is worth less than him (#837). */
-  faPassed?: string | null;
+  faPassed?: (FullRosterPass & { benchName: string; benchPoints: number }) | null;
   /** The brief's claim fits this slot but is not the pickup, and why (claim card and fix never disagree in silence). */
   claimSkip?: ClaimSkip | null;
 }
@@ -280,7 +300,7 @@ export interface FreeAgentPick {
    * The player he replaces on a full roster (#837): the first lineup-safe drop in THE drop order
    * (`dropCandidates` / `compareDrops`) worth less than him (OR16). Null when a spot is open.
    */
-  drop?: { id: string; name: string } | null;
+  drop?: LineupDrop | null;
 }
 
 /** The brief's claim add fits a hole but is not its pick, and why ("is listed Out"). */
@@ -467,6 +487,8 @@ export interface LeagueLineup {
    * says "Williams" only when no other player here is a Williams (`shortNamer`, src/lib/players/short-name.ts).
    */
   rosterNames?: string[];
+  /** Full roster only: THE drop order (dropCandidates, Coach's inputs) gated on the best free agent by value (#837). */
+  dropOrder?: { against: { name: string; value: number }; names: string[] };
   /** The starting lineup as read at send time, slot by slot (null id = empty slot). Saved with the emailed calls. */
   startersAtSend?: Array<{ slot: string; id: string | null; name: string | null; injury?: string | null; offRoster?: string | null }>;
   /**
@@ -875,6 +897,10 @@ export function buildLeagueLineup(args: {
   claimAdds?: string[];
   /** The scoring value seam (`pricedPool.playerValuesById`): the drop gate on a full roster (#837). Absent: a full roster names no free agent. */
   playerValue?: (id: string) => number | undefined;
+  /** The drop order's inputs Coach and the brief pass (#837 round 2): Sleeper's projections for the coming
+   *  weeks (loadProjectedReader) and the canonical starter needs (getHardStarterReqs). */
+  projectedOf?: (id: string) => ProjectedWeeks | null;
+  starterReqs?: Partial<Record<Position, number>>;
 }): LeagueLineup | { skip: string; settled?: boolean } {
   const { league, rosters, users, matchupsByWeek } = args.input;
   const settings = (league.settings ?? {}) as Record<string, unknown>;
@@ -1000,19 +1026,45 @@ export function buildLeagueLineup(args: {
   let openSpots = room.open;
   const droppedIds = new Set<string>();
   /** The last free agent a full roster passed over (no drop worth less than him), for the copy. */
-  let fullPass: { name: string; pos: string; points: number | null } | null = null;
-  const dropFor = (addId: string, covered: LineupPlayer | null): { id: string; name: string } | null => {
+  let fullPass: FullRosterPass | null = null;
+  let lastCheapest: { name: string; value: number } | null = null;
+  const dropFor = (addId: string, covered: LineupPlayer | null): LineupDrop | null => {
+    lastCheapest = null;
     // Without a value lookup (a caller with no priced pool) the drop order alone decides; with one, the drop
     // must be worth less than the add, and an add with no value gets no drop.
     const addValue = args.playerValue ? args.playerValue(addId) : undefined;
     if (args.playerValue && addValue == null) return null;
-    // Never this week's lineup, a replacement already chosen, the hurt starter he covers, or a player already cut.
+    // The same call Coach makes for me.drop_candidates (build-prompt.ts): the whole roster, the canonical
+    // starter needs, projections and recent points. Then this week's lineup, a replacement or cut already
+    // chosen, and the hurt starter the add covers are skipped, in that order.
     const keep = new Set([...starterSet, ...used, ...droppedIds, ...(covered ? [covered.id] : [])]);
+    const candidates = dropOrderFor(addValue);
+    const free = candidates.filter((x) => !keep.has(x.id));
+    const c = addValue == null ? free[0] : free.find((x) => x.value < addValue);
+    if (!c) {
+      const cheap = free.reduce<(typeof free)[number] | null>((m, x) => (!m || x.value < m.value ? x : m), null);
+      lastCheapest = cheap ? { name: cheap.name, value: cheap.value } : null;
+      return null;
+    }
+    droppedIds.add(c.id);
+    // A cut player is off the roster: no later pick (bench fallbacks, swaps, close calls) may start him.
+    used.add(c.id);
+    const round1 = (v: number) => (Math.round(v * 10) / 10).toFixed(1);
+    const why =
+      c.lost_role || c.no_return
+        ? wontScoreLine(c)
+        : addValue != null
+          ? `the lowest trade value you can cut, ${round1(c.value)} to his ${round1(addValue)}`
+          : "first in the drop order";
+    return { id: c.id, name: c.name, why, value: c.value ?? null, addValue: addValue ?? null };
+  };
+  /** THE drop order (dropCandidates) on Coach's inputs for me.drop_candidates; the add's value gates the won't-score tiers. */
+  const dropOrderFor = (addValue: number | undefined | null) => {
     const { candidates } = dropCandidates({
-      myPlayerIds: ((mine.players as string[] | undefined) ?? []).filter((id) => !keep.has(id)),
+      myPlayerIds: (mine.players as string[] | undefined) ?? [],
       reserveIds: (mine.reserve as string[] | undefined) ?? [],
       taxiIds: (mine.taxi as string[] | undefined) ?? [],
-      starterReqs: {},
+      starterReqs: args.starterReqs ?? {},
       facts: (id) => {
         const m = args.players.get(id) as (SleeperPlayer & { years_exp?: number | null }) | undefined;
         const name = playerName(id, m);
@@ -1021,17 +1073,29 @@ export function buildLeagueLineup(args: {
       },
       valueOf: (id) => args.playerValue?.(id),
       recentOf: recent,
-      addValue,
+      projectedOf: args.projectedOf,
+      addValue: addValue ?? undefined,
     });
-    const c = addValue == null ? candidates[0] : candidates.find((x) => x.value < addValue);
-    if (!c) return null;
-    droppedIds.add(c.id);
-    return { id: c.id, name: c.name };
+    return candidates;
+  };
+  /** A full roster's drop order against its best free agent by value (the gate Coach uses with no add named), for parity checks and Coach. */
+  const fullRosterDropOrder = (): LeagueLineup["dropOrder"] => {
+    if (room.open > 0 || !args.playerValue || !args.freeAgents?.length) return undefined;
+    let best: { name: string; value: number } | null = null;
+    for (const f of args.freeAgents) {
+      const v = f.team ? args.playerValue(f.id) : undefined;
+      if (v != null && (!best || v > best.value)) best = { name: f.name, value: v };
+    }
+    if (!best) return undefined;
+    return { against: best, names: dropOrderFor(best.value).map((c) => c.name) };
   };
   /** A free agent the fix did not use gives back his spot or his drop. */
   const release = (fa: FreeAgentPick) => {
     usedFa.delete(fa.id);
-    if (fa.drop) droppedIds.delete(fa.drop.id);
+    if (fa.drop) {
+      droppedIds.delete(fa.drop.id);
+      used.delete(fa.drop.id);
+    }
     else openSpots++;
   };
   const freeAgentFor = (slot: string, after: Date, starter?: LineupPlayer | null): FreeAgentPick | null => {
@@ -1064,12 +1128,12 @@ export function buildLeagueLineup(args: {
     if (!pick) return null;
     usedFa.add(pick.c.id);
     // A full roster: the add needs a drop the brief would make, or he is not the move (#837).
-    let drop: { id: string; name: string } | null = null;
+    let drop: LineupDrop | null = null;
     if (openSpots <= 0) {
       drop = dropFor(pick.c.id, starter ?? null);
       if (!drop) {
         usedFa.delete(pick.c.id);
-        fullPass = { name: pick.c.name, pos: String(pick.c.position ?? (SLOT_ELIGIBLE[slot] ?? []).join("/")), points: pick.points ?? null };
+        fullPass = { name: pick.c.name, points: pick.points ?? null, addValue: args.playerValue?.(pick.c.id) ?? null, cheapest: lastCheapest };
         return null;
       }
     } else openSpots--;
@@ -1081,14 +1145,18 @@ export function buildLeagueLineup(args: {
    * is projected SWAP_GAP_PTS or more above it, so the brief's empty-slot claim (same picker) and the
    * lineup fix agree on one player for one hole.
    */
-  const holeFill = (slot: string, starter?: LineupPlayer | null): { rep: LineupPlayer | null; fa: FreeAgentPick | null; skip: ClaimSkip | null; passed: string | null } => {
+  const holeFill = (slot: string, starter?: LineupPlayer | null): { rep: LineupPlayer | null; fa: FreeAgentPick | null; skip: ClaimSkip | null; passed: StrategistFix["faPassed"] } => {
     const rep = bestFor(slot);
+    // The bench fit is weighed against the add, so it is never the add's drop (#939 design-qa).
+    const repHeld = !!rep && !used.has(rep.id);
+    if (repHeld) used.add(rep!.id);
     const fa = freeAgentFor(slot, args.now, starter);
+    if (repHeld) used.delete(rep!.id);
     const skip = claimSkip;
     // Named only when he would have beaten the bench fit (the swap gap), else the bench fit is the call anyway.
-    const fp = fullPass as { name: string; points: number | null } | null;
+    const fp = fullPass as FullRosterPass | null;
     const repPts = rep ? expectedPts(rep) : null;
-    const passed = rep && !fa && fp && fp.points != null && repPts != null && fp.points - repPts >= SWAP_GAP_PTS ? fp.name : null;
+    const passed = rep && !fa && fp && fp.points != null && repPts != null && fp.points - repPts >= SWAP_GAP_PTS ? { ...fp, benchName: rep.name, benchPoints: repPts } : null;
     const faProj = fa?.points ?? null;
     const repEv = rep ? expectedPts(rep) : null;
     if (rep && fa && faProj != null && repEv != null && faProj - repEv >= SWAP_GAP_PTS) {
@@ -1103,7 +1171,7 @@ export function buildLeagueLineup(args: {
   };
   /** What the copy says when freeAgentFor named nobody: the position checked, and whether a pool was read. */
   const faMiss = (slot: string, starter?: LineupPlayer | null) =>
-    args.freeAgents === undefined ? null : { pos: String(starter?.pos ?? ((SLOT_ELIGIBLE[slot] ?? []).join("/") || slot)), ...(fullPass ? { full: fullPass.name } : {}) };
+    args.freeAgents === undefined ? null : { pos: String(starter?.pos ?? ((SLOT_ELIGIBLE[slot] ?? []).join("/") || slot)), ...(fullPass ? { full: fullPass } : {}) };
   const minTime = (...ds: Array<Date | null | undefined>): Date | null => {
     const t = ds.filter((d): d is Date => !!d).map((d) => d.getTime());
     return t.length ? new Date(Math.min(...t)) : null;
@@ -1377,6 +1445,7 @@ export function buildLeagueLineup(args: {
     game,
     lock: minTime(...fixes.map((f) => f.lock), ...swaps.map((s) => s.lock), ...matchups.map((m) => m.lock)),
     asOf: args.now,
+    dropOrder: fullRosterDropOrder(),
     rosterNames: [...new Set([...rosterIds, ...reserve])].map((id) => playerName(id, args.players.get(id))).filter((n): n is string => !!n),
     startersAtSend: slots.map((slot, i) => {
       const id = starters[i];

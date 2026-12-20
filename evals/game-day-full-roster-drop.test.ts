@@ -81,12 +81,14 @@ async function main() {
     const eu = p.leagues.find((l) => l.leagueName === "Europa");
     const vaki = eu?.fixes.find((f) => f.starter?.name === "Sione Vaki");
     check("Europa: Vaki's spot goes to Rico Dowdle, not a free agent with no drop", vaki?.replacement?.name === "Rico Dowdle" && !vaki?.freeAgent, vaki?.replacement?.name ?? vaki?.freeAgent?.name);
-    check("Europa: Samaje Perine is named as passed over", vaki?.faPassed === "Samaje Perine", vaki?.faPassed);
-    check("Europa: the email says the roster is full", /Free agent (Samaje )?Perine is projected higher, but your roster is full and no player you can cut is worth less than him\./.test(text));
+    check("Europa: Samaje Perine is named as passed over", vaki?.faPassed?.name === "Samaje Perine", vaki?.faPassed);
+    // OR39: the numbers stay in the line, both projections and both values, with the measure named.
+    const passLine = text.match(/Free agent (Samaje )?Perine is projected [^\n]*?trade values\./)?.[0] ?? "";
+    check("Europa: the email says the roster is full, with the numbers", /is projected 10\.6 points to (Rico )?Dowdle's 8\.4, but your roster is full and the lowest-value player you can cut, [A-Z][\w.' -]+ \(\d+\.\d\), is worth more than him \(6\.0\) by the engine's trade values\./.test(passLine), passLine || text.slice(0, 400));
 
     // The copy when a drop clears the gate (the same fix with Perine kept and a cheap drop named): every surface prints it.
     if (eu && vaki) {
-      const fa = { id: "4147", name: "Samaje Perine", pos: "RB" as const, team: "CIN", kickoff: vaki.lock ?? now, reason: "projected 10.6 points this week", drop: { id: "x", name: "Will Howard" } };
+      const fa = { id: "4147", name: "Samaje Perine", pos: "RB" as const, team: "CIN", kickoff: vaki.lock ?? now, reason: "projected 10.6 points this week", drop: { id: "x", name: "Will Howard", why: "no projected points in his next 2 weeks", value: 1, addValue: 6 } };
       const l2 = { ...eu, fixes: eu.fixes.map((f) => (f === vaki ? { ...f, replacement: null, freeAgent: fa, faPassed: null } : f)) };
       const moves = P.lineupMoves(l2 as never).filter((m) => m.includes("Perine"));
       check("with a drop: the move names it", moves.length > 0 && moves.every((m) => m.includes("dropping Will Howard")), moves);
@@ -94,11 +96,12 @@ async function main() {
       const said = [...(coach.moves ?? []), coach.verdict ?? ""].filter((m) => m.includes("Perine"));
       check("with a drop: Coach's lineup call names it", said.length > 0 && said.every((m) => m.includes("dropping Will Howard")), said);
       const em2 = composeGameDayEmail({ ownerName: "izzy", panel: { ...p, leagues: p.leagues.map((l) => (l === eu ? (l2 as never) : l)) }, appUrl: "https://dynastygeneral.app", username: "izzydabomb", userNames: res.userNames, unsubscribeUrl: "https://x/u", mailingAddress: "1 Main St", sendDate: now, preview: true }) as { text?: string };
-      check("with a drop: the email names it", String(em2.text ?? "").includes("dropping Will Howard"));
-      const full = { ...vaki, replacement: null, freeAgent: null, faPassed: null, faNone: { pos: "RB", full: "Samaje Perine" } };
+      check("with a drop: the email names it with its reason", String(em2.text ?? "").includes("dropping Will Howard (no projected points in his next 2 weeks)"));
+      const full = { ...vaki, replacement: null, freeAgent: null, faPassed: null, faNone: { pos: "RB", full: { name: "Samaje Perine", points: 10.6, addValue: 6.03, cheapest: { name: "Jake Ferguson", value: 16.21 } } } };
       const l3 = { ...eu, fixes: eu.fixes.map((f) => (f === vaki ? full : f)) };
       const m3 = P.lineupMoves(l3 as never).join(" || ");
-      check("no bench fit and no drop: the move says the roster is full, never a bare add", /roster is full and no player you can cut is worth less than free agent Samaje Perine/.test(m3) && !/with free agent/.test(m3), m3);
+      check("no bench fit and no drop: the move says the roster is full, never a bare add", /roster is full and the lowest-value player you can cut, Jake Ferguson \(16\.2\), is worth more than free agent Samaje Perine \(6\.0\)/.test(m3) && !/with free agent/.test(m3), m3);
+      check("no free agent named: the parenthetical names the hurt starter, never reads as the free agent's", /\(Sione Vaki can't play\)/.test(m3) && !/\(he can't play\)/.test(m3), m3);
     }
   } finally {
     restore?.();
