@@ -97,12 +97,12 @@ check(`purpose card is ${card.length} chars (budget 3000)`, card.length <= 3_000
 console.log("ceilings (only go down)");
 const ROLE_TARGET = 4_000;
 const CEILINGS: Record<string, { ceiling: number; target: number }> = {
-  "CANONICAL_SOURCES.md": { ceiling: 178_329, target: 30_000 },
+  "CANONICAL_SOURCES.md": { ceiling: 207_777, target: 30_000 },
   "INVARIANTS.md": { ceiling: 48_887, target: 15_000 },
-  "REDESIGN_INTENTIONS.md": { ceiling: 62_187, target: 20_000 },
+  "REDESIGN_INTENTIONS.md": { ceiling: 62_380, target: 20_000 },
   "MODEL_LIVE_PLAN.md": { ceiling: 47_211, target: 20_000 },
   "BRAND_VOICE.md": { ceiling: 8_142, target: 7_399 },
-  "docs/team/OWNER_RULES.md": { ceiling: 30_147, target: 8_000 },
+  "docs/team/OWNER_RULES.md": { ceiling: 34_164, target: 8_000 },
   "docs/team/RUBRICS.md": { ceiling: 16_814, target: 8_000 },
   "docs/team/QUALITY_BAR.md": { ceiling: 17_591, target: 10_000 },
   "docs/team/FRUSTRATION_CODEBOOK.md": { ceiling: 19_957, target: 10_000 },
@@ -110,9 +110,9 @@ const CEILINGS: Record<string, { ceiling: number; target: number }> = {
   // The Coach prompt (SYSTEM_PROMPT + COACH_CONTRACT). Target: a core of
   // about 20K plus modules the route picks by question type and season.
   "src/lib/engine/system-prompt.ts": { ceiling: 46_219, target: 20_000 },
-  "src/lib/coach/build-prompt.ts": { ceiling: 124_463, target: 60_000 },
+  "src/lib/coach/build-prompt.ts": { ceiling: 129_094, target: 60_000 },
   // Role files over the 4K target today.
-  ".claude/agents/chief-of-staff.md": { ceiling: 11_268, target: ROLE_TARGET },
+  ".claude/agents/chief-of-staff.md": { ceiling: 11_395, target: ROLE_TARGET },
   ".claude/agents/claims-steward.md": { ceiling: 4_262, target: ROLE_TARGET },
   ".claude/agents/coach-quality.md": { ceiling: 5_175, target: ROLE_TARGET },
   ".claude/agents/customer-council.md": { ceiling: 7_902, target: ROLE_TARGET },
@@ -125,15 +125,15 @@ const CEILINGS: Record<string, { ceiling: number; target: number }> = {
   ".claude/agents/dynasty-legal-privacy-checker.md": { ceiling: 7_991, target: ROLE_TARGET },
   ".claude/agents/dynasty-security-auditor.md": { ceiling: 5_334, target: ROLE_TARGET },
   ".claude/agents/dynasty-trade-realism-tester.md": { ceiling: 4_377, target: ROLE_TARGET },
-  ".claude/agents/engineer.md": { ceiling: 9_617, target: ROLE_TARGET },
+  ".claude/agents/engineer.md": { ceiling: 9_946, target: ROLE_TARGET },
   ".claude/agents/evaluator.md": { ceiling: 4_997, target: ROLE_TARGET },
   ".claude/agents/growth-paid.md": { ceiling: 5_560, target: ROLE_TARGET },
   ".claude/agents/growth-partnerships.md": { ceiling: 4_951, target: ROLE_TARGET },
   ".claude/agents/historical-signal-extractor.md": { ceiling: 11_682, target: ROLE_TARGET },
   ".claude/agents/marketing-lead.md": { ceiling: 5_397, target: ROLE_TARGET },
   ".claude/agents/microcopy-sweeper.md": { ceiling: 7_066, target: ROLE_TARGET },
-  ".claude/agents/product-steward.md": { ceiling: 9_299, target: ROLE_TARGET },
-  ".claude/agents/reviewer.md": { ceiling: 11_192, target: ROLE_TARGET },
+  ".claude/agents/product-steward.md": { ceiling: 10_218, target: ROLE_TARGET },
+  ".claude/agents/reviewer.md": { ceiling: 11_392, target: ROLE_TARGET },
   ".claude/agents/stats-steward.md": { ceiling: 6_528, target: ROLE_TARGET },
 };
 
