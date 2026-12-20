@@ -99,6 +99,7 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Canonical**: `loadLeagueScout(args)` in `src/lib/scout/league-scout.ts`; the angle rules `scoutAngles` / `theyNeed` / `askThem` / `sparePiece` / `sellerVeteran` / `bestAngles` in `src/lib/scout/angles.ts`.
 - **Returns**: one league for a Sleeper username: every roster's build (`classifyLeagueBuilds`), plan (`classifyRosterPosture` per roster, with its season standing from one sim run or the bracket), title and playoff odds (`loadContendOrSellVerdict` league_odds), roster value rank (`rosterValueRank`), trade window (`tradeWindow` / `tradeReopens`), and per opponent up to three angles, each naming a player when one fits: they need (their room Light, yours Strong or Elite: offer your first healthy spare past the starters), ask them (the reverse: ask for theirs), and the plan (a seller's most valuable player past his peak years via `peakPosition`; for a buyer, your spare in their thinnest other room; Middle gets no sentence). `best` holds the widest room gaps, one per opponent, for the line above the cards.
 - **Consumers**: `/my-league/[username]` (the "Scout every team" ad landing, username first, issue #591). Renders through `RoomGrid` / `TeamScoutCard` / `ScoutOpponents` (`components/scout/league-scout-view.tsx`) and the /home `BuildMap`.
+- **One pitch per piece (#867)**: `capPieceAngles(teams, me)` runs over the whole league after `scoutAngles`: a player of yours (`ScoutAngle.mine`) is named on at most `MAX_PIECE_OPPONENTS` (2) cards, the widest room gaps, and the second says "if <first> passes on him". A buyer plan line fires only for their room in the bottom half (rank above n/2). Bug: 12 Man., Dec 20, Brenton Strange shopped to five of eleven opponents, three into mid-pack TE rooms.
 - **Anti-pattern**: a surface that characterizes opponents or writes "how to beat them" copy from anything but these facts, prints trade moves as "now" after the deadline, or prints one plan sentence under every team on that plan (design-qa on #592, AI1).
 - **Bug class avoided**: 2026-12-10, the scout ad promised "my league, scouted" and landed on a page that asked for an email before showing anything (ad visitors started the form at 0.8% vs 1.9%). Locked by `evals/league-scout.test.tsx` (real-league snapshot: builds and your plan match the brief, every angle has its fact, no title-race team reads as a sell-off, no angle sentence repeats across cards, every plan line names a player).
 
@@ -654,6 +655,13 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Consumers**: `projectionSwapReason` (Moneyballer card, moves rows, Coach `lineup_call.swaps`), `closeCallWhy`, `seasonLeaderLine`, and the waiver claim reasons and hold lines (`startInputs` in `trade-desk/waivers.ts`).
 - **Anti-pattern**: a line that names Sleeper's projections as the inputs when one side also blended his rate, or prints a raw average beside a number built from the shrunk rate.
 - **Bug class avoided**: design-qa on #858 (2026-12-19): "expects Mitchell to score 8.6 ... reads Sleeper's projections (8.2 and 3.9)" while 8.6 also blended his 10.4 a game. Locked by `evals/lineup-engine-reason.test.ts` and `evals/waiver-pool-starts.test.ts` through `evals/expected-trace.ts`.
+
+### Lineup move order (which move prints first)
+
+- **Canonical**: `moveOrder(a, b)` in `src/lib/email/game-day/panel.ts`: earliest lock first, then fixes before game-time fallbacks before swaps and matchup calls.
+- **Consumers**: `lineupMoves` (the /home and league-page row through `rowLine`, `lineupVerdict`, `firstLineupMove`, the lineup page steps, Coach `lineup_call.moves` / `verdict`) and `collectMoves` (the Game Day moves list and order box, which breaks a same-time tie by stakes first).
+- **Anti-pattern**: a surface that prints moves in the order they were built (fixes, then swaps) or sorts them its own way.
+- **Bug class avoided**: #844 (customer seats, Sat Dec 19, Dynasty Disasters): the league page printed a 3:05 PM move first and "Then" the move that locks at 12:00 PM, while the Game Day box sorted by lock time. Locked by `evals/move-order.test.ts` (unit plus real-league snapshot at the Saturday send).
 
 ### Ending a sentence on a name (one period)
 
