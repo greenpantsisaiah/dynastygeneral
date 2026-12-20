@@ -17,12 +17,11 @@ import { loadPlayoffOdds, teamPlayoffOdds } from "@/lib/strategy/verdict/playoff
 import { bracketSeeds } from "@/lib/strategy/verdict/bracket-sim";
 import { lastCompletedWeek } from "@/lib/strategy/verdict/weeks";
 import { buildLeagueWeek } from "@/lib/email/trade-desk/league-week";
-import { tradeWindow } from "@/lib/strategy/verdict/trade-window";
 import { buildFormatRulesFromSnapshot } from "@/lib/engine/llm-contract";
 import type { DeskLeague, DeskOffseason, DeskPlayoff, LeagueKind } from "@/lib/email/trade-desk/model";
 import { calcStanding } from "@/lib/strategy/standings";
 import { draftSlotBasisFor, projectedDraftSlots } from "@/lib/players/future-picks";
-import { isOffseasonType } from "@/lib/email/offseason-brief";
+import { isOffseasonType, seasonPhase } from "@/lib/strategy/verdict/season-phase";
 import { buildLeagueCharacter, type LeagueCharacter } from "@/lib/decisions/character";
 import { readChampionHistory } from "@/lib/strategy/posture/champion-history";
 import { classifyRosterPosture, rosterValueRank } from "@/lib/strategy/posture/detect";
@@ -125,7 +124,8 @@ export async function buildBriefLeagues(args: {
       const { playoffWeekStart, playoffTeams, medianGame } = playoffSettings(lg);
       // One trade window per league, read from its own rules and not from the verdict, which stands
       // down in the fantasy playoffs (#587). The week's labels and the plan card both read it.
-      const leagueTradeWindow = tradeWindow(buildFormatRulesFromSnapshot(ctx.snapshot), args.nflWeek);
+      // After the regular season the window comes from the season type, not the week (season-phase.ts, #264).
+      const leagueTradeWindow = seasonPhase({ seasonType: args.seasonType, nflWeek: args.nflWeek, rules: buildFormatRulesFromSnapshot(ctx.snapshot) }).window;
       const resultRows = matchupsByWeek[resultsWeek] ?? [];
       // Built after the plan (below), so a seller line never offers a build plan's young core (design-qa #438).
       const weekFor = async (protectedIds: Set<string>) =>
@@ -425,6 +425,7 @@ export async function buildBriefLeagues(args: {
             snap: ctx.snapshot,
             rosters,
             winners: await getWinnersBracket(lg.league_id),
+            tradesOpen: leagueTradeWindow.open,
             plan,
             valueOf: (id) => ctx.pricedPool.playerValuesById[id],
             playerOf: (id) => playerFacts(players.get(id)),
@@ -502,6 +503,8 @@ export async function offseasonFacts(args: {
   snap: Awaited<ReturnType<typeof buildLeagueContext>>["snapshot"];
   rosters: Array<{ roster_id: number; settings?: Record<string, unknown> | null }>;
   winners: Array<{ p?: number | null; w?: number | null; r?: number | null }>;
+  /** The league's trade window in this phase (season-phase.ts). */
+  tradesOpen: boolean;
   plan: PlanRead | null;
   valueOf: (id: string) => number | undefined;
   playerOf: (id: string) => { name: string; position: string | null; age: number | null } | null;
@@ -519,7 +522,7 @@ export async function offseasonFacts(args: {
     teams: args.snap.total_teams,
     champion: champRoster ? { label: managerLabel(champRoster), isMe: champRoster.is_me } : null,
     drops: me ? offseasonDrops({ kind: args.kind, playerIds: me.player_ids, valueOf: args.valueOf, playerOf: args.playerOf }) : [],
-    tradesOpen: tradeWindow(buildFormatRulesFromSnapshot(args.snap), null).open,
+    tradesOpen: args.tradesOpen,
     ownFirst: own && me ? { season: own.season, holder: own.holder, slot: slots?.get(me.roster_id) ?? null } : null,
   };
 }
