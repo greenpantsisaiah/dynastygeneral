@@ -7,6 +7,7 @@
  * Moved verbatim from src/app/api/coach/[leagueId]/route.ts (2026-12-04).
  */
 
+import { buildLiveOffer, type LiveOffer } from "./live-offer";
 import { isThisSeasonOnly } from "@/lib/email/build-brief";
 import { recordLabel, sortedStandings, standingLabel } from "@/lib/strategy/standings";
 import { flagOn } from "@/lib/flags/server";
@@ -58,7 +59,7 @@ import {
   orderOpponentRosters,
 } from "@/lib/strategy/opponents/observe";
 import { buildOpponentTradeHistory } from "@/lib/strategy/opponents/trade-history";
-import { resolveRookieRounds } from "@/lib/players/future-picks";
+import { draftSlotBasisFor, resolveRookieRounds } from "@/lib/players/future-picks";
 import { roundsYouHold, yourPicksHeldByOthers, type HolderStake } from "@/lib/players/pick-stakes";
 import {
   groupNotesByOpponent,
@@ -192,11 +193,12 @@ value is for 2027"). In a trade question, either use the status as leverage
 that as the reason.
 Model the other side: before any trade ask, say what the other manager wants
 and why, from their record, plan and roster. When \`opponents[i].holds_your_picks\`
-is present, that manager owns one of YOUR own picks and gains every time you
-lose (\`motive\` says how much). Never tell the user to ask that manager for
+is present, that manager owns one of YOUR own picks and gains when it lands
+higher (\`motive\` says what moves it in this league: losses, or under max
+points a roster that scores less; \`moved_by\` names which). Never tell the user to ask that manager for
 that pick back: they are trading for it to land higher. Name the motive in one
 sentence, take the ask from their other players and picks, and price the deal
-at the player's value plus what a weaker lineup this season adds to that pick
+at the player's value plus what a weaker season for you adds to that pick
 (the gap between its early and middle price in \`picks\`). If they hold your
 pick and you are losing, a player who would cost you points this season is
 worth more to them than to anyone else: say so and ask for that premium.
@@ -1149,6 +1151,8 @@ export type CoachPrompt =
       guards: string;
       identities: ReturnType<typeof managerIdentities>;
       rosteredPlayers: RosteredPlayer[];
+      /** The trade the user named this turn, priced (null when none), for the post-model direction check (#761). */
+      liveOffer: LiveOffer | null;
       leagueState: ReturnType<typeof buildLeagueState>;
       nextPickLabel: string | null;
       standingCallName: string | null;
@@ -1700,7 +1704,8 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
   const pickStakes = me
     ? yourPicksHeldByOthers({
         myRosterId: me.roster_id,
-        rosters: standingRows,
+        rosters: snapshot.rosters,
+        basis: draftSlotBasisFor(snapshot),
         tradedPicks: snapshot.draft.traded_picks,
         season: snapshot.season,
         rounds: resolveRookieRounds(snapshot.draft.rounds),
@@ -2513,6 +2518,18 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
     fetchedAt: rostersFetchedAt,
   });
   const identityBlock = identityCheck ? `\n\n${identityCheck}\n` : "";
+  // The trade the user named, both sides priced from the live rosters
+  // (#761: Coach called Isaiah's Loveland ask "lopsided in his favor" while
+  // its own sums had Isaiah receiving 52% more). Read after the reply by the
+  // route's direction check only: shown to the model as a block, it lost the
+  // paired gate on every trade row (see live-offer.ts).
+  const liveOffer = buildLiveOffer({
+    message,
+    players: rosteredPlayers,
+    identities,
+    myRosterId: me?.roster_id ?? null,
+    valueOf: (id) => playerValueMap.get(id)?.value,
+  });
   // Prompt-cache layout (flag `coach_state_cache`). "on" moves the
   // <current_state> snapshot into a cached system block so follow-up
   // turns read it at about a tenth of the input rate; the final user
@@ -2531,6 +2548,7 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
     guards,
     identities,
     rosteredPlayers,
+    liveOffer,
     leagueState,
     nextPickLabel: pickApproach?.my_pick_label ?? null,
     standingCallName: decision?.recommendation.name ?? null,

@@ -1,5 +1,5 @@
 /**
- * Who holds your own picks, and what they gain when you lose.
+ * Who holds your own picks, and what they gain when your pick lands higher.
  *
  * Canonical for the "counterparty motive" fact behind a trade ask. When an
  * opponent owns one of the user's own future picks, that pick's slot is set
@@ -15,11 +15,11 @@
  *
  * Inputs come from canonicals only: ownership via ownedPicksWithOrigin
  * (traded_picks aware), the projected slot via projectedDraftSlots
- * (labelled "by current standings"), prices via the future_pick_values list
+ * (labelled by slotBasisWords), prices via the future_pick_values list
  * (scoredFuturePickValues -> futurePickPriceList).
  */
 import type { TradedPick } from "@/lib/sleeper/draft-state";
-import { ownedPicksWithOrigin, projectedDraftSlots, slotLabel, type ProjectedSlot } from "./future-picks";
+import { ownedPicksWithOrigin, projectedDraftSlots, slotBasisWords, slotLabel, type DraftSlotBasis, type ProjectedSlot } from "./future-picks";
 import type { FuturePickPrice } from "./value-mode";
 import type { PickTier } from "./values";
 
@@ -34,8 +34,15 @@ export interface PickStake {
   pick: string;
   season: string;
   round: number;
-  /** "1.01" by current standings, next draft only; null when not projectable. */
+  /** "1.01", next draft only; null when not projectable. */
   projected_slot: string | null;
+  /** What the slot is ordered by: "by current standings" or "by max points so far" (slotBasisWords, #786). */
+  slot_basis: string;
+  /**
+   * What moves the pick (#786 design-qa): "record" (they gain when you lose) or "max_points" (results and
+   * lineup calls do not move it; only how many points your roster could score does).
+   */
+  moved_by: DraftSlotBasis;
   /** Price at the projected band (next draft), else the plain season price. */
   value_now: number | null;
   /** Price if it lands early / mid (next draft only, when the market prices bands). */
@@ -65,7 +72,9 @@ function priceOf(prices: FuturePickPrice[], season: string, round: number, tier:
 
 export function yourPicksHeldByOthers(args: {
   myRosterId: number;
-  rosters: ReadonlyArray<{ roster_id: number; wins: number; losses: number; ties: number }>;
+  rosters: ReadonlyArray<{ roster_id: number; wins: number; losses: number; ties: number; max_points?: number | null }>;
+  /** What the league orders its rookie draft by (`draftSlotBasisFor`); record when absent. */
+  basis?: DraftSlotBasis;
   tradedPicks: TradedPick[];
   /** The league's current season ("2026"). */
   season: string;
@@ -77,7 +86,9 @@ export function yourPicksHeldByOthers(args: {
   const year = parseInt(season, 10);
   if (!Number.isFinite(year) || rounds <= 0) return out;
   const rosterIds = rosters.map((r) => r.roster_id);
-  const slots = projectedDraftSlots(rosters);
+  const basis = args.basis ?? "record";
+  const slots = projectedDraftSlots(rosters, basis);
+  const basisWords = slotBasisWords(basis);
   const mySlot = slots?.get(myRosterId) ?? null;
   const nextDraft = String(year + 1);
   const teams = rosters.length;
@@ -96,6 +107,8 @@ export function yourPicksHeldByOthers(args: {
           season: p.season,
           round: p.round,
           projected_slot: isNext ? slotLabel(mySlot!, p.round) : null,
+          slot_basis: basisWords,
+          moved_by: basis,
           value_now: (tier ? priceOf(prices, p.season, p.round, tier) : null) ?? priceOf(prices, p.season, p.round, null),
           value_if_early: isNext ? priceOf(prices, p.season, p.round, "early") : null,
           value_if_mid: isNext ? priceOf(prices, p.season, p.round, "mid") : null,
@@ -109,14 +122,24 @@ export function yourPicksHeldByOthers(args: {
 }
 
 function motiveLine(picks: PickStake[]): string {
-  const names = picks.map((p) => (p.projected_slot ? `${p.pick} (${p.projected_slot} by current standings)` : p.pick));
+  const names = picks.map((p) => (p.projected_slot ? `${p.pick} (${p.projected_slot} ${p.slot_basis})` : p.pick));
   const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
   const top = picks.find((p) => p.value_if_early != null && p.value_if_mid != null);
   const swing =
     top && top.value_if_early! > top.value_if_mid!
       ? ` Your ${top.pick} is worth ${top.value_if_early} as an early pick and ${top.value_if_mid} in the middle, so keeping it early instead of mid is worth about ${Math.round((top.value_if_early! - top.value_if_mid!) * 10) / 10} to them.`
       : "";
-  return `Holds your own ${list}. They gain when you lose: a weaker lineup for you this season moves that pick up.${swing} They will not give it back, so asks come from their other assets, and a deal that costs you points this season is worth more to them than its player value alone.`;
+  return `Holds your own ${list}. ${gainLine(picks[0]?.moved_by ?? "record")}${swing} They will not give it back, so asks come from their other assets, and a deal that costs you points this season is worth more to them than its player value alone.`;
+}
+
+/**
+ * Why the holder wants you weaker, by what the league orders its draft on. Under max points a loss or a
+ * lineup call moves nothing; a roster that scores less does (#786 design-qa).
+ */
+export function gainLine(basis: DraftSlotBasis): string {
+  return basis === "max_points"
+    ? "They gain when your roster scores less: this league orders its draft by max points, so wins and lineup calls do not move that pick, but a weaker roster moves it up."
+    : "They gain when you lose: a weaker lineup for you this season moves that pick up.";
 }
 
 const ROUND_WORD = "(?:1st|2nd|3rd|4th|first|second|third|fourth)";
@@ -227,7 +250,7 @@ export function roundsYouHold(args: {
 export function ownPickAskCorrection(hits: PickStake[], holderName: (pick: PickStake) => string): string {
   if (hits.length === 0) return "";
   const lines = hits.map(
-    (p) => `${holderName(p)} holds your ${p.pick}${p.projected_slot ? ` (${p.projected_slot} by current standings)` : ""} and gains when you lose, so getting it back costs more than it is worth to you.`,
+    (p) => `${holderName(p)} holds your ${p.pick}${p.projected_slot ? ` (${p.projected_slot} ${p.slot_basis})` : ""} and gains when ${p.moved_by === "max_points" ? "your roster scores less" : "you lose"}, so getting it back costs more than it is worth to you.`,
   );
   return `\n\nCorrection: ${lines.join(" ")} Ask from their other players and picks; a deal that costs you points this season is worth more to them than its player value.`;
 }
