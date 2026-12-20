@@ -13,11 +13,12 @@ import {
   AGE_CHART_CAPTION,
   FOUNDER_FINAL,
   FOUNDER_KICKER,
+  founderAnswerFor,
   founderQuestionsFor,
   FOUNDER_STORY,
   PLAN_CARD_CAPTION,
   TRUST_HEADLINE,
-  TRUST_LINES,
+  trustLinesFor,
   type FounderQuestion,
 } from "@/lib/landing/founder-story";
 import { ageRetention } from "@/lib/players/age-curve";
@@ -32,7 +33,7 @@ import { ageRetention } from "@/lib/players/age-curve";
  * Tuesday trade card sample and the game-day sample (both real components
  * fed through the email's own code). Copy: src/lib/landing/founder-story.ts.
  */
-export function FounderStoryPage({ arm, season = "in_season" }: { arm: MessageArm; season?: LandingSeason }) {
+export function FounderStoryPage({ arm, season = "in_season", offseasonCard = false }: { arm: MessageArm; season?: LandingSeason; offseasonCard?: boolean }) {
   return (
     <>
       <section className="relative overflow-hidden border-b border-border-soft" data-arm={arm.id}>
@@ -63,7 +64,7 @@ export function FounderStoryPage({ arm, season = "in_season" }: { arm: MessageAr
       </section>
 
       {founderQuestionsFor(season).map((q, i) => (
-        <QuestionSection key={q.id} q={q} n={i + 1} season={season} />
+        <QuestionSection key={q.id} q={q} n={i + 1} season={season} offseasonCard={offseasonCard} />
       ))}
 
       <section className="border-b border-border-soft">
@@ -71,7 +72,7 @@ export function FounderStoryPage({ arm, season = "in_season" }: { arm: MessageAr
           <Kicker>How it&apos;s built</Kicker>
           <h2 className="mt-2 text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">{TRUST_HEADLINE}</h2>
           <ul className="mt-5 space-y-3 text-sm leading-relaxed text-muted">
-            {TRUST_LINES.map((t) => (
+            {trustLinesFor(season).map((t) => (
               <li key={t} className="flex gap-3">
                 <span aria-hidden className="mt-2 inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-accent" />
                 <span>{t}</span>
@@ -102,22 +103,23 @@ export function FounderStoryPage({ arm, season = "in_season" }: { arm: MessageAr
 /** The intro counts the questions shown: four in season, three once the game-day one drops (#808). */
 const QUESTION_COUNT_WORD: Record<number, string> = { 2: "two", 3: "three", 4: "four", 5: "five" };
 
-function QuestionSection({ q, n, season }: { q: FounderQuestion; n: number; season: LandingSeason }) {
+function QuestionSection({ q, n, season, offseasonCard }: { q: FounderQuestion; n: number; season: LandingSeason; offseasonCard: boolean }) {
+  const visual = visualFor(q.id, season, offseasonCard);
   return (
     <section className="border-b border-border-soft" data-question={q.id}>
-      <div className="mx-auto grid max-w-6xl items-start gap-8 px-6 py-12 grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-12">
+      <div className={visual ? "mx-auto grid max-w-6xl items-start gap-8 px-6 py-12 grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-12" : "mx-auto max-w-3xl px-6 py-12"}>
         <div className="lg:pt-2">
           <Kicker>Question {n}</Kicker>
           <h2 className="mt-2 text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">{q.question}</h2>
-          <p className="mt-4 text-sm leading-relaxed text-muted sm:text-base">{q.answer}</p>
+          <p className="mt-4 text-sm leading-relaxed text-muted sm:text-base">{founderAnswerFor(q, season, offseasonCard)}</p>
         </div>
-        <div>{visualFor(q.id, season)}</div>
+        {visual && <div>{visual}</div>}
       </div>
     </section>
   );
 }
 
-function visualFor(id: FounderQuestion["id"], season: LandingSeason) {
+function visualFor(id: FounderQuestion["id"], season: LandingSeason, offseasonCard: boolean) {
   if (id === "plan") {
     return (
       <figure className="mx-auto max-w-[420px]">
@@ -134,8 +136,13 @@ function visualFor(id: FounderQuestion["id"], season: LandingSeason) {
   }
   if (id === "research") return <AgeChart />;
   // Offseason: the trade card's "Trade before" clock is an in-season promise;
-  // the offseason card answers the same question (who is short, who is selling).
-  if (id === "trades") return season === "offseason" ? <SampleOffseason /> : <SampleTradeCard />;
+  // the offseason card answers the same question (who is short, who is
+  // selling) only while it renders on a reader's own league, the gate / uses
+  // (offseasonShows, C-078). After the rollover the answer stands alone.
+  if (id === "trades") {
+    if (season !== "offseason") return <SampleTradeCard />;
+    return offseasonCard ? <SampleOffseason /> : null;
+  }
   return <SampleGameDay />;
 }
 

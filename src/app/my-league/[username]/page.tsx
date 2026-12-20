@@ -28,6 +28,7 @@ import { BUILD_DOTS } from "@/lib/strategy/build/geometry";
 import { priceShort } from "@/lib/landing/pricing-includes";
 import { founderProOpen } from "@/lib/billing/founder-pro-open";
 import { SCOUT_PATH, SCOUT_SLOW_MS, scoutProblemText } from "@/lib/landing/league-scout-copy";
+import { tradeClockWeek } from "@/lib/strategy/verdict/trade-window";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -100,7 +101,7 @@ export default async function ScoutedLeaguePage({ params, searchParams }: PagePr
       username: cleaned,
       leagueId: typeof sp.league === "string" ? sp.league : null,
       season: nfl.season,
-      nflWeek: nfl.week ?? null,
+      nflWeek: tradeClockWeek(nfl),
       seasonType: nfl.season_type ?? null,
       seasonStartDate: nfl.season_start_date ?? null,
     });

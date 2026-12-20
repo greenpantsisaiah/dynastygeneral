@@ -28,6 +28,9 @@ import { GAME_DAY_WEEKDAY } from "../src/lib/email/brief-schedule";
 import { OFFSEASON_SAMPLE_LABEL } from "../src/lib/landing/offseason-copy";
 import { MESSAGE_ARMS } from "../src/lib/landing/message-test";
 import { FLAGS } from "../src/lib/flags/registry";
+import { tradeClockWeek, tradeWindow } from "../src/lib/strategy/verdict/trade-window";
+import { readFileSync } from "node:fs";
+import snapshot from "./fixtures/real-leagues/izzydabomb.json";
 
 void React;
 let passed = 0;
@@ -37,7 +40,7 @@ function check(name: string, ok: boolean, detail?: unknown) {
   else failed++;
   console.log(`  ${ok ? "✓" : "✗"} ${name}${detail !== undefined && !ok ? ` (${typeof detail === "string" ? detail : JSON.stringify(detail)})` : ""}`);
 }
-const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;|&apos;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ");
+const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ");
 
 console.log("1. The season read");
 check("regular season reads in-season", landingSeasonFor("regular", true) === "in_season");
@@ -78,25 +81,47 @@ for (const [where, html] of renders) {
 check("the offseason signup confirmation promises no game-day email", !gameDayLine.test(SIGNUP_DONE.offseason) && !new RegExp(GAME_DAY_WEEKDAY).test(SIGNUP_DONE.offseason));
 check("no line promises an email to redraft leagues", /dynasty and keeper/.test(EMAIL_USE.offseason) && /dynasty and keeper/.test(SIGNUP_DONE.offseason));
 
-console.log("\n4. The whole page in the offseason (design-qa on #808)");
-// Every section page.tsx mounts (HomeBody), every arm, plus the full founder page.
+console.log("\n4. The whole page in the offseason, before and after Sleeper's rollover (design-qa on #808)");
+// Every section page.tsx mounts (HomeBody), every arm, plus the full founder
+// page, in both offseason states: the card showing (post, week 18 on) and
+// after the rollover (off, week 0: about February to August).
 const OFF = { season: "offseason", offseasonCard: true } as const;
+const ROLLED = { season: "offseason", offseasonCard: false } as const;
+// Banned by capability, not by one phrase (claims steward on #808): no odds,
+// no lineup or game-day product, no trade clock, no buyer-and-ask promise.
 const inSeasonBody: [string, RegExp][] = [
   ["game-day kicker", new RegExp(`${GAME_DAY_WEEKDAY}, before the weekend`)],
-  ["game-day promise", /Every game you're in/],
+  ["game day", /game day|Every game you're in/i],
+  // Odds a league has only in season (the Honesty section's "odds" disclaimer and the draft-day survival odds are not promises of either).
+  ["playoff or title odds", /playoff odds|title odds|% playoffs|win it all|playoff chance|title threat/i],
+  ["lineup move", /First move|lineup (call|email|move)|\bStart [A-Z][a-z]+ [A-Z][a-z]+ over\b/],
   ["trade clock", /Trade before/],
-  ["playoff chance", /playoff chance/i],
   ["rooting question", /Who am I rooting for this weekend/],
   ["start and sit headline", /Don't let one lineup call end your season/],
+  ["the manager to ask", /the manager to ask|what to ask for/i],
+  ["in-season team tile", inSeasonTile],
 ];
-const pages: [string, string][] = [
-  ["homepage", text(renderToStaticMarkup(<HomeBody arm={null} read={OFF} shortPhoneSub />))],
-  ...arms.map((a) => [`homepage ${a.id}`, text(renderToStaticMarkup(<HomeBody arm={a as never} read={OFF} shortPhoneSub />))] as [string, string]),
+const pageSet = (read: typeof OFF | typeof ROLLED, tag: string): [string, string][] => [
+  [`homepage${tag}`, text(renderToStaticMarkup(<HomeBody arm={null} read={read} shortPhoneSub />))],
+  ...arms.map((a) => [`homepage ${a.id}${tag}`, text(renderToStaticMarkup(<HomeBody arm={a as never} read={read} shortPhoneSub />))] as [string, string]),
 ];
-for (const [where, html] of pages) {
+const pages = pageSet(OFF, "");
+const rolledPages = pageSet(ROLLED, " (after rollover)");
+for (const [where, html] of [...pages, ...rolledPages]) {
   for (const [what, re] of inSeasonBody) check(`${where}: no ${what}`, !re.test(html), (html.match(re) ?? [""])[0]);
   check(`${where}: the email line promises only the Tuesday offseason brief`, html.includes(EMAIL_USE.offseason) && !gameDayLine.test(html));
 }
+for (const [where, html] of rolledPages) {
+  check(`${where}: no offseason card after the rollover`, !html.includes(OFFSEASON_SAMPLE_LABEL) && !/Top of your rookie draft/.test(html));
+}
+for (const [where, html] of rolledPages.filter(([w]) => !/arm-d/.test(w))) {
+  check(`${where}: leads with the team-type sample, which holds all offseason`, /data-testid="sample-team-type"|Your team · /.test(html));
+}
+check("the claims steward's offseason lines print word for word", ["The veterans on your roster the age curve hits hardest by August: the ones to shop this offseason.", "Where your own next rookie 1st projects by final standings, and the 1sts you hold from other teams. Your league sets the real order.", "Your plan in each dynasty and keeper league, and the move or hold it calls for. If all your leagues are redraft or best ball, you get one wrap when the season ends.", "Redraft and best ball leagues get a season wrap, never a trade you can't make."].every((l) => pages[0][1].includes(l)), pages[0][1].slice(0, 200));
+const founderRolled = rolledPages.find(([w]) => /arm-d/.test(w))![1];
+const tradesQ = FOUNDER_QUESTIONS.find((q) => q.id === "trades")!;
+check("founder page after the rollover: no offseason card (same gate as /)", !founderRolled.includes(OFFSEASON_SAMPLE_LABEL));
+check("founder page after the rollover: the trades answer promises only the brief", founderRolled.includes(tradesQ.offseasonAnswer!.brief) && !founderRolled.includes(tradesQ.offseasonAnswer!.card));
 const offHome = pages[0][1];
 check("the offseason body says what the offseason brief carries", /Tuesday, in the offseason/.test(offHome) && /Age watch/.test(offHome) && /Your next 1st/.test(offHome));
 check("arm A stands down in the offseason (default page)", armForSeason(MESSAGE_ARMS["arm-a"], "offseason") === null && pages.find(([w]) => w === "homepage arm-a")![1] === offHome);
@@ -104,6 +129,7 @@ check("arm A keeps its page in season", armForSeason(MESSAGE_ARMS["arm-a"], "in_
 check("arms B, C and D keep their pages in the offseason", ["arm-b", "arm-c", "arm-d"].every((id) => armForSeason(MESSAGE_ARMS[id as keyof typeof MESSAGE_ARMS], "offseason")?.id === id));
 const founderOff = pages.find(([w]) => w === "homepage arm-d")![1];
 check("founder intro counts the questions it shows", /These are the three questions I kept asking/.test(founderOff));
+check("founder page with the card: the steward's answer and the card", founderOff.includes(tradesQ.offseasonAnswer!.card) && founderOff.includes(OFFSEASON_SAMPLE_LABEL));
 check("founder page drops the game-day question in the offseason", !founderOff.includes(FOUNDER_QUESTIONS.find((q) => q.id === "rooting")!.question) && founderOff.includes(FOUNDER_QUESTIONS[0].question));
 
 console.log("\n5. In season the whole page is today's page");
@@ -115,14 +141,38 @@ check("in season the founder intro still says four", /These are the four questio
 check("in season the founder page keeps all four questions", FOUNDER_QUESTIONS.every((q) => founderOn.includes(q.question)));
 check("in season arm A keeps its headline", text(renderToStaticMarkup(<HomeBody arm={MESSAGE_ARMS["arm-a"]} read={ON} shortPhoneSub />)).includes(MESSAGE_ARMS["arm-a"].headline));
 
-console.log("\n6. The card shows only while it renders on a reader's league (C-062)");
+console.log("\n6. The card shows only while it renders on a reader's league (C-062, C-078)");
 check("post at week 18: offseason, card shows", JSON.stringify(landingReadFor({ season_type: "post", week: 18 }, true)) === JSON.stringify({ season: "offseason", offseasonCard: true }));
 check("post in the playoffs (week 20): card shows", offseasonCardShows("offseason", 20));
 check("after Sleeper's rollover (week reset): no card", !offseasonCardShows("offseason", 1) && !offseasonCardShows("offseason", 0));
 check("no week read: no card", !offseasonCardShows("offseason", null));
 check("in season: never the card", !offseasonCardShows("in_season", 18));
-const rolled = text(renderToStaticMarkup(<HomeBody arm={null} read={{ season: "offseason", offseasonCard: false }} shortPhoneSub />));
-check("after the rollover the email line and body stay offseason, the card is gone", rolled.includes(EMAIL_USE.offseason) && !rolled.includes(OFFSEASON_SAMPLE_LABEL) && /Tuesday, in the offseason/.test(rolled));
+check("off at week 0 (the rollover): offseason, no card", JSON.stringify(landingReadFor({ season_type: "off", week: 0 }, true)) === JSON.stringify({ season: "offseason", offseasonCard: false }));
+
+console.log("\n7. Sleeper's postseason week numbering (design-qa fix 5)");
+// No Sleeper state recorded during an NFL postseason is committed yet; the
+// gate must hold under either numbering: weeks that keep counting (19, 20)
+// or weeks that restart at 1. tradeClockWeek is the one read for the scout
+// card and this gate, so the two cannot disagree.
+check("post, week keeps counting (19): clock reads 19", tradeClockWeek({ season_type: "post", week: 19 }) === 19);
+check("post, week restarts at 1: clock reads 18", tradeClockWeek({ season_type: "post", week: 1 }) === 18);
+check("post, no week: clock reads 18", tradeClockWeek({ season_type: "post", week: null }) === 18);
+check("off at week 0 reads 0 (new season leagues)", tradeClockWeek({ season_type: "off", week: 0 }) === 0);
+check("regular season reads Sleeper's week", tradeClockWeek({ season_type: "regular", week: 12 }) === 12);
+for (const week of [1, 2, 4, 18, 19, 22]) {
+  check(`post week ${week}: the homepage card shows`, landingReadFor({ season_type: "post", week }, true).offseasonCard);
+  check(`post week ${week}: a week-17 deadline reads passed on the scout`, tradeWindow({ best_ball: false, trade_deadline_week: 17 }, tradeClockWeek({ season_type: "post", week })).open === false);
+}
+const scoutPage = readFileSync("src/app/my-league/[username]/page.tsx", "utf8");
+const welcome = readFileSync("src/lib/email/welcome-send.ts", "utf8");
+check("the league scout page reads the week through tradeClockWeek", /nflWeek: tradeClockWeek\(nfl\)/.test(scoutPage));
+check("the welcome scout reads the week through tradeClockWeek", /nflWeek: tradeClockWeek\(nfl\)/.test(welcome));
+const recorded = (snapshot as { nfl_state?: { season_type?: string; week?: number } }).nfl_state;
+if (recorded?.season_type === "post") {
+  check(`recorded post state (week ${recorded.week}): card shows`, landingReadFor(recorded, true).offseasonCard);
+} else {
+  console.log(`  (committed snapshot nfl_state is ${recorded?.season_type ?? "missing"}, week ${recorded?.week ?? "?"}; the recorded-post check runs once the weekly capture records a postseason state)`);
+}
 
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);

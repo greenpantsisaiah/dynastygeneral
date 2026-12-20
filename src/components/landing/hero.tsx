@@ -3,6 +3,7 @@ import { Ticker } from "@/components/ui/ticker";
 import { BriefSignupForm } from "@/components/landing/brief-signup-form";
 import { SampleTeams } from "@/components/landing/sample-teams";
 import { SampleOffseason } from "@/components/landing/sample-offseason";
+import { SampleTeamType } from "@/components/landing/sample-team-type";
 import type { LandingSeason } from "@/lib/landing/season-lead";
 import { priceShort } from "@/lib/landing/pricing-includes";
 import { founderProOpen } from "@/lib/billing/founder-pro-open";
@@ -77,7 +78,7 @@ export function Hero({
           </div>
 
           <div className="lg:pl-2">
-            <LeadSample card={offseasonCard} />
+            <LeadSample card={offseasonCard} season={season} />
           </div>
         </div>
       </div>
@@ -123,7 +124,7 @@ function MessageArmHero({ arm, season, offseasonCard }: { arm: MessageArm; seaso
           </div>
 
           <div className="lg:pl-2">
-            <LeadSample card={offseasonCard} />
+            <LeadSample card={offseasonCard} season={season} />
           </div>
         </div>
       </div>
@@ -131,7 +132,15 @@ function MessageArmHero({ arm, season, offseasonCard }: { arm: MessageArm; seaso
   );
 }
 
-/** The right column: the in-season team tiles, or in the offseason the offseason card /offseason shows (C-062), while it renders. */
-function LeadSample({ card }: { card: boolean }) {
-  return card ? <SampleOffseason /> : <SampleTeams />;
+/**
+ * The right column. In season: the team tiles. In the offseason: the
+ * offseason card /offseason shows (C-062) while it renders on a reader's own
+ * league; after Sleeper's rollover (about February to August) the team-type
+ * card, which holds all offseason (no week, odds or lineup move; C-073 to
+ * C-075). The in-season tiles never sit under the offseason email line
+ * (design-qa round 2 on #808).
+ */
+function LeadSample({ card, season }: { card: boolean; season: LandingSeason }) {
+  if (card) return <SampleOffseason />;
+  return season === "offseason" ? <SampleTeamType /> : <SampleTeams />;
 }

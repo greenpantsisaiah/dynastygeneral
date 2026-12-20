@@ -35,7 +35,7 @@ export function HomeBody({
     // Arm D (Isaiah's bet, 2026-12-09): the founder-story page, same form and button.
     return (
       <main className="flex-1">
-        <FounderStoryPage arm={arm} season={season} />
+        <FounderStoryPage arm={arm} season={season} offseasonCard={offseasonCard} />
       </main>
     );
   }
@@ -52,7 +52,7 @@ export function HomeBody({
         </>
       )}
       <AnalystsSection />
-      <LeaguesSection />
+      <LeaguesSection season={season} />
       <HonestySection />
       <FinalCta />
       <Waitlist />

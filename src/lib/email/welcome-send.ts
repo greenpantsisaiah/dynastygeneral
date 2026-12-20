@@ -46,6 +46,7 @@ import { isSubscribed, optOutKinds } from "@/lib/email/subscriptions";
 import { flagOn } from "@/lib/flags/server";
 import { effectiveTier } from "@/lib/auth/session";
 import { siteOrigin } from "@/lib/site-url";
+import { tradeClockWeek } from "@/lib/strategy/verdict/trade-window";
 
 /** notifications.kind for a sent welcome (one per account, ever). */
 export const WELCOME_KIND = "welcome_brief";
@@ -170,7 +171,7 @@ export async function buildWelcomeBrief(args: {
       .filter((l) => (l.kind === "dynasty" || l.kind === "keeper") && l.plan)
       .map(async (l) => {
         try {
-          const r = await loadLeagueScout({ username: args.username, leagueId: l.leagueId, season: nfl.season, nflWeek: nfl.week, seasonType: nfl.season_type, seasonStartDate: nfl.season_start_date ?? null, now });
+          const r = await loadLeagueScout({ username: args.username, leagueId: l.leagueId, season: nfl.season, nflWeek: tradeClockWeek(nfl), seasonType: nfl.season_type, seasonStartDate: nfl.season_start_date ?? null, now });
           scouts.set(l.leagueId, r.ok ? r.scout : null);
         } catch (err) {
           console.error(`[${args.logTag}:scout]`, l.leagueId, err instanceof Error ? `${err.message}\n${err.stack}` : err);
