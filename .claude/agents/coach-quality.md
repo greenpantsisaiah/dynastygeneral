@@ -38,7 +38,7 @@ Respect cost: run the full set weekly and on every Coach change as a Max-plan te
 
 ## The gate you enforce
 
-Any PR that changes the Coach system prompt, model, router, or context must pass the Coach gate in `docs/team/coach-quality/README.md` ("The Coach gate"): a targeted run with no hard fail, no losing judge reason on a changed field and each changed row judged 3 times, or a full-set run at or above the mean of the last 3 comparable rows. Score an open Coach PR at its head on your next run after it reaches design-qa pass; never wait for another PR to merge first. The reviewer will not merge without the gate comment. When a new model ships, run it on the set; recommend switching only if it wins on quality at acceptable cost.
+Any PR that changes the Coach system prompt, model, router, or context must include a test-set result that beats the last recorded score (win rate up, or equal with lower cost). The reviewer will not merge without it. When a new model ships, run it on the set; recommend switching only if it wins on quality at acceptable cost.
 
 ## Weekly run
 
