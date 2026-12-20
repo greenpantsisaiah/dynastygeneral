@@ -34,7 +34,8 @@ export const FLAGS = {
       "Tuesday brief email to every account: contend-or-sell verdict per league; Pro adds who to sell to. Bulk send is red tier: Isaiah approves the first send.",
     owner: "growth",
     created: "2026-11-24",
-    expires: "2027-03-31",
+    // Kept in #266 as the email kill switch (FLAG_OVERRIDES=weekly_brief_email=off stops every send without a deploy). Review each season.
+    expires: "2027-09-30",
     variants: ["off", "on"],
     rollout: [100],
   },
@@ -47,24 +48,6 @@ export const FLAGS = {
     variants: ["off", "on"],
     rollout: [0],
   },
-  multi_league_home: {
-    description:
-      "Logged-in /home: one decisions feed across all leagues, built from the same DecisionItem builder as the weekly email so every email button lands on its matching item. On for everyone (Isaiah 2026-11-26: \"just ship\"); set FLAG_OVERRIDES=multi_league_home=off to send users back to /leagues.",
-    owner: "product steward",
-    created: "2026-11-26",
-    expires: "2027-03-31",
-    variants: ["off", "on"],
-    rollout: [100],
-  },
-  product_events: {
-    description:
-      "Measurement only (issue #365, decision #101): writes product_events rows for signed-in home_view, league_view, coach_turn and email_open_click, read on /admin/growth as activation and week-2 return. No user-visible change. Kill switch: FLAG_OVERRIDES=product_events=off.",
-    owner: "product-steward",
-    created: "2026-12-07",
-    expires: "2027-03-31",
-    variants: ["off", "on"],
-    rollout: [100],
-  },
   contend_or_sell_verdict: {
     description:
       "Coach mirror of the contend-or-sell verdict (prompt section + context field). Dark until a Coach test-set run clears it. The hub card moved to contend_or_sell_card.",
@@ -73,15 +56,6 @@ export const FLAGS = {
     expires: "2027-03-31",
     variants: ["off", "on"],
     rollout: [0],
-  },
-  contend_or_sell_card: {
-    description:
-      "The keep-or-sell card on the in-season league hub (playoff and league-win chances, sell package, buyers, three voices). On for everyone: /home and the weekly email already show the same calls (coordinator, 2026-11-26, under Isaiah's \"just ship\"). Split from contend_or_sell_verdict, which still gates the Coach prompt section until a Coach test-set run.",
-    owner: "product steward",
-    created: "2026-11-26",
-    expires: "2027-03-31",
-    variants: ["off", "on"],
-    rollout: [100],
   },
   brief_pro_split: {
     description:
@@ -121,7 +95,8 @@ export const FLAGS = {
       "/pricing shows the Founder Pro offer ($10 a month or $90 a year, first 100 accounts, price locked; Isaiah decision card 2026-12-02) in place of 'Paid plan: Coming'. Turn on (rollout 100, or FLAG_OVERRIDES=founder_pro_offer=on plus a redeploy) the day Founder Pro checkout is live, never before: the page must not offer a plan nobody can buy. Claim rows C-028 / C-029 must be approved first (evals/marketing-claims.test.ts enforces it).",
     owner: "marketing lead",
     created: "2026-12-03",
-    expires: "2027-03-31",
+    // Kept in #266 as the checkout kill switch (FLAG_OVERRIDES=founder_pro_offer=off closes the offer without a deploy). Review each season.
+    expires: "2027-09-30",
     variants: ["off", "on"],
     rollout: [100],
   },
@@ -130,16 +105,8 @@ export const FLAGS = {
       "Homepage season lead, EXP-M4 (issue #808, docs/team/ledger/experiments.md). 'on' reads Sleeper's season type at each revalidate; when it is 'post' or 'off' the line under the email field promises only the Tuesday offseason brief on dynasty and keeper leagues, the signup confirmation says the same, the game-day and Tuesday sections give way to the offseason brief section, the founder page drops its game-day question, arm A stands down, and the hero's right column is the /offseason sample card (C-062) instead of the in-season team tiles while Sleeper's week is past every deadline; after the offseason rollover the team-type sample, never the in-season tiles. In the regular season 'on' and 'off' render the same page. 'off' = today's in-season homepage all year. Statically rendered: rollout is all or nothing (unit 'homepage'). Kill switch: FLAG_OVERRIDES=landing_season_lead=off.",
     owner: "marketing lead",
     created: "2026-12-20",
-    expires: "2027-02-15",
-    variants: ["off", "on"],
-    rollout: [100],
-  },
-  landing_hero_short_sub: {
-    description:
-      "Homepage hero at phone width: 'on' replaces the 7-line subhead with one short line ('Advice on picks, trades and lineups for every Sleeper league you're in. Type your username to see yours.') so the sample team tile starts closer to the fold. Desktop unchanged. Qualitative test EXP-M1 (docs/team/ledger/experiments.md): council 5-second test on a preview with FLAG_OVERRIDES=landing_hero_short_sub=on. The page is statically rendered, so rollout is all or nothing (unit 'homepage'). Rolled to 100 for issue #487: on the default hero the signup button sat below a 390x664 phone screen (bottom at 716px) and paid visitors started the form 6 times with 0 submits.",
-    owner: "marketing lead",
-    created: "2026-12-03",
-    expires: "2027-01-31",
+    // Extended in #266, not promoted: shipped 2026-12-20, so its kill switch stays through the offseason rollover. Promote by Mar 15.
+    expires: "2027-03-31",
     variants: ["off", "on"],
     rollout: [100],
   },
@@ -148,7 +115,8 @@ export const FLAGS = {
       "Homepage message test (bet 1, approved by Isaiah 2026-12-08). 'on' lets a visit from one of the test's ads (utm_campaign=msg-test-1, utm_content=arm-a, arm-b, arm-c or arm-d) see that arm: A, B and C swap the headline and subhead (src/lib/landing/message-test.ts) with the form right under them; D is the founder story page (src/lib/landing/founder-story.ts, added 2026-12-09). Visits without that tag always get the default hero. Read per arm in the daily growth report. Kill switch: FLAG_OVERRIDES=ad_message_test=off.",
     owner: "marketing lead",
     created: "2026-12-08",
-    expires: "2027-01-31",
+    // Extended in #266: no read yet (2 visits per arm since Dec 12, daily report #452). The marketing lead stops it on its own rule when it reads.
+    expires: "2027-03-31",
     variants: ["off", "on"],
     rollout: [100],
   },
