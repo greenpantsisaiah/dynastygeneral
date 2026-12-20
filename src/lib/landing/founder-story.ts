@@ -35,6 +35,19 @@ export type FounderQuestion = {
   /** What the product does about it today (register row in `claim`). */
   answer: string;
   claim: string;
+  /** Only true during the regular season (Game Day exits outside it, #808). */
+  inSeasonOnly?: true;
+  /**
+   * The offseason answer (claims steward on #808, C-077): `card` while the
+   * league scout's "Your offseason" card renders (offseasonCardShows), `brief`
+   * after Sleeper's rollover, when only the Tuesday brief is left to promise.
+   */
+  offseasonAnswer?: { card: string; brief: string };
+  /**
+   * The question to print after the rollover, when the answer is the brief
+   * alone and no longer says who needs the player (design-qa round 3 on #880).
+   */
+  offseasonBriefQuestion?: string;
 };
 
 export const FOUNDER_QUESTIONS: FounderQuestion[] = [
@@ -57,6 +70,11 @@ export const FOUNDER_QUESTIONS: FounderQuestion[] = [
     answer:
       "When your league's trade window is open and a sale clears the bar, the Tuesday email names it: the player, the manager to ask (one who is short at that position), and what to ask for from their bench or picks.",
     claim: "C-054",
+    offseasonAnswer: {
+      card: "In your dynasty and keeper leagues, the Tuesday offseason brief names the veterans to shop, and the \"Your offseason\" card on your league scout shows the teams most short at each one's position and which rebuilding teams have a veteran to sell you.",
+      brief: "In your dynasty and keeper leagues, the Tuesday offseason brief names the veterans to shop: the ones the age curve hits hardest by August.",
+    },
+    offseasonBriefQuestion: "Which of my veterans should I shop this offseason?",
   },
   {
     id: "rooting",
@@ -64,8 +82,26 @@ export const FOUNDER_QUESTIONS: FounderQuestion[] = [
     answer:
       "Before the games: what each game means for your playoff hopes, revenge games, and who to root for and against across all your leagues. And your dynasty plan names the teams to root against when you own their 1st.",
     claim: "C-055",
+    inSeasonOnly: true,
   },
 ];
+
+/** The questions the founder page shows in a season: the offseason drops the game-day one (#808). */
+export function founderQuestionsFor(season: "in_season" | "offseason"): FounderQuestion[] {
+  return season === "offseason" ? FOUNDER_QUESTIONS.filter((q) => !q.inSeasonOnly) : FOUNDER_QUESTIONS;
+}
+
+/** The question a section prints: after the rollover the trades question matches the brief-only answer. */
+export function founderQuestionFor(q: FounderQuestion, season: "in_season" | "offseason", offseasonCard: boolean): string {
+  if (season !== "offseason" || offseasonCard || !q.offseasonBriefQuestion) return q.question;
+  return q.offseasonBriefQuestion;
+}
+
+/** The answer a question prints for the season and card state (offseason answers: C-077). */
+export function founderAnswerFor(q: FounderQuestion, season: "in_season" | "offseason", offseasonCard: boolean): string {
+  if (season !== "offseason" || !q.offseasonAnswer) return q.answer;
+  return offseasonCard ? q.offseasonAnswer.card : q.offseasonAnswer.brief;
+}
 
 /** Under the plan card image (C-052 evidence: the real card, names swapped). */
 /**
@@ -96,5 +132,14 @@ export const TRUST_LINES = [
   "Over 100 automated test suites run before any change ships, and dozens of them run on real league data.",
   "Every signal we add gets tested against the trade market. None has beaten it yet, so the market still carries most of the weight in a player's value.",
 ];
+
+/**
+ * The trust lines a season prints. In the offseason no league has odds to
+ * show, so the odds line says when they run (design-qa round 2 on #808).
+ */
+export function trustLinesFor(season: "in_season" | "offseason"): string[] {
+  if (season !== "offseason") return TRUST_LINES;
+  return TRUST_LINES.map((l, i) => (i === 0 ? "During the season, the playoff and title numbers come from 5,000 simulated seasons of your league." : l));
+}
 
 export const FOUNDER_FINAL = "See your teams the way an analyst would.";

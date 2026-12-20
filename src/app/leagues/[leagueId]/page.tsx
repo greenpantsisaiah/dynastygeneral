@@ -1200,6 +1200,7 @@ async function LeagueHub({
           seasonType: nflState?.season_type ?? null,
           week: nflState?.week != null ? Number(nflState.week) : null,
         },
+        thisSeasonOnly,
       });
 
       // Rubric projection on rookie cards (Phase 3c). Run evaluate()
@@ -2347,7 +2348,16 @@ async function LeagueHub({
   // "Your season plan": a redraft or best ball team's plan, the brief's (plans.ts buildSeasonPlan), with this league's claim or checked-waivers line.
   const seasonLeague = inSeasonLayout ? (weekInputs?.leagues.find((l) => l.leagueId === leagueId && isOneSeasonKind(l.kind)) ?? null) : null;
   const seasonPlan = seasonLeague
-    ? buildSeasonPlan(seasonLeague, { claim: weekMoves?.claims[0]?.claim ?? null, hold: seasonPlanHold(seasonLeague), rankedOut: rankedOutHolds(weekInputs?.leagues ?? []).find((h) => h.leagueId === leagueId) ?? null })
+    ? (() => {
+        const hold = seasonPlanHold(seasonLeague);
+        return buildSeasonPlan(seasonLeague, {
+          claim: weekMoves?.claims[0]?.claim ?? null,
+          hold,
+          rankedOut: rankedOutHolds(weekInputs?.leagues ?? []).find((h) => h.leagueId === leagueId) ?? null,
+          // The "This week" block above already prints this hold as a card.
+          holdShown: !!hold && !!weekMoves?.holds.some((h) => h.line === hold.line),
+        });
+      })()
     : null;
   const planDot = planLeague && weekInputs ? (planDots(weekInputs.leagues).get(leagueId) ?? null) : null;
   const planOthers = planRead ? otherPlansForLeague(weekInputs?.leagues ?? [], leagueId) : null;

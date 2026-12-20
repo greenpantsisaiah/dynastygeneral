@@ -7,7 +7,10 @@ import { SampleTradeCard } from "@/components/landing/sample-trade-card";
 import { SampleGameDay } from "@/components/landing/sample-game-day";
 import { priceLine } from "@/lib/landing/pricing-includes";
 import { founderProOpen } from "@/lib/billing/founder-pro-open";
-import { HOW_IT_WORKS_INTRO, HOW_IT_WORKS_STEPS, type HowStep } from "@/lib/landing/how-it-works";
+import { howItWorksFor, type HowStep } from "@/lib/landing/how-it-works";
+import { SampleTeamType } from "@/components/landing/sample-team-type";
+import { loadLandingSeason } from "@/lib/landing/season-lead-load";
+import type { LandingSeason } from "@/lib/landing/season-lead";
 import { PLAN_CARD_CAPTION } from "@/lib/landing/founder-story";
 
 /**
@@ -17,14 +20,23 @@ import { PLAN_CARD_CAPTION } from "@/lib/landing/founder-story";
  * of copy now comes from an approved claims-register row
  * (src/lib/landing/how-it-works.ts, checked by evals/how-it-works.test.tsx),
  * and every visual is the same real component the homepage renders.
+ * Season (issue #912): the homepage's own read (`loadLandingSeason`) picks the
+ * copy, so in the offseason the page promises only what an offseason reader gets.
  */
-export const metadata = {
-  title: "How It Works",
-  description: HOW_IT_WORKS_INTRO,
-  alternates: { canonical: "/how-it-works" },
-};
+export const revalidate = 86400;
 
-export default function HowItWorksPage() {
+export async function generateMetadata() {
+  const { intro } = howItWorksFor((await loadLandingSeason()).season);
+  return {
+    title: "How It Works",
+    description: intro,
+    alternates: { canonical: "/how-it-works" },
+  };
+}
+
+export default async function HowItWorksPage() {
+  const season = (await loadLandingSeason()).season;
+  const { intro, steps } = howItWorksFor(season);
   return (
     <>
       <SiteNav />
@@ -35,7 +47,7 @@ export default function HowItWorksPage() {
             <h1 className="mt-6 max-w-3xl text-3xl font-semibold tracking-tight text-foreground sm:text-5xl">
               What you get from one Sleeper username.
             </h1>
-            <p className="mt-5 max-w-3xl text-base leading-relaxed text-muted sm:text-lg">{HOW_IT_WORKS_INTRO}</p>
+            <p className="mt-5 max-w-3xl text-base leading-relaxed text-muted sm:text-lg">{intro}</p>
             <Link
               href="/#start"
               className="mt-6 inline-flex h-11 items-center justify-center rounded-md bg-accent px-6 text-sm font-semibold text-black transition hover:brightness-110"
@@ -45,8 +57,8 @@ export default function HowItWorksPage() {
           </div>
         </section>
 
-        {HOW_IT_WORKS_STEPS.map((s, i) => (
-          <Step key={s.id} step={s} n={i + 1} />
+        {steps.map((s, i) => (
+          <Step key={s.id} step={s} n={i + 1} season={season} />
         ))}
 
         <section className="border-b border-border-soft bg-surface/30">
@@ -74,8 +86,8 @@ export default function HowItWorksPage() {
   );
 }
 
-function Step({ step, n }: { step: HowStep; n: number }) {
-  const visual = visualFor(step.id);
+function Step({ step, n, season }: { step: HowStep; n: number; season: LandingSeason }) {
+  const visual = visualFor(step.id, season);
   return (
     <section className="border-b border-border-soft" data-step={step.id}>
       <div
@@ -89,7 +101,7 @@ function Step({ step, n }: { step: HowStep; n: number }) {
           <h2 className="mt-3 text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">{step.title}</h2>
           <div className="mt-4 space-y-3 text-sm leading-relaxed text-muted sm:text-base">
             {step.lines.map((l) => (
-              <p key={l.claim}>{l.text}</p>
+              <p key={l.text}>{l.text}</p>
             ))}
           </div>
           {step.id === "numbers" && (
@@ -104,9 +116,13 @@ function Step({ step, n }: { step: HowStep; n: number }) {
   );
 }
 
-function visualFor(id: HowStep["id"]) {
-  if (id === "teams") return <SampleTeams />;
+/** In the offseason the teams step shows the homepage's offseason sample, and the Tuesday trade card (an in-season email) is not shown. */
+function visualFor(id: HowStep["id"], season: LandingSeason) {
+  if (id === "teams") return season === "offseason" ? <SampleTeamType /> : <SampleTeams />;
   if (id === "plan") {
+    // The plan-card image is an in-season capture ("Trades closed after week 12 ... This week: root for ...",
+    // "Keep playing your best lineup every week"), so the offseason shows no visual here (#912; same class as #905).
+    if (season === "offseason") return null;
     return (
       <figure className="mx-auto max-w-[420px]">
         <Image
@@ -120,7 +136,7 @@ function visualFor(id: HowStep["id"]) {
       </figure>
     );
   }
-  if (id === "tuesday") return <SampleTradeCard />;
+  if (id === "tuesday") return season === "offseason" ? null : <SampleTradeCard />;
   if (id === "gameday") return <SampleGameDay />;
   return null;
 }

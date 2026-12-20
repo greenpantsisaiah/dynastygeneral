@@ -39,6 +39,7 @@ const USER_SENDS = [
   "src/app/api/cron/weekly-brief/route.ts",
   "src/app/api/cron/game-day/route.ts",
   "src/lib/email/welcome-send.ts",
+  "src/lib/email/welcome-resend.ts",
   "src/lib/auth/signin-link.ts",
   "src/lib/email/aar-notify.ts",
 ];

@@ -447,7 +447,7 @@ selection lives in the hub render and uses
 - Plan-disruption detection (data layer)
 - Library route + 3 inaugural articles in Voice A
 - Counterintuitive disclaimers (sharp lock + value-side)
-- "What the user is really asking" Coach rule
+- "Answer first, no framing line" Coach rule (2026-12-14; replaced the "What the user is really asking" rule, which made every reply open with "the question behind the question"). Post-check `stripStockFraming` in `coach/reply-hygiene.ts`
 - "When the standing call feels unconventional, name it" Coach rule
 - "When citing ADP, always name the variant + cross-reference" Coach
   rule

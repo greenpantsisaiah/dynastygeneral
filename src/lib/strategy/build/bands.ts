@@ -89,6 +89,89 @@ export function unpackRooms(s: string): Array<{ pos: BuildPos; level: RoomLevel;
   return out.every((r) => r.level && Number.isInteger(r.rank) && r.rank > 0 && r.rank < 40) ? out : null;
 }
 
+/**
+ * What the fixed cutoffs were measured on: every roster in the 8 leagues of the Dec 15 2026 real-league capture
+ * (PLAYOFF_WEEK_PIN in evals/fixtures/real-leagues/load.ts, classify.ts), and how many of them each band holds.
+ * The cutoffs are rounded thirds, so the bands are not exact thirds (stats steward on #852): copy prints the counts,
+ * never "a third". evals/team-build-measured.test.ts recounts them on that pin.
+ */
+export const BUILD_ROSTERS_MEASURED = 92;
+export const BUILD_LEAGUES_MEASURED = 8;
+export const AGE_BAND_COUNT: Record<AgeBand, number> = { young: 30, prime: 33, veteran: 29 };
+export const STAR_BAND_COUNT: Record<StarBand, number> = { deep: 28, even: 34, stars: 30 };
+const sharePct = (x: number) => `${Math.round(x * 100)}%`;
+const measured = `the ${BUILD_ROSTERS_MEASURED} rosters we measured`;
+const AGE_GROUP: Record<AgeBand, string> = { young: "youngest", prime: "middle", veteran: "oldest" };
+const ageGroup = (a: AgeBand) => `the ${AGE_GROUP[a]} ${AGE_BAND_COUNT[a]} of ${measured}`;
+/** Who the measured rosters are, said once under the nine builds. */
+export const BUILD_MEASURED_NOTE = `The cutoffs come from ${BUILD_ROSTERS_MEASURED} rosters in ${BUILD_LEAGUES_MEASURED} Sleeper leagues (dynasty, keeper, redraft and best ball), not from your league.`;
+/**
+ * What each band measures, in words, with the cutoffs from the constants above. Each sentence states only the
+ * measurement (stats steward on #852): no quality, depth, injury or trade claim, and no forecast.
+ */
+export const AGE_BAND_MEANS: Record<AgeBand, string> = {
+  young: `Core age ${BUILD_AGE_BANDS[0]} or under, ${ageGroup("young")}.`,
+  prime: `Core age over ${BUILD_AGE_BANDS[0]} and up to ${BUILD_AGE_BANDS[1]}, ${ageGroup("prime")}.`,
+  veteran: `Core age over ${BUILD_AGE_BANDS[1]}, ${ageGroup("veteran")}.`,
+};
+export const STAR_BAND_MEANS: Record<StarBand, string> = {
+  stars: `The top 3 players hold over ${sharePct(BUILD_STAR_BANDS[1])} of the top ${BUILD_TOP_N}'s value.`,
+  even: `The top 3 players hold over ${sharePct(BUILD_STAR_BANDS[0])} and up to ${sharePct(BUILD_STAR_BANDS[1])} of the top ${BUILD_TOP_N}'s value.`,
+  deep: `The top 3 players hold ${sharePct(BUILD_STAR_BANDS[0])} or less of the top ${BUILD_TOP_N}'s value.`,
+};
+/** The short cutoff labels the nine-builds grid prints on its rows and columns. */
+export const AGE_BAND_RANGE: Record<AgeBand, string> = {
+  young: `${BUILD_AGE_BANDS[0]} or under`,
+  prime: `over ${BUILD_AGE_BANDS[0]}, up to ${BUILD_AGE_BANDS[1]}`,
+  veteran: `over ${BUILD_AGE_BANDS[1]}`,
+};
+export const STAR_BAND_RANGE: Record<StarBand, string> = {
+  stars: `over ${sharePct(BUILD_STAR_BANDS[1])}`,
+  even: `over ${sharePct(BUILD_STAR_BANDS[0])}, up to ${sharePct(BUILD_STAR_BANDS[1])}`,
+  deep: `${sharePct(BUILD_STAR_BANDS[0])} or less`,
+};
+/**
+ * What each of the nine builds (age band x star band) means, one line each: the two band sentences. ONE source for
+ * the /team-type landing and the claims row. The direction to take comes from the plan (posture/plan.ts), never
+ * from the build.
+ */
+export const BUILD_MEANS: Record<AgeBand, Record<StarBand, string>> = Object.fromEntries(
+  (["young", "prime", "veteran"] as AgeBand[]).map((a) => [a, Object.fromEntries((["stars", "even", "deep"] as StarBand[]).map((s) => [s, `${AGE_BAND_MEANS[a]} ${STAR_BAND_MEANS[s]}`]))]),
+) as Record<AgeBand, Record<StarBand, string>>;
+export const BUILD_AGE_ORDER: AgeBand[] = ["young", "prime", "veteran"];
+export const BUILD_STAR_ORDER: StarBand[] = ["stars", "even", "deep"];
+/** How many builds the two bands make (the "9" every ad and page prints). */
+export const BUILD_COUNT = BUILD_AGE_ORDER.length * BUILD_STAR_ORDER.length;
+export function buildMeans(b: { ageBand: AgeBand; starBand: StarBand }): string {
+  return BUILD_MEANS[b.ageBand][b.starBand];
+}
+/**
+ * A team's own number, rounded only as far as keeps it on its own side of the cutoff: a 25.34 core is Prime, so it
+ * prints "25.34", never "25.3" (the Young cutoff) and never a moved number (stats steward on #852).
+ */
+function shownAge(age: number, band: AgeBand): string {
+  for (const d of [1, 2, 3]) if (ageBandOf(Number(age.toFixed(d))) === band) return age.toFixed(d);
+  return String(age);
+}
+function shownShare(share: number, band: StarBand): string {
+  for (const d of [0, 1, 2]) if (starBandOf(Number((share * 100).toFixed(d)) / 100) === band) return `${(share * 100).toFixed(d)}%`;
+  return `${share * 100}%`;
+}
+/**
+ * One team's own build read, with its own two numbers: "Core age 25.9, in the middle 33 of the 92 rosters we
+ * measured (over 25.3, up to 26.2)." and "The top 3 players hold 46% of the top 15's value (stars: over 43%)."
+ * `age: false` drops the age sentence (redraft and best ball: nothing carries over, so age means nothing there).
+ */
+export function buildRead(b: Pick<TeamBuild, "age" | "topShare" | "ageBand" | "starBand">, opts: { age?: boolean } = {}): string[] {
+  const star = `The top 3 players hold ${shownShare(b.topShare, b.starBand)} of the top ${BUILD_TOP_N}'s value (${STAR_WORD[b.starBand]}: ${STAR_BAND_RANGE[b.starBand]}).`;
+  if (opts.age === false) return [star];
+  return [`Core age ${shownAge(b.age, b.ageBand)}, in ${ageGroup(b.ageBand)} (${AGE_BAND_RANGE[b.ageBand]}).`, star];
+}
+/** "Young, stars": the short name of one of the nine builds (no lead or light rooms). */
+export function buildShortName(b: { ageBand: AgeBand; starBand: StarBand }): string {
+  return `${AGE_WORD[b.ageBand]}, ${STAR_WORD[b.starBand]}`;
+}
+
 export function ageBandOf(age: number): AgeBand {
   return age <= BUILD_AGE_BANDS[0] ? "young" : age > BUILD_AGE_BANDS[1] ? "veteran" : "prime";
 }

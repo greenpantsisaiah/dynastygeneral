@@ -55,9 +55,9 @@ const ROWS: Row[] = [
   },
   {
     dimension: "Per-position age curves",
-    detail: "Empirically refit peak bands",
+    detail: "Peak band with smooth shoulders, per position",
     values: {
-      dynasty_general: { tag: "4 positions, refit 05/12", tone: "yes" },
+      dynasty_general: { tag: "4 positions, research-grounded", tone: "yes" },
       keeptradecut: { tag: "Generic decay", tone: "partial" },
       fantasycalc: { tag: "Implicit", tone: "no" },
       fantasypros: { tag: "Tiered", tone: "partial" },

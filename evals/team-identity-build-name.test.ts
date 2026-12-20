@@ -54,6 +54,7 @@ async function main() {
 
   let compared = 0;
   let comparators = 0;
+  let weakRooms = 0;
   for (const entry of snap.leagues) {
     const leagueId = entry.league.league_id;
     const name = entry.league.name.trim();
@@ -90,6 +91,25 @@ async function main() {
       playerAges,
       build,
     });
+    // QA 2026-12-18, Dynasty Disasters: "Address next WR, 12/3 starters at WR" (12 bodies, 1 startable).
+    // Checked before the Forming skip: the live page renders this card for a Forming roster too.
+    const weakRoom = ident?.position_room.weakest;
+    if (ident && weakRoom) {
+      weakRooms++;
+      const roomHtml = renderToStaticMarkup(React.createElement(TeamIdentityPanel, { data: ident }));
+      const me = ctx.snapshot.rosters.find((r) => r.is_me)!;
+      const startable = me.startable_counts?.[weakRoom.position] ?? null;
+      check(`${name}: the light-room card counts startable players, not bodies`, startable != null && weakRoom.startable === startable && roomHtml.includes(`${startable} startable `), { weakRoom, startable });
+      // design-qa on #822: "Address next TE" over "2 startable TEs of 2 rostered, for 1 starting spot" read as a
+      // surplus. When the spots are covered, the card says the value fact the room was picked on (roomCalls).
+      if (startable != null && startable >= weakRoom.required) {
+        const shareLine = roomHtml.match(new RegExp(`${weakRoom.position} is (\\d+)% of your starting value; the league average is (\\d+)%`));
+        check(`${name}: a covered light room says it is short on value, with its share against the league average`, roomHtml.includes("short on value") && !!shareLine && Number(shareLine[1]) < Number(shareLine[2]), roomHtml.match(/startable[^<]*/)?.[0]);
+        check(`${name}: the value line does not repeat the header's rank`, !/rank \d+\w* of \d+ by value/.test(roomHtml), roomHtml.match(/startable[^<]*/)?.[0]);
+        check(`${name}: a covered light room never prints "N startable of M rostered, for K spots" alone`, !/startable \w+ of \d+ rostered, for/.test(roomHtml), roomHtml.match(/startable[^<]*/)?.[0]);
+      }
+      check(`${name}: no headcount fraction beside the light room`, !/\d+\/\d+ starters at/.test(roomHtml), roomHtml.match(/\d+\/\d+ starters at \w+/)?.[0]);
+    }
     if (!ident || ident.build.primary_name === "Forming") continue;
     const html = renderToStaticMarkup(React.createElement(TeamIdentityPanel, { data: ident }));
     const archetypes = [ident.build.primary_name, ident.build.secondary_name].filter((x): x is string => !!x && x !== "Well-Rounded");
@@ -119,6 +139,7 @@ async function main() {
     }
   }
   check("every league was compared", compared === snap.leagues.length, compared);
+  check("the light-room card was checked on Dynasty Disasters, Europa and Smells like jabroni spirit", weakRooms >= 3, weakRooms);
   log(`    (${comparators} leagues with a shape comparator)`);
   const src = readFileSync("src/components/league/team-identity-panel.tsx", "utf8");
   check("the panel source never reads the archetype names", !/primary_name\s*[}?]|secondary_name\s*[}?]/.test(src.replace(/primary_name === "Forming"/, "")), "primary_name or secondary_name printed");

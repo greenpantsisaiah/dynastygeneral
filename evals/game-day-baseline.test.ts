@@ -70,6 +70,11 @@ async function main() {
         check(`${clock.name}: ${l.leagueName} is not "Already optimal" over a bench player who averages more than a starter`, beaten.length === 0, beaten.map((b) => `${b.name} ${b.ppg} vs ${b.vs?.starter} ${b.vs?.starterPpg}`));
       }
       const leaders = P.seasonLeaders(l);
+      // #872: every number beside its own name; "expects 8.9 to 9.5" read as one player's range.
+      for (const x of leaders) {
+        const line = P.seasonLeaderLine(x, l);
+        check(`${clock.name}: ${l.leagueName} no-clear-swap line never prints two players' numbers as "N to N"`, !/\d\.\d to \d/.test(line), line);
+      }
       const quiet = !P.lineupMoves(l).length && !P.pendingChecks({ leagues: [l] }).length && !l.fixes.some(P.isEarlyHold) && !l.missedSlots?.length && l.scheduleKnown !== false;
       if (leaders.length && quiet) {
         const v = P.lineupVerdict(l, true);

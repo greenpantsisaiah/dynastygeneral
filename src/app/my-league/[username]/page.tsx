@@ -19,14 +19,16 @@ import { SiteNav } from "@/components/site-nav";
 import { Ticker } from "@/components/ui/ticker";
 import { BuildMap } from "@/components/home/build-map";
 import { ScoutEmailAsk } from "@/components/scout/scout-email-ask";
+import { ScoutResultBeacon } from "@/components/scout/scout-result-beacon";
 import { OffseasonCard, RoomGrid, ScoutOpponents, ScoutProblem, TeamScoutCard } from "@/components/scout/league-scout-view";
 import { checkRateLimit, clientIpFromHeaders } from "@/lib/ratelimit";
 import { getNflState } from "@/lib/sleeper";
-import { loadLeagueScout, type LeagueScoutResult } from "@/lib/scout/league-scout";
+import { loadLeagueScout, scoutTimingLine, type LeagueScoutResult } from "@/lib/scout/league-scout";
 import { BUILD_DOTS } from "@/lib/strategy/build/geometry";
 import { priceShort } from "@/lib/landing/pricing-includes";
 import { founderProOpen } from "@/lib/billing/founder-pro-open";
 import { SCOUT_PATH, SCOUT_SLOW_MS, scoutProblemText } from "@/lib/landing/league-scout-copy";
+import { tradeClockWeek } from "@/lib/strategy/verdict/trade-window";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -99,7 +101,7 @@ export default async function ScoutedLeaguePage({ params, searchParams }: PagePr
       username: cleaned,
       leagueId: typeof sp.league === "string" ? sp.league : null,
       season: nfl.season,
-      nflWeek: nfl.week ?? null,
+      nflWeek: tradeClockWeek(nfl),
       seasonType: nfl.season_type ?? null,
       seasonStartDate: nfl.season_start_date ?? null,
     });
@@ -107,9 +109,12 @@ export default async function ScoutedLeaguePage({ params, searchParams }: PagePr
     console.error("[league-scout:load]", cleaned, err instanceof Error ? `${err.message}\n${err.stack}` : err);
     return <Problem back={back} text={scoutProblemText("sleeper_down", cleaned)} />;
   }
-  // A slow scout costs ad money quietly: over SCOUT_SLOW_MS the tag opens an incident (#758).
+  // A slow scout costs ad money quietly: over SCOUT_SLOW_MS the tag opens an incident (#758),
+  // naming the time per stage (#813); numbers are normalized out of the fingerprint, so it stays one incident.
   const loadMs = Date.now() - t0;
-  if (loadMs > SCOUT_SLOW_MS) console.error("[my-league:slow]", `scout took ${loadMs} ms (over ${SCOUT_SLOW_MS} ms)`);
+  if (loadMs > SCOUT_SLOW_MS) {
+    console.error("[my-league:slow]", `scout took ${loadMs} ms (over ${SCOUT_SLOW_MS} ms)`, res.ok ? scoutTimingLine(res.timings) : res.reason);
+  }
   if (!res.ok) {
     return (
       <Problem
@@ -144,6 +149,7 @@ export default async function ScoutedLeaguePage({ params, searchParams }: PagePr
         <p className="text-base text-muted">This league did not load. Pick another above, or try again in a minute.</p>
       ) : (
         <>
+          <ScoutResultBeacon />
           <p className="text-sm text-muted">
             Your team first, then every opponent from most roster value to least. <a href="#start" className="font-semibold text-accent">Get this for all your leagues &darr;</a>
           </p>

@@ -255,6 +255,24 @@ export function leagueFacts(m: Pick<TradeDeskModel, "plans">, items: DecisionIte
 
 const PLACEHOLDER_ADDRESS = /\[mailing address|\(mailing address\)/i;
 
+/**
+ * A league name ending in "." ("777.", "12 Man.") with a mark straight after it: "No claim in 777.: checked"
+ * (design-qa on #739), "the claim in 777.?" (#829). And never mid-sentence before "bench" (#828: "your
+ * 12 Man. bench" reads as a sentence end on a phone). `beforeMark` (voice/end-sentence.ts) is the fix.
+ */
+export function leagueNameMarkFindings(leagueNames: string[], texts: string[]): string[] {
+  const out: string[] = [];
+  for (const name of leagueNames) {
+    const n = name.trim();
+    if (!n.endsWith(".")) continue;
+    const esc = n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const re = new RegExp(`[^\\n]{0,40}${esc}(?:[:?]| bench\\b)[^\\n]{0,20}`);
+    const hit = texts.map((t) => t.match(re)).find(Boolean);
+    if (hit) out.push(`a mark or "bench" after a league name ending in ".": "${hit[0]}"`);
+  }
+  return out;
+}
+
 export function lintTradeDesk(args: {
   model: TradeDeskModel;
   html: string;
@@ -285,6 +303,14 @@ export function lintTradeDesk(args: {
   for (const c of m.cards) {
     if (!c.verdict.trade_window.open) f.push(`trade card in ${c.leagueName}, whose trade window is closed`);
     if (!c.buyer) f.push(`trade card in ${c.leagueName} has no buyer`);
+    // #612: never ask a buyer for the seller's own pick (they gain when the seller loses).
+    const a = c.buyer?.ask;
+    for (const r of a ? [a.floor, a.fair, a.great].flatMap((x) => (x ? [x, ...(x.plus ? [x.plus] : [])] : [])) : []) {
+      if (r.kind === "pick" && r.from === c.verdict.roster_id) {
+        console.error("[trade-desk:own-pick-ask]", c.leagueName, r.name);
+        f.push(`trade card in ${c.leagueName} asks ${c.buyer.label} for your own ${r.name}`);
+      }
+    }
   }
   const ids = m.cards.map((c) => c.leagueId);
   if (new Set(ids).size !== ids.length) f.push("a league has two trade cards");
@@ -326,14 +352,7 @@ export function lintTradeDesk(args: {
   for (const l of m.leagues) if (!bodyKey.includes(nameKey(l.leagueName))) f.push(`league "${l.leagueName}" missing from the body`);
 
   f.push(...bannedCopy([body, args.text, args.subject], names));
-  // A league name ending in "." ("777.", "12 Man.") with a colon straight after it: "No claim in 777.: checked" (design-qa on #739).
-  for (const l of m.leagues) {
-    const n = l.leagueName.trim();
-    if (!n.endsWith(".")) continue;
-    const re = new RegExp(`[^\\n]{0,40}${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}[:][^\\n]{0,20}`);
-    const hit = [body, args.text, args.subject].map((t) => t.match(re)).find(Boolean);
-    if (hit) f.push(`a colon after a league name ending in ".": "${hit[0]}"`);
-  }
+  f.push(...leagueNameMarkFindings(m.leagues.map((l) => l.leagueName), [body, args.text, args.subject]));
 
   if (Buffer.byteLength(args.html, "utf8") > MAX_HTML_BYTES) f.push(`HTML is ${Math.round(Buffer.byteLength(args.html, "utf8") / 1024)} KB (limit 95)`);
   if (!args.text.trim()) f.push("missing plain-text part");

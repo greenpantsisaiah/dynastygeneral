@@ -11,30 +11,23 @@
 
 import { NextResponse } from "next/server";
 import { emailSendStatus } from "@/lib/email/send-guard";
-import { BRIEF_CRON, GAME_DAY_CRON, nextWeeklySend } from "@/lib/email/brief-schedule";
-import { WEEKLY_BRIEF_TEMPLATE_VERSION } from "@/lib/email/weekly-brief";
-import { GAME_DAY_TEMPLATE_VERSION } from "@/lib/email/game-day/email";
-import { WELCOME_BRIEF_TEMPLATE_VERSION } from "@/lib/email/welcome-brief";
-import { WELCOME_SLOT, readSendGate, slotDate, type SendSlot } from "@/lib/email/holds";
+import { readSendGate } from "@/lib/email/holds";
 import { getAdminClient } from "@/lib/supabase/admin";
 import { oldestWaitingWelcome } from "@/lib/email/welcome-send";
+import { getNflState } from "@/lib/sleeper";
+import { approvalSlots } from "@/lib/email/approval-slots";
+import { GAME_DAY_OFF_SEASON_NOTE } from "@/lib/email/game-day/season";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
   const now = new Date();
-  // The next send, not today's when today's has passed: a Tuesday 22:00 read is about next Tuesday.
-  const weekly = (slot: { weekdayUtc: number; hourUtc: number }) => {
-    const next = nextWeeklySend(slot, now);
-    return { next, date: slotDate(slot, next) };
-  };
-  const b = weekly(BRIEF_CRON);
-  const g = weekly(GAME_DAY_CRON);
-  const slots: Array<SendSlot & { nextSend: Date | null }> = [
-    { email: "weekly-brief", version: WEEKLY_BRIEF_TEMPLATE_VERSION, slot: b.date, nextSend: b.next },
-    { email: "game-day", version: GAME_DAY_TEMPLATE_VERSION, slot: g.date, nextSend: g.next },
-    { email: "welcome", version: WELCOME_BRIEF_TEMPLATE_VERSION, slot: WELCOME_SLOT, nextSend: null },
-  ];
+  // An unreadable NFL state keeps the in-season check: a missed alert is worse than a false one.
+  const nfl = await getNflState().catch((err: unknown) => {
+    console.warn("[ops:email-approvals:nfl-state]", err instanceof Error ? err.message : err);
+    return null;
+  });
+  const { slots, gameDayOff } = approvalSlots(now, nfl);
   const db = getAdminClient();
   try {
     const [gates, waitingSince] = await Promise.all([Promise.all(slots.map((s) => readSendGate(db, s))), oldestWaitingWelcome(db)]);
@@ -43,7 +36,8 @@ export async function GET() {
       rows: slots.map((s, i) => ({ email: s.email, deployed: s.version, slot: s.slot, nextSend: s.nextSend, noticeSentAt: gates[i].noticeSentAt, held: gates[i].held, waitingSince: s.email === "welcome" ? waitingSince : null })),
     });
     for (const e of emails) if (e.alert) console.warn("[email:notice-missing]", e.email, e.deployed, e.slot, e.waiting_since ?? "");
-    return NextResponse.json({ ok: true, emails }, { headers: { "Cache-Control": "no-store" } });
+    const out = emails.map((e) => (e.email === "game-day" && gameDayOff ? { ...e, standing_down: GAME_DAY_OFF_SEASON_NOTE } : e));
+    return NextResponse.json({ ok: true, emails: out }, { headers: { "Cache-Control": "no-store" } });
   } catch (err) {
     console.error("[ops:email-approvals]", err instanceof Error ? err.message : err);
     return NextResponse.json({ ok: false, error: "send_gate_unreadable" }, { status: 503, headers: { "Cache-Control": "no-store" } });

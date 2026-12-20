@@ -115,7 +115,7 @@ async function realLeague() {
 function wiring() {
   console.log("every content send goes through the rule");
   const root = process.cwd();
-  const CONTENT = ["src/app/api/cron/weekly-brief/route.ts", "src/app/api/cron/game-day/route.ts", "src/lib/email/welcome-send.ts"];
+  const CONTENT = ["src/app/api/cron/weekly-brief/route.ts", "src/app/api/cron/game-day/route.ts", "src/lib/email/welcome-send.ts", "src/lib/email/welcome-resend.ts"];
   for (const f of CONTENT) {
     const src = readFileSync(join(root, f), "utf8");
     check(`${f} marks test accounts (markForAudience)`, /markForAudience\(/.test(src));
