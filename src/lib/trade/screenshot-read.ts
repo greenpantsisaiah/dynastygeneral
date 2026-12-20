@@ -29,7 +29,7 @@ export const ALLOWED_IMAGE_TYPES = [
 ] as const;
 export type AllowedImageType = (typeof ALLOWED_IMAGE_TYPES)[number];
 
-const READ_INSTRUCTIONS = `You transcribe a fantasy football trade from a screenshot of the Sleeper app. Transcribe only; do not evaluate the trade.
+export const READ_INSTRUCTIONS = `You transcribe a fantasy football trade from a screenshot of the Sleeper app. Transcribe only; do not evaluate the trade.
 
 Sleeper shows trades in two layouts:
 1. League chat trade card: "@userA has proposed a trade in <League>", then a box with one heading per manager ("@userA", "@userB"). The assets listed under a manager's heading are the assets THAT MANAGER RECEIVES. Picks print like "2028 2nd Rd (jwatts0723)", where the name in parentheses is the pick's original owner.

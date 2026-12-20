@@ -26,6 +26,7 @@ import {
 import { pickNoForSlot } from "@/lib/sleeper/snake";
 import { rosterAtPickNo } from "@/lib/sleeper/pick-resolution";
 import { isRosterOwnedBy } from "@/lib/sleeper/roster-identity";
+import type { DraftOrderRuleResult } from "@/lib/players/draft-order-rule";
 import {
   draftedIdsByRoster,
   ownedPlayerIds,
@@ -103,6 +104,13 @@ export type RosterSnapshot = {
   wins: number;
   losses: number;
   ties: number;
+  /**
+   * Max potential points so far this season (Sleeper `settings.ppts` +
+   * `ppts_decimal / 100`): the key a max-points league orders its rookie
+   * draft by (`projectedDraftSlots`, #786). Null when Sleeper has none.
+   * Optional so synthetic snapshots may omit it.
+   */
+  max_points?: number | null;
   /**
    * Player IDs currently on this roster's taxi (developmental) squad.
    * Sleeper stores this as `roster.taxi`. Empty array when the league
@@ -247,6 +255,13 @@ export type LeagueSnapshot = {
   league_settings?: LeagueSettings;
   rosters: RosterSnapshot[];
   my_roster_id: number | null;
+  /**
+   * How this league ordered its last rookie draft (`loadDraftOrderRule`,
+   * players/draft-order-rule.ts), set by `buildStrategySnapshot`. Absent
+   * on snapshots built elsewhere; `draftSlotBasisFor` reads absent as
+   * record order (#786).
+   */
+  draft_order?: DraftOrderRuleResult;
   // Draft state at moment of snapshot. May be no_draft.
   draft: {
     status: DraftState["status"];
@@ -481,6 +496,12 @@ function emptyPositionRanks(): Record<Position, number[]> {
 
 function asNumber(v: unknown): number {
   return typeof v === "number" && Number.isFinite(v) ? v : 0;
+}
+
+/** Sleeper splits points into a whole part and hundredths; null when the whole part is absent. */
+function pointsWithDecimal(whole: unknown, decimal: unknown): number | null {
+  if (typeof whole !== "number" || !Number.isFinite(whole)) return null;
+  return whole + asNumber(decimal) / 100;
 }
 
 export async function buildLeagueSnapshot(args: {
@@ -771,6 +792,7 @@ export async function buildLeagueSnapshot(args: {
       wins: asNumber(settings.wins),
       losses: asNumber(settings.losses),
       ties: asNumber(settings.ties),
+      max_points: pointsWithDecimal(settings.ppts, settings.ppts_decimal),
       taxi_player_ids: [...(r.taxi ?? [])],
       reserve_player_ids: [...(r.reserve ?? [])],
       starter_player_ids: (Array.isArray((r as { starters?: unknown }).starters) ? ((r as { starters: unknown[] }).starters) : []).map(String).filter((id) => id && id !== "0"),

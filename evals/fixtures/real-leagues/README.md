@@ -26,3 +26,7 @@ Two kinds of real-league fixture (incident #724, 2026-12-15):
 - **Regular-season pin** (`loadRegularSeasonSnapshot`, `REGULAR_SEASON_PIN` in `load.ts`): `evals/fixtures/pinned/izzydabomb-2026-12-12-week14.json` plus the Sleeper weeks file captured the same day. The last capture before the fantasy playoffs. Use it for checks of regular-season behavior (keep-or-sell cards, season sims, open trade windows, emailed trades, game lines) and for any check that names a specific player, record or plan. It never moves, so those checks never go red on a refresh.
 
 A check that would need "update on each refresh" belongs on the pin. `evals/snapshot-pins.test.ts` enforces that.
+
+## The playoff-week pin
+
+- **Playoff-week pin** (`loadPlayoffWeekSnapshot`, `PLAYOFF_WEEK_PIN` in `load.ts`): `evals/fixtures/pinned/izzydabomb-2026-12-15-week15.json` plus the Sleeper weeks file captured the same day (NFL week 15, the first fantasy playoff week). Use it for playoff-week cases that name a player, projection or hold line (the #798 hold lines, the #805 hurt-starter claim). Incident #854 (Dec 19): the refresh moved Jake Ferguson from hurt to Questionable and four suites failed on facts, not code.

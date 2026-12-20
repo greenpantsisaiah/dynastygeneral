@@ -12,6 +12,7 @@
  */
 
 import type { AskLadder } from "./ask";
+import type { HolderStake } from "@/lib/players/pick-stakes";
 import { fmtPct } from "@/lib/email/trade-desk/league-week";
 import { titleRivalIds } from "./title-race";
 
@@ -35,6 +36,11 @@ export interface BuyerRead extends BuyerInput {
    * pure compose runs.
    */
   ask?: AskLadder | null;
+  /**
+   * The seller's own future picks this buyer holds (yourPicksHeldByOthers),
+   * so the card can say why they are not in the ask (#612). Loader-attached.
+   */
+  stake?: HolderStake | null;
   /** 0 (deep) to 1 (no startable player at the position). */
   need: number;
   score: number;

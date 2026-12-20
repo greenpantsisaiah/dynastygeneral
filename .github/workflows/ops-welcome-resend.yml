@@ -1,0 +1,60 @@
+name: Ops welcome resend
+
+# Re-send the deployed welcome to one campaign's recent signups
+# (src/lib/email/welcome-resend.ts). Run by hand.
+# - preview: every member's render goes to the owner only. Run this first.
+# - send: refuses unless the version cleared its Hold and the cohort equals `expect`.
+#   Customer email: only after Isaiah's yes on the previews.
+# - report: engagement counts (clicked, opened the app, Coach, came back).
+# Prints counts only. Needs (repo settings): secret HEALTH_TOKEN.
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "preview, send or report"
+        required: true
+        default: "preview"
+      campaign:
+        description: "utm_campaign of the signups"
+        required: true
+        default: "dg_search_t1"
+      days:
+        description: "Signups from the last N days (max 30)"
+        required: true
+        default: "14"
+      expect:
+        description: "send only: how many people the cohort must be"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Call the welcome resend endpoint
+        env:
+          HEALTH_TOKEN: ${{ secrets.HEALTH_TOKEN }}
+          PROD_URL: ${{ vars.PROD_URL || 'https://www.dynastygeneral.app' }}
+          MODE: ${{ inputs.mode }}
+          CAMPAIGN: ${{ inputs.campaign }}
+          DAYS: ${{ inputs.days }}
+          EXPECT: ${{ inputs.expect }}
+        run: |
+          case "$CAMPAIGN" in ''|*[!a-z0-9_.-]*) echo "bad campaign"; exit 1;; esac
+          case "$DAYS" in ''|*[!0-9]*) echo "days must be a number"; exit 1;; esac
+          case "$EXPECT" in *[!0-9]*) echo "expect must be a number"; exit 1;; esac
+          q="campaign=$CAMPAIGN&days=$DAYS"
+          case "$MODE" in
+            preview) code=$(curl -sS -m 320 -o out.json -w '%{http_code}' -X POST -H "Authorization: Bearer $HEALTH_TOKEN" "$PROD_URL/api/ops/welcome-resend?mode=preview&$q") ;;
+            send) test -n "$EXPECT" || { echo "expect required to send"; exit 1; }
+                  code=$(curl -sS -m 320 -o out.json -w '%{http_code}' -X POST -H "Authorization: Bearer $HEALTH_TOKEN" "$PROD_URL/api/ops/welcome-resend?mode=send&expect=$EXPECT&$q") ;;
+            report) code=$(curl -sS -m 320 -o out.json -w '%{http_code}' -H "Authorization: Bearer $HEALTH_TOKEN" "$PROD_URL/api/ops/welcome-resend?$q") ;;
+            *) echo "mode must be preview, send or report"; exit 1 ;;
+          esac
+          cat out.json; echo
+          test "$code" = "200"

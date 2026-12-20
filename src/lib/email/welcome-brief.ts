@@ -420,7 +420,7 @@ function firstsHtml(r: WelcomeRead): string {
       return `<td align="center" style="background-color:${bg};border-right:2px solid #FFFFFF;padding:6px 0;font:700 10px ${SANS};color:${fg};">${c.slot}</td>`;
     })
     .join("");
-  return `${secLabel(`Your ${r.firsts.season} 1sts, by current standings`)}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:4px;table-layout:fixed;"><tr>${cells}</tr></table>${p(`${dotHtml(r.dot, 8)} a slot you hold &nbsp; ${dotHtml("#E8D9C4", 8)} a slot one of your picks may land on (teams level on record share a range)${r.firsts.cells.some((c) => c.mine === "own") ? ` &nbsp; ${dotHtml("#C9D4DF", 8)} your own 1st, held by another team` : ""}`, 11, C.mute, 5)}${p(esc(r.firsts.caption), 12, C.ink2, 5)}`;
+  return `${secLabel(`Your ${r.firsts.season} 1sts, ${r.firsts.basis ?? "by current standings"}`)}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:4px;table-layout:fixed;"><tr>${cells}</tr></table>${p(`${dotHtml(r.dot, 8)} a slot you hold &nbsp; ${dotHtml("#E8D9C4", 8)} a slot one of your picks may land on (${r.firsts.basis === "by max points so far" ? "teams level on max points share a range" : "teams level on record share a range"})${r.firsts.cells.some((c) => c.mine === "own") ? ` &nbsp; ${dotHtml("#C9D4DF", 8)} your own 1st, held by another team` : ""}`, 11, C.mute, 5)}${p(esc(r.firsts.caption), 12, C.ink2, 5)}`;
 }
 
 function moveHtml(r: WelcomeRead): string {
@@ -613,6 +613,9 @@ ${more > 0 ? p(`<a href="${esc(home)}" style="color:${C.amber};font-weight:600;t
   const useReads = reads.length > 0;
   const readIds = new Set(reads.map((r) => r.leagueId));
   const oneSeason = tiles.filter((t) => !readIds.has(t.leagueId));
+  // A league with neither a dynasty read nor a one-season tile is still named, never dropped (incident #841).
+  const unread = useReads ? missing.filter((l) => !readIds.has(l.leagueId)) : [];
+  const unreadLine = unread.length ? `No read yet for ${unread.map((l) => l.leagueName).join(", ")}.` : "";
   const readsHero = useReads
     ? card(`${kicker([a.ownerName, "Your first read"].filter(Boolean).map(esc).join(" · "))}
 ${h(esc(reads.length === 1 ? "Your dynasty team" : `Your ${reads.length} dynasty teams`), 27)}${readsHeroHtml(reads)}`, C.gold)
@@ -642,7 +645,7 @@ ${oneSeason.some((t) => { const v = calls.get(t.leagueId)?.verb; return v === "F
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:${C.bg};"><tr><td align="center" style="padding:20px 8px;">
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;">
 <tr><td style="padding:0 0 14px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:${C.night};border-radius:10px;"><tr><td style="padding:14px 16px;font-family:${MONO};font-size:11px;letter-spacing:.16em;color:${C.gold};font-weight:700;">DYNASTY GENERAL <span style="color:#7E8794;font-weight:400;">· YOUR FIRST READ · BETA</span></td></tr></table></td></tr>
-${useReads ? `${readsHero}${readCards}${oneSeasonCard}` : `${hero}${teams}`}${call}${founder}
+${useReads ? `${readsHero}${readCards}${oneSeasonCard}${unreadLine ? card(p(esc(unreadLine), 12, C.mute, 0)) : ""}` : `${hero}${teams}`}${call}${founder}
 <tr><td style="padding:6px 4px 0;font-family:${SANS};font-size:11px;line-height:1.6;color:${C.mute};">${esc(useReads ? READS_METHOD : METHOD)}<br>${valuesCreditHtml(C.mute)}<br>${esc(WHY)} <a href="${esc(a.unsubscribeUrl)}" style="color:${C.mute};">Unsubscribe</a><br>Dynasty General · ${esc(a.mailingAddress)}</td></tr>
 </table></td></tr></table></body></html>`;
 
@@ -664,6 +667,7 @@ ${useReads ? `${readsHero}${readCards}${oneSeasonCard}` : `${hero}${teams}`}${ca
       if (oneSeason.some((t) => { const v = calls.get(t.leagueId)?.verb; return v === "Fix" || v === "Check"; })) out.push(`Set this week's lineups: ${home}`);
       out.push("");
     }
+    if (unreadLine) out.push(unreadLine, "");
   } else out.push([a.ownerName, "Welcome"].filter(Boolean).join(" · "), headline, sub, `${heroCta}: ${heroHref}`, "");
   if (shown.length && !useReads) {
     out.push(shown.length === 1 ? "YOUR TEAM" : "YOUR TEAMS · BEST CHANCE TO WIN FIRST");

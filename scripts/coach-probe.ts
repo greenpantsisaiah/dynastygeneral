@@ -29,7 +29,7 @@ async function main() {
   if (!probes.length) throw new Error("COACH_PROBE is empty");
   const { buildCoachPrompt } = await import("../src/lib/coach/build-prompt");
   const { renderCurrentState } = await import("../src/lib/coach/turn");
-  const { contextKeys, scrubFieldNames } = await import("../src/lib/coach/reply-hygiene");
+  const { contextKeys, scrubFieldNames, stripStockFraming } = await import("../src/lib/coach/reply-hygiene");
   const { getUserByUsername, getLeaguesForUser, getNflState } = await import("../src/lib/sleeper/client");
   const user = await getUserByUsername(username);
   const state = await getNflState();
@@ -56,7 +56,7 @@ async function main() {
       messages: [{ role: "user", content: `${renderCurrentState(prompt.contextPayload)}${prompt.guards}\n\n${p.question}` }],
     });
     const raw = msg.content.filter((b): b is Anthropic.TextBlock => b.type === "text").map((b) => b.text).join("");
-    console.log(`--- reply\n${scrubFieldNames(raw, contextKeys(prompt.contextPayload)).text}`);
+    console.log(`--- reply\n${stripStockFraming(scrubFieldNames(raw, contextKeys(prompt.contextPayload)).text).text}`);
   }
 }
 main().catch((err) => { console.error("[coach:probe]", err instanceof Error ? `${err.message}\n${err.stack}` : err); process.exit(1); });

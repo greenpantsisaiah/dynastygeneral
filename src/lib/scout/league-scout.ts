@@ -34,16 +34,18 @@ import { buildLeagueContext } from "@/lib/engine/league-context";
 import { buildFormatRulesFromSnapshot } from "@/lib/engine/llm-contract";
 import { fetchSeasonMatchups, loadContendOrSellVerdict, loadSimPlayers, playoffSettings } from "@/lib/strategy/verdict/load";
 import { lastCompletedWeek } from "@/lib/strategy/verdict/weeks";
-import { tradeReopens, tradeWindow } from "@/lib/strategy/verdict/trade-window";
+import { tradeReopens } from "@/lib/strategy/verdict/trade-window";
+import { offseasonReadShows, seasonPhase } from "@/lib/strategy/verdict/season-phase";
 import { loadPlayoffOdds } from "@/lib/strategy/verdict/playoff-odds";
 import { classifyLeagueBuilds, type TeamBuild } from "@/lib/strategy/build/classify";
+import { planJobFor, planMeansFor, seasonNoteFor } from "@/lib/strategy/posture/plan";
 import { classifyRosterPosture, rosterValueRank } from "@/lib/strategy/posture/detect";
 import { postureSeason, type PostureSeason } from "@/lib/strategy/posture/season";
 import { readChampionHistory } from "@/lib/strategy/posture/champion-history";
 import type { ChampionHistory, PostureCategory } from "@/lib/strategy/posture/types";
 import { playerPosition } from "@/lib/strategy/archetypes/schema";
 import { managerLabel } from "@/lib/coach/league-identity";
-import { bestAngles, scoutAngles, type ScoutAngle, type ScoutRoster } from "./angles";
+import { bestAngles, capPieceAngles, scoutAngles, type ScoutAngle, type ScoutRoster } from "./angles";
 import { getHardStarterReqs } from "@/lib/engine/roster-fit";
 import { UNAVAILABLE_STATUSES } from "@/lib/strategy/verdict/ask";
 import { peakPosition } from "@/lib/players/age-curve";
@@ -51,7 +53,7 @@ import { BUILD_POSITIONS, type BuildPos } from "@/lib/strategy/build/bands";
 import { offseasonDrops, playerFacts } from "@/lib/email/trade-desk/eliminated";
 import { MIN_CARD_VALUE_KEPT } from "@/lib/email/trade-desk/model";
 import { draftTop, offseasonRead, type OffseasonRead } from "./offseason";
-import { resolveRookieRounds } from "@/lib/players/future-picks";
+import { draftSlotBasisFor, resolveRookieRounds } from "@/lib/players/future-picks";
 
 export type ScoutLeagueKind = "dynasty" | "keeper" | "redraft" | "best_ball";
 
@@ -75,6 +77,10 @@ export interface ScoutTeam {
   /** 1 = most total roster value in the league (rosterValueRank). */
   valueRank: number | null;
   plan: PostureCategory | null;
+  /** Your team only: what the plan means for this team and its job now (planMeansFor + planJobFor). */
+  planMeans?: string | null;
+  /** An opponent only: why this season, not the ranks, set the plan (seasonNoteFor); null when the ranks set it. */
+  planSeason?: string | null;
   /** The sim's odds when the regular season is live; null otherwise. */
   titlePct: number | null;
   playoffPct: number | null;
@@ -282,14 +288,15 @@ async function scoutOneLeague(args: {
   const champions = await championsP;
 
   const rules = buildFormatRulesFromSnapshot(snap);
-  const win = tradeWindow(rules, args.nflWeek);
+  // One read of the league's year (season-phase.ts): the brief and the scout agree on trades and the offseason card.
+  const { phase, window: win } = seasonPhase({ seasonType: args.seasonType, nflWeek: args.nflWeek, rules });
   const trade: LeagueScout["trade"] = win.open
     ? { open: true }
     : {
         open: false,
         reason: win.reason,
         reopens:
-          win.reason === "deadline_passed" && planKind
+          win.reason === "deadline_passed" && planKind && phase === "after_deadline"
             ? tradeReopens({ playoffWeekStart, playoffTeams, playoffRoundType: roundType, seasonStartDate: args.seasonStartDate })?.label ?? null
             : null,
       };
@@ -323,10 +330,12 @@ async function scoutOneLeague(args: {
   const meRoster = snap.rosters.find((r) => r.is_me) ?? null;
   const myBuild = meRoster ? buildOf.get(meRoster.roster_id) ?? null : null;
   const myRoster = meRoster ? rosterOf(meRoster.player_ids) : null;
-  const teams: ScoutTeam[] = snap.rosters.map((r) => {
+  const scouted: ScoutTeam[] = snap.rosters.map((r) => {
     const valueRank = rosterValueRank({ snap, rosterId: r.roster_id, valueOf });
     const odds = leagueOdds?.[r.roster_id] ?? null;
     let plan: PostureCategory | null = null;
+    let planMeans: string | null = null;
+    let planSeason: string | null = null;
     if (planKind) {
       try {
         const season: PostureSeason | null = odds
@@ -334,14 +343,20 @@ async function scoutOneLeague(args: {
           : bracketOf
             ? postureSeason({ verdict: null, teams: totalTeams, bracket: bracketOf(r.roster_id), bracketTitlePct: bracketTitle?.[r.roster_id] ?? null })
             : null;
-        plan = classifyRosterPosture({
+        const posture = classifyRosterPosture({
           snap,
           myRosterId: r.roster_id,
           myCurrentValueRank: valueRank,
           totalTeams,
           championHistory: historyFor(champions, r.owner_id ?? null),
           season,
-        }).category;
+        });
+        plan = posture.category;
+        if (r.is_me) {
+          planMeans = `${planMeansFor(posture)} ${planJobFor(plan, { outOfRace: !!posture.out_of_race, tradesClosed: !trade.open, reopenLabel: trade.open ? null : trade.reopens })}`;
+        } else {
+          planSeason = seasonNoteFor(posture);
+        }
       } catch (err) {
         console.error("[league-scout:plan]", lg.league_id, r.roster_id, err instanceof Error ? `${err.message}\n${err.stack}` : err);
       }
@@ -353,20 +368,25 @@ async function scoutOneLeague(args: {
       isMe: !!r.is_me,
       valueRank,
       plan,
+      planMeans,
+      planSeason,
       titlePct: odds?.title_pct ?? null,
       playoffPct: odds?.playoff_pct ?? null,
       build,
       angles: r.is_me ? [] : scoutAngles({ me: myBuild, them: build, plan, totalTeams, tradesPossible, myRoster, theirRoster: rosterOf(r.player_ids) }),
     };
   });
+  // One pitch per piece across the page (#867), before the best-angles line reads the cards.
+  const teams = capPieceAngles(scouted, myBuild);
   teams.sort((a, b) => Number(b.isMe) - Number(a.isMe) || (a.valueRank ?? 99) - (b.valueRank ?? 99));
   const best = bestAngles(teams.filter((t) => !t.isMe), myBuild);
 
   // The offseason read: the brief's offseasonDrops for your roster, plus who is short and who is selling.
-  // Only once the trade deadline has passed: while trades are open, the in-season keep-or-sell call owns
-  // the move, and a contender told to "shop" its RB1 here would contradict the league page.
+  // Only once the season's trades are done (after the deadline, or the NFL postseason): while trades are
+  // open in season, the keep-or-sell call owns the move, and a contender told to "shop" its RB1 here would
+  // contradict the league page.
   let offseason: OffseasonRead | null = null;
-  if (planKind && meRoster && !win.open && win.reason === "deadline_passed") {
+  if (meRoster && offseasonReadShows(phase, kind)) {
     try {
       const drops = offseasonDrops({
         kind,
@@ -387,7 +407,8 @@ async function scoutOneLeague(args: {
         totalTeams,
         minLost: MIN_CARD_VALUE_KEPT,
         draft: draftTop({
-          rosters: snap.rosters.map((r) => ({ roster_id: r.roster_id, wins: r.wins, losses: r.losses, ties: r.ties, label: managerLabel(r), isMe: !!r.is_me })),
+          rosters: snap.rosters.map((r) => ({ roster_id: r.roster_id, wins: r.wins, losses: r.losses, ties: r.ties, max_points: r.max_points, label: managerLabel(r), isMe: !!r.is_me })),
+          basis: draftSlotBasisFor(snap),
           tradedPicks: snap.draft.traded_picks,
           season: String(snap.season),
           rounds: resolveRookieRounds(snap.draft.rounds),

@@ -14,7 +14,7 @@ import type { ContendOrSellVerdict } from "@/lib/strategy/verdict/compose";
 import { fmtPct } from "@/lib/email/trade-desk/league-week";
 import { outOfTitleRace, playoffPath } from "@/lib/strategy/verdict/playoff-path";
 import type { DeskPlayoff } from "@/lib/email/trade-desk/model";
-import { formatShare } from "@/lib/strategy/verdict/format-odds";
+import { GAME_CHANCE_BASIS, formatShare } from "@/lib/strategy/verdict/format-odds";
 
 const ordinal = (n: number) => {
   const s = ["th", "st", "nd", "rd"];
@@ -76,7 +76,7 @@ export function SeasonStrip({ week, standing, totalTeams, verdict, call, playoff
   const path = playoffPath(playoff);
   if (path) {
     cells.push({ label: path.bye ? "Bracket" : "This round", value: path.seed ?? (path.bye ? "Bye" : "In"), note: path.game });
-    if (path.gamePct) cells.push({ label: "This game", value: path.gamePct.replace(" to win this game", ""), note: "to win" });
+    if (path.gamePct) cells.push({ label: "This game", value: path.gamePct.replace(` to win this game ${GAME_CHANCE_BASIS}`, ""), note: `to win, ${GAME_CHANCE_BASIS}` });
     if (path.titlePct) cells.push({ label: "Win the league", value: path.titlePct.replace(" to win the title", ""), note: "through the bracket" });
   }
   // Outside the title race (consolation game, eliminated, champion): the brief's line for the team (#719).

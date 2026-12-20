@@ -6,6 +6,7 @@ import { ANALYSTS } from "@/components/landing/analysts";
 import { SampleBuilds } from "@/components/landing/sample-builds";
 import { SampleGameDay } from "@/components/landing/sample-game-day";
 import { SampleTradeCard } from "@/components/landing/sample-trade-card";
+import type { LandingSeason } from "@/lib/landing/season-lead";
 
 /**
  * Homepage sections after the hero (2026-11-26). Each describes a
@@ -18,7 +19,8 @@ import { SampleTradeCard } from "@/components/landing/sample-trade-card";
  * Builds map (2026-12-08, PR #441): the direct answer to the hero's question.
  * Copy is claim C-035; the sample is the real `BuildMap` (sample-builds.tsx).
  */
-export function BuildsSection() {
+/** `leadWith` opens the map on another made-up league when the hero already shows the Couch GMs team. */
+export function BuildsSection({ leadWith = 0 }: { leadWith?: number } = {}) {
   return (
     <section className="border-b border-border-soft">
       <div className="mx-auto grid max-w-6xl items-start gap-10 px-6 py-16 grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
@@ -37,7 +39,7 @@ export function BuildsSection() {
             WR-led, stars, light at TE&rdquo;, on your home page.
           </p>
         </div>
-        <SampleBuilds />
+        <SampleBuilds leadWith={leadWith} />
       </div>
     </section>
   );
@@ -111,6 +113,50 @@ export function TuesdaySection() {
   );
 }
 
+/**
+ * The offseason brief (#808, shown in place of the game-day and Tuesday
+ * sections once Sleeper's season type is post or off). Each line is a field
+ * of `offseasonLeagueRead` / `composeOffseasonBrief` (src/lib/email/
+ * offseason-brief.ts): final record and place, the champion, your next 1st by
+ * final record and the 1sts you hold, the veterans to shop (`offseasonDrops`),
+ * the plan's move or hold. Game Day does not send outside the regular season,
+ * so nothing here names a weekday game email.
+ */
+export function OffseasonBriefSection() {
+  return (
+    <section className="border-b border-border-soft" data-section="offseason-brief">
+      <div className="mx-auto max-w-6xl px-6 py-16">
+        <Kicker>Tuesday, in the offseason</Kicker>
+        <h2 className="mt-2 max-w-2xl text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
+          Your dynasty and keeper leagues, one email a week.
+        </h2>
+        <ul className="mt-6 grid max-w-4xl gap-4 text-sm leading-relaxed text-muted md:grid-cols-2">
+          <li>
+            <span className="font-semibold text-foreground">How the season ended.</span>{" "}
+            Your final record and place in each league, and who won it.
+          </li>
+          <li>
+            <span className="font-semibold text-foreground">Your next 1st.</span>{" "}
+            Where your own next rookie 1st projects by final standings, and the
+            1sts you hold from other teams. Your league sets the real order.
+          </li>
+          <li>
+            <span className="font-semibold text-foreground">Age watch.</span>{" "}
+            The veterans on your roster the age curve hits hardest by August:
+            the ones to shop this offseason.
+          </li>
+          <li>
+            <span className="font-semibold text-foreground">The plan.</span>{" "}
+            Your plan in each dynasty and keeper league, and the move or hold it
+            calls for. If all your leagues are redraft or best ball, you get one
+            wrap when the season ends.
+          </li>
+        </ul>
+      </div>
+    </section>
+  );
+}
+
 /** Closing nudge back to the one form at the top. */
 export function FinalCta() {
   return (
@@ -173,7 +219,13 @@ export function AnalystsSection() {
   );
 }
 
-export function LeaguesSection() {
+/** The format card's line. In the offseason no league has odds or lineups left, so it promises only the wrap (claims steward on #808, C-077). */
+export const LEAGUES_FORMAT_LINE = {
+  in_season: "Best ball and leagues past their trade deadline get the recap and playoff odds, never a trade you can't make.",
+  offseason: "Redraft and best ball leagues get a season wrap, never a trade you can't make.",
+} as const;
+
+export function LeaguesSection({ season = "in_season" }: { season?: LandingSeason } = {}) {
   return (
     <section className="border-b border-border-soft">
       <div className="mx-auto max-w-6xl px-6 py-16">
@@ -184,7 +236,7 @@ export function LeaguesSection() {
         <div className="mt-10 grid gap-4 md:grid-cols-2">
           <Card
             title="Dynasty, redraft, keeper, best ball"
-            body="Best ball and leagues past their trade deadline get the recap and playoff odds, never a trade you can't make."
+            body={LEAGUES_FORMAT_LINE[season]}
           />
           <Card
             title="Your league's rules"

@@ -25,6 +25,8 @@ import { z } from "zod";
 export const coachMessageSchema = z.object({
   role: z.enum(["user", "assistant"]),
   content: z.string().min(1).max(8000),
+  /** When the message was written (epoch ms): drives the conversation boundary (conversation.ts). */
+  ts: z.number().int().positive().optional(),
 });
 
 export const coachActivePlaySchema = z.object({
@@ -67,6 +69,8 @@ export type ParsedCoachRequest = {
   history: CoachMessage[];
   activePlays: CoachActivePlay[];
   companionBeat: CoachCompanionBeat | null;
+  /** When the user tapped "New conversation" (epoch ms), or null. */
+  conversationStartedAt: number | null;
 };
 
 export type CoachParseResult =
@@ -124,8 +128,11 @@ export function parseCoachRequest(json: unknown): CoachParseResult {
   const beat = coachCompanionBeatSchema.safeParse(root.companion_beat);
   const companionBeat = beat.success ? beat.data : null;
 
+  const started = z.number().int().positive().safeParse(root.conversation_started_at);
+  const conversationStartedAt = started.success ? started.data : null;
+
   return {
     ok: true,
-    data: { message: message.data, history, activePlays, companionBeat },
+    data: { message: message.data, history, activePlays, companionBeat, conversationStartedAt },
   };
 }

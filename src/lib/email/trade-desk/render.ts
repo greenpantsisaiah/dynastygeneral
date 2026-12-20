@@ -12,6 +12,7 @@ import { titleRankOf } from "@/lib/strategy/verdict/title-race";
 import { valuesCreditHtml, VALUES_CREDIT_PLAIN } from "@/lib/attribution/values-credit";
 import { placementName } from "@/lib/sleeper/playoff-status";
 import { shortNamer } from "@/lib/players/short-name";
+import { stakeCardLine } from "@/lib/players/pick-stakes";
 import { firstOffseasonMove } from "./eliminated";
 import type { BuyerRead } from "@/lib/strategy/verdict/buyers";
 import { decisionItemHref, tradeItemId } from "@/lib/decisions/ids";
@@ -19,6 +20,7 @@ import { formatShare, playoffOddsSentence } from "@/lib/strategy/verdict/format-
 import { fmtPct, fmtScore, playoffRange, RANGE_LABEL, type LeagueShift, type PlayoffRange, type ShiftRole } from "./league-week";
 import {
   playoffDelta,
+  weekSwing,
   round5,
   STANCE_LABEL,
   STANCE_STOP,
@@ -223,6 +225,7 @@ export function askLine(c: TradeCard): string | null {
   out.push(`Ask ${c.buyer.label} for ${rung(open)}, ${openWhat}.`);
   if (a.floor && open !== a.floor) out.push(`${rung(a.floor, c.buyer.label)} is the least worth taking.`);
   if (a.great && open !== a.great) out.push(`${rung(a.great, c.buyer.label)} would be a great return.`);
+  if (c.buyer.stake) out.push(stakeCardLine(c.buyer.stake, c.buyer.label));
   return out.join(" ");
 }
 /**
@@ -255,6 +258,7 @@ export function verdictLine(c: TradeCard): string {
     head,
     `Nothing on ${c.buyer.label}'s bench is a fair return for ${last} by the engine's trade values, so ask for their draft picks.`,
     drop >= 1 ? `${last}'s trade value drops about ${drop}% by August.` : null,
+    c.buyer.stake ? stakeCardLine(c.buyer.stake, c.buyer.label) : null,
   ].filter(Boolean).join(" ");
 }
 export function fallbackLine(c: TradeCard): string {
@@ -369,17 +373,11 @@ export function weekHeadline(m: TradeDeskModel): string | null {
   return `${rec} Your playoff chances ${parts.join(", ")}.`;
 }
 export function biggestSwing(m: TradeDeskModel): string | null {
-  let best: DeskLeague | null = null;
-  let bd = 0;
-  for (const l of m.leagues) {
-    if (l.playoff) continue;
-    const d = playoffDelta(l.week);
-    if (d != null && Math.abs(d) > Math.abs(bd)) { bd = d; best = l; }
-  }
-  if (!best || Math.abs(bd) < 5 || !best.week) return null;
-  const r = best.week.result;
+  const sw = weekSwing(m);
+  if (!sw) return null;
+  const r = sw.league.week!.result;
   const how = r?.kind === "h2h" && r.won != null ? ` after a ${fmtScore(r.my)}-${fmtScore(r.opp)} ${r.won ? "win" : "loss"}` : "";
-  return `The biggest swing: ${best.leagueName}, where your playoff chance went from ${fmtPct(best.week.playoff_before!)} to ${fmtPct(best.week.playoff_now!)}${how}.`;
+  return `The biggest swing: ${sw.league.leagueName}, where your playoff chance went from ${fmtPct(sw.before)} to ${fmtPct(sw.now)}${how}.`;
 }
 export const MAX_SHIFT_ROWS = 8;
 const ORDER: PlayoffRange[] = ["no_chance", "long_shot", "bubble", "in_the_hunt", "favorite"];
@@ -718,7 +716,9 @@ function weekHtml(m: TradeDeskModel, appUrl: string, fold = false): string {
       return `<tr>${td(`<div style="font:${quiet ? 400 : 600} 13px/1.3 ${SANS};color:${quiet ? C.ink2 : C.ink};">${esc(l.leagueName)}</div><div style="font:11px ${SANS};color:${C.mute};">${KIND_LABEL[l.kind]}${rec ? ` · <span style="white-space:nowrap;">${rec}</span>` : ""}</div>`)}${td(resultCell(l), `font:600 13px ${SANS};color:${C.ink2};white-space:nowrap;`)}${td(playoffCell(l))}${anyRecs ? `<td align="right" style="padding:10px 0;border-top:1px solid ${C.rule};">${recsCell(m.recsByLeague[l.leagueId] ?? 0, leagueHref(appUrl, m, l.leagueId))}</td>` : ""}</tr>`;
     })
     .join("");
-  const notes = m.leagues.filter((l) => !l.week && !l.playoff && l.note).map((l) => `${esc(l.leagueName)}: ${esc(l.note!)}`);
+  // A league with no read says why, with or without a week row (design-qa on #895: a no-roster league has a 0-0 week).
+  // "In 12 Man., no read ..." never puts a colon after a league name that ends in "." (#829 lint).
+  const notes = m.leagues.filter((l) => !l.verdict && !l.playoff && l.note).map((l) => `In ${esc(l.leagueName.trim())}, ${esc(l.note!.charAt(0).toLowerCase() + l.note!.slice(1))}`);
   const swing = biggestSwing(m);
   return card(`${kicker(`Week ${m.resultsWeek} ${acrossLeagues(m.leagues.map((l) => l.leagueName))}`)}
 ${(playoffHeadline(m) ?? weekHeadline(m)) ? h(esc((playoffHeadline(m) ?? weekHeadline(m))!), 20, 8) : ""}
@@ -1227,7 +1227,7 @@ function weekText(m: TradeDeskModel, appUrl: string, fold = false): string[] {
       out.push(`  ${l.leagueName} (${KIND_LABEL[l.kind]}${w ? `, ${w.record.wins}-${w.record.losses}` : ""}): ${pres ? `${pres}. ` : ""}${playoffRowLine(l)}`);
       continue;
     }
-    out.push(`  ${l.leagueName} (${KIND_LABEL[l.kind]}${w ? `, ${w.record.wins}-${w.record.losses}` : ""}): ${res}, ${po}${recs ? `, ${plural(recs, "trade")} worth trying` : ""}${!w && l.note ? `. ${l.note}` : ""}`);
+    out.push(`  ${l.leagueName} (${KIND_LABEL[l.kind]}${w ? `, ${w.record.wins}-${w.record.losses}` : ""}): ${res}, ${po}${recs ? `, ${plural(recs, "trade")} worth trying` : ""}${!l.verdict && !l.playoff && l.note ? `. ${l.note}` : ""}`);
   }
   if (quietRows.length) {
     out.push(`  ${QUIET_LEAGUES_LABEL(quietRows.length)}`);

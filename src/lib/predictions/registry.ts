@@ -351,6 +351,31 @@ export const PREDICTION_TYPES: PredictionType[] = [
       "Registered 2026-12-12 before any row is scored, at the stats steward's request on PR #584 (the weekly brief prints it as 'N% to win this game' on a bracket row). Playoff games are few per league (at most 3 per team per season), so they are pooled with v1 for the bars; a v1-only result does not move this type on its own. Until provisional, copy should not present the number as more than a lean, same as v1.",
   },
   {
+    id: "matchup_win_odds@v3",
+    title: "P(win this playoff game) from this week's two lineups as set",
+    theory:
+      "matchup_win_odds@v2 reads each team's season scoring mean, so a starter projected for 0 points this week (on a bye, ruled out, a stale lineup) moves nothing. Summing Sleeper's projections over the lineups actually set, a 0-projected starter replaced by his best bench fit at the same position, should track this week's game better than the season mean when the two disagree. The start/sit backtest (#467, #914) found Sleeper's projection the best per-player number we have; recency, usage and matchup terms on top only added noise.",
+    sources: ["Brier 1950 (strictly proper scoring rule)", "scripts/backtest-start-sit.ts (PR #467, PR #914)"],
+    metric:
+      "Probability in [0, 1] that the roster outscores its title-path opponent this week: normCdf((mine.expected - theirs.expected) / (weekly_sd * sqrt 2)), lineupGameRead (src/lib/strategy/verdict/lineup-game.ts), weekly_sd from scoreModel. Read at the Game Day send (Saturday). Title-path games with projections only.",
+    resolution_rule:
+      "Same as matchup_win_odds@v2: the day after the round's last Monday game, outcome 1 if the roster advances from that bracket match, 0 if not.",
+    baseline: "matchup_win_odds@v2 on the same game (the printed number). Secondary: coin flip.",
+    scoring: ["brier", "log_loss"],
+    success_bar: {
+      provisional:
+        "Over at least 200 prospectively logged games (pooled with regular-season rows once the read covers them) in which v3 and v2 differ by at least 10 percentage points, Brier lower than matchup_win_odds@v2 on the same games with the paired bootstrap 90% CI of the difference excluding zero, AND favorite-side bins with n >= 50 within 8 percentage points of observed frequency. Until then the number is not printed; surfaces print the v2 chance labelled 'by season strength' and name the opponent's 0-projected starters as facts.",
+      validated:
+        "Over at least 800 prospectively logged games across two seasons, Brier skill vs matchup_win_odds@v2 >= 0.01 with 95% CI excluding zero, and every favorite-side decile bin with n >= 50 within 5 percentage points.",
+    },
+    logging: ["shadow_weekly"],
+    status: "hypothesis",
+    bar_registered: "2026-12-20",
+    status_evidence: "",
+    notes:
+      "Registered 2026-12-20 for #861 slice 3 (OR39), before any row is scored; the stats steward may tighten the bar before the first row. Shadow only: computed on every title-path Game Day lineup (WeekGame.playoff.lineups) and never printed. Playoff games are few, so a bar will likely need regular-season rows too; extending the read to regular-season games is the stats steward's call when the bar is set.",
+  },
+  {
     id: "contender_premium@v1",
     title: "Contender premium: extra value a contending team should pay for present points",
     label: "contender premium (unknown, priced at 0)",

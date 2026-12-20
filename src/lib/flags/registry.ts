@@ -22,12 +22,12 @@ import type { FlagDefinition } from "./evaluate";
 export const FLAGS = {
   welcome_wr_research: {
     description:
-      "Welcome email research cards on receivers: the WR peak-age strip (claim C-071) and WR top-12 rates by NFL round (C-072). Drafts in the claims register until Isaiah approves them; off means the welcome prints only the approved RB findings. Turn on (rollout 100) the day both rows are approved, then delete the flag and PENDING_RESEARCH.",
+      "Welcome email research cards on receivers: the WR peak-age strip (claim C-071) and WR top-12 rates by NFL round (C-072). Isaiah approved both 2026-12-19 (decision card), so it is on; FLAG_OVERRIDES=welcome_wr_research=off is the kill switch. Delete the flag and PENDING_RESEARCH once the lines have run clean for a week.",
     owner: "claims-steward",
     created: "2026-12-19",
     expires: "2027-02-28",
     variants: ["off", "on"],
-    rollout: [0],
+    rollout: [100],
   },
   weekly_brief_email: {
     description:
@@ -122,6 +122,15 @@ export const FLAGS = {
     owner: "marketing lead",
     created: "2026-12-03",
     expires: "2027-03-31",
+    variants: ["off", "on"],
+    rollout: [100],
+  },
+  landing_season_lead: {
+    description:
+      "Homepage season lead, EXP-M4 (issue #808, docs/team/ledger/experiments.md). 'on' reads Sleeper's season type at each revalidate; when it is 'post' or 'off' the line under the email field promises only the Tuesday offseason brief on dynasty and keeper leagues, the signup confirmation says the same, the game-day and Tuesday sections give way to the offseason brief section, the founder page drops its game-day question, arm A stands down, and the hero's right column is the /offseason sample card (C-062) instead of the in-season team tiles while Sleeper's week is past every deadline; after the offseason rollover the team-type sample, never the in-season tiles. In the regular season 'on' and 'off' render the same page. 'off' = today's in-season homepage all year. Statically rendered: rollout is all or nothing (unit 'homepage'). Kill switch: FLAG_OVERRIDES=landing_season_lead=off.",
+    owner: "marketing lead",
+    created: "2026-12-20",
+    expires: "2027-02-15",
     variants: ["off", "on"],
     rollout: [100],
   },

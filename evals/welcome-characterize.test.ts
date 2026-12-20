@@ -66,21 +66,29 @@ async function main() {
   check("the snapshot has plan leagues", planLeagues.length >= 2, String(planLeagues.length));
   const reads = buildWelcomeReads(built.leagues, scouts, KEY, { pendingResearch: true });
   const w = compose(built.leagues);
-  // Draft claims stay out by default (claims steward on #838): C-071 and C-072 wait on Isaiah's yes.
+  // The WR findings print only behind welcome_wr_research, which may be on only once C-071 and C-072 are approved (claims steward on #838).
   {
     const { PENDING_RESEARCH } = await import("../src/lib/email/welcome-read");
     const { FLAGS } = await import("../src/lib/flags/registry");
+    const register = (await import("node:fs")).readFileSync("docs/team/claims-register.md", "utf8");
     const dflt = buildWelcomeReads(built.leagues, scouts, KEY);
-    check("pending research findings are off by default", dflt.every((r) => r.research.every((c) => !PENDING_RESEARCH.has(c.id))));
-    check("welcome_wr_research flag defaults off", FLAGS.welcome_wr_research.rollout[0] === 0);
+    check("pending research findings are off without the flag", dflt.every((r) => r.research.every((c) => !PENDING_RESEARCH.has(c.id))));
+    check("welcome_wr_research is on only with both claims approved in the register", FLAGS.welcome_wr_research.rollout[0] === 0 || ["C-071", "C-072"].every((id) => new RegExp(`\\| ${id} \\|.*\\| approved`).test(register)));
     const wd = composeWelcomeFromLeagues({
       username: snap.user.username, displayName: snap.user.display_name, tier: "pro", appUrl: "https://www.dynastygeneral.app",
       unsubscribeUrl: "https://www.dynastygeneral.app/u", mailingAddress: "1 Sample Street, Chicago, IL", leagues: built.leagues,
       resultsWeek: built.resultsWeek, season: ns.season, seasonStartDate: ns.season_start_date, now, scouts, mapKey: KEY,
     });
-    check("default welcome prints no WR draft claim", !wd.text.includes(WELCOME_RESEARCH.wr_round.claim) && !wd.text.includes(WELCOME_RESEARCH.wr_age.claim) && wd.lint.length === 0, wd.lint.join(" | "));
+    check("without the flag the welcome prints no WR claim", !wd.text.includes(WELCOME_RESEARCH.wr_round.claim) && !wd.text.includes(WELCOME_RESEARCH.wr_age.claim) && wd.lint.length === 0, wd.lint.join(" | "));
   }
   check("all leagues: lint clean", w.lint.length === 0, w.lint.join(" | "));
+  // A league with no read and no tile is named, not dropped (incident #841: "league not named: Last Man Standing" blocked a send).
+  {
+    const oneSeason = built.leagues.find((l) => l.kind !== "dynasty" && l.kind !== "keeper");
+    const bare = [...built.leagues, ...(oneSeason ? [{ ...oneSeason, leagueId: "bare-1", leagueName: "Last Man Standing", character: undefined }] : [])];
+    const wb = compose(bare as typeof built.leagues);
+    check("a league with no read or tile is named and lint clean", !!oneSeason && wb.lint.length === 0 && wb.text.includes("No read yet for Last Man Standing.") && wb.html.includes("No read yet for Last Man Standing."), wb.lint.join(" | "));
+  }
   check("subject characterizes the teams in words", w.subject.startsWith(`Your ${reads.length} dynasty teams: `) && !/: \d|, \d/.test(w.subject), w.subject);
 
   // 1. Characterize.
@@ -133,7 +141,7 @@ async function main() {
     const own = l.plan!.ownNextFirst;
     if (r.firsts && own?.holder && own.slot && own.season === r.firsts.season) {
       check(`${r.leagueName}: own 1st held elsewhere is shaded`, r.firsts.cells.some((c) => c.mine === "own" || (c.slot >= own.slot!.lo && c.slot <= own.slot!.hi)), JSON.stringify(own.slot));
-      check(`${r.leagueName}: caption names the own 1st's slot`, r.firsts.caption.includes(`Your own 1st (${slotLabel(own.slot)} by current standings) belongs to`), r.firsts.caption);
+      check(`${r.leagueName}: caption names the own 1st's slot`, r.firsts.caption.includes(`Your own 1st (${slotLabel(own.slot)} ${r.firsts.basis}) belongs to`), r.firsts.caption);
     }
   }
   // 7. A one-season row never reads "No lineup call" (design-qa round 3).

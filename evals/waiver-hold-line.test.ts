@@ -13,7 +13,7 @@
  *
  *   npx tsx --tsconfig tsconfig.json evals/waiver-hold-line.test.ts
  */
-import { loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
+import { loadPlayoffWeekSnapshot } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
 
 let passed = 0;
@@ -35,7 +35,8 @@ async function main() {
   const log = console.log;
   console.warn = () => {};
   console.error = () => {};
-  const snap = loadRealLeagueSnapshot("izzydabomb");
+  // The Dec 15 week-15 cases this file names (incident #854: the live refresh moved past them).
+  const snap = loadPlayoffWeekSnapshot();
   const own = { ...snap.user };
   const ns = snap.nfl_state as { season: string; week: number; season_type: string };
   const { buildBriefLeagues } = await import("../src/lib/email/build-brief");
@@ -66,20 +67,20 @@ async function main() {
   console.log("\n1. A projected week never leads with a free agent who has no projection");
   for (const [where, ls] of lines) {
     for (const line of ls) {
-      const projected = /Sleeper points this week|by Sleeper's projection/.test(line);
+      const projected = /is expected to score|Sleeper points this week|by Sleeper's projection/.test(line);
       if (!projected) continue;
       check(`${where}: no "no projection" headline`, !/no Sleeper projection|\) no projection vs/.test(line), line);
     }
   }
   const europa = lines.get("Shhhh777 · Europa")?.[0] ?? "";
-  check("Shhhh777 · Europa: the line names the free agent closest to the lineup, with both numbers", /the closest to your lineup, .+ projects \d+\.\d Sleeper points this week, .+\(\d+\.\d\), under the 2-point edge a lineup change needs\.$/.test(europa), europa);
+  check("Shhhh777 · Europa: the line names the free agent closest to the lineup, with both numbers", /the closest to your lineup, .+ is expected to score \d+\.\d points this week, .+\(\d+\.\d\), under the 2-point edge a lineup change needs\. .*Sleeper's/.test(europa), europa);
   check("Shhhh777 · Europa: Mac Jones (no projection) is not the check", !europa.includes("Mac Jones"), europa);
 
   console.log('\n2. "Keep X" only as the would-be drop, and it says so');
   for (const [where, ls] of lines) {
     for (const line of ls) {
       check(`${where}: no bare "Keep X"`, !/\bKeep [A-Z]/.test(line.replace(/Keep [^,]*, the would-be drop/g, "")), line);
-      if (/the would-be drop/.test(line)) check(`${where}: the would-be drop keeps his projection`, /Keep [A-Z][^,]*, the would-be drop(, projected for [\d.]+ points a week( over the next \d+ weeks?)?)?\.$/.test(line), line);
+      if (/the would-be drop/.test(line)) check(`${where}: the would-be drop keeps his projection`, /Keep [A-Z][^,]*, the would-be drop(, projected for [\d.]+ points a week( over the next \d+ weeks?)?|, a young stash to hold|, who will not score but is worth at least as much as (him|either of them|any of them))?\.$/.test(line), line);
     }
   }
   const thomas = (lines.get("thomas798354 · 777.") ?? []).join(" | ");
