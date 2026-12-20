@@ -14,26 +14,35 @@ const close = (a: number, b: number) => Math.abs(a - b) <= 0.1 + 1e-9;
  * projection (rounded to one decimal) or NaN when unknown. Returns ok plus why it failed.
  */
 export function traceInputs(sentence: string, expected: Map<string, number>, sleeper: (name: string) => number): { ok: boolean; why: string } {
-  const names = [...expected.keys()];
   const projOk = (name: string, p: number) => { const r = sleeper(name); return Number.isNaN(r) || close(r, p); };
-  let m = sentence.match(/^It blends Sleeper's projections \(([\d.]+) and ([\d.]+)\) with the engine's season rates \(([\d.]+) and ([\d.]+) a game\)/);
+  // A number printed as "Sleeper's alone" is the expected number itself: it must print as the same string.
+  const same = (name: string, shown: string) => expected.has(name) && expected.get(name)!.toFixed(1) === shown;
+  const strip = (name: string) => name.replace(/ \(\d+ games? for you earlier this season\)$/, "");
+  let m = sentence.match(/^It blends each player's Sleeper projection with his season rate: (.+?) ([\d.]+) and ([\d.]+), (.+?) ([\d.]+) and ([\d.]+)\./);
   if (m) {
-    const [pa, pb, ra, rb] = m.slice(1).map(n);
-    const [a, b] = names;
-    const ok = close(expected.get(a)!, PROJ_BLEND * pa + (1 - PROJ_BLEND) * ra) && close(expected.get(b)!, PROJ_BLEND * pb + (1 - PROJ_BLEND) * rb) && projOk(a, pa) && projOk(b, pb);
+    const a = strip(m[1]), b = strip(m[4]);
+    const [pa, ra, pb, rb] = [m[2], m[3], m[5], m[6]].map(n);
+    const ok = expected.has(a) && expected.has(b) && close(expected.get(a)!, PROJ_BLEND * pa + (1 - PROJ_BLEND) * ra) && close(expected.get(b)!, PROJ_BLEND * pb + (1 - PROJ_BLEND) * rb) && projOk(a, pa) && projOk(b, pb);
     return { ok, why: ok ? "" : `both blended: ${sentence}` };
   }
   m = sentence.match(/^It blends Sleeper's ([\d.]+) for (.+?) with his season rate of ([\d.]+) a game; (.+?) (?:is a free agent|has (?:no games|\d+ games?) for you), so his ([\d.]+) is Sleeper's alone/);
   if (m) {
-    const [, p, r, rate, u, q] = m;
-    const ok = expected.has(r) && expected.has(u) && close(expected.get(r)!, PROJ_BLEND * n(p) + (1 - PROJ_BLEND) * n(rate)) && close(expected.get(u)!, n(q)) && projOk(r, n(p)) && projOk(u, n(q));
+    const [, p, rr, rate, u, q] = m;
+    const r = strip(rr);
+    const ok = expected.has(r) && close(expected.get(r)!, PROJ_BLEND * n(p) + (1 - PROJ_BLEND) * n(rate)) && same(u, q) && projOk(r, n(p)) && projOk(u, n(q));
     return { ok, why: ok ? "" : `one blended: ${sentence}` };
   }
   m = sentence.match(/both are Sleeper's projections \((.+?) ([\d.]+), (.+?) ([\d.]+)\)/);
   if (m) {
     const [, a, pa, b, pb] = m;
-    const ok = expected.has(a) && expected.has(b) && close(expected.get(a)!, n(pa)) && close(expected.get(b)!, n(pb)) && projOk(a, n(pa)) && projOk(b, n(pb));
+    const ok = same(a, pa) && same(b, pb) && projOk(a, n(pa)) && projOk(b, n(pb));
     return { ok, why: ok ? "" : `projections alone: ${sentence}` };
   }
   return { ok: false, why: `no inputs sentence: ${sentence}` };
 }
+
+/**
+ * A line that prints a player's raw "averages N" and a season rate must say what separates them
+ * ("adjusted for sample size"): one player never reads as two numbers with no word on why.
+ */
+export const rawBesideRateExplained = (line: string) => !(/averages [\d.]+/.test(line) && /season rate/.test(line)) || /adjusted for sample size/.test(line);

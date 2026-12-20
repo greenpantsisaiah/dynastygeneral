@@ -15,6 +15,7 @@
 import { readFileSync } from "node:fs";
 import { loadPlayoffWeekSnapshot } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
+import { rawBesideRateExplained } from "./expected-trace";
 
 let passed = 0;
 let failed = 0;
@@ -62,7 +63,20 @@ async function main() {
           lines.push(...(lu.closeCalls ?? []).map((c) => closeCallWhy(c, lu)));
           lines.push(...seasonLeaders(lu).map((x) => seasonLeaderLine(x, lu)));
         }
-        for (const line of lines) check(`${L}: no sentence leads with Sleeper's number`, !SLEEPER_LEAD.test(line), line);
+        for (const line of lines) {
+          check(`${L}: no sentence leads with Sleeper's number`, !SLEEPER_LEAD.test(line), line);
+          check(`${L}: a raw average beside a season rate says what separates them`, rawBesideRateExplained(line), line);
+        }
+        // Close calls: the inputs sentence names the starter first, the order the title does (design-qa on #865).
+        for (const c of lu?.closeCalls ?? []) {
+          const why = closeCallWhy(c, lu!);
+          const inputs = why.slice(Math.max(0, why.search(/It blends|so both are|Neither has/)));
+          const key = (n: string) => n.split(" ").find((w, i, a) => i > 0 && !/^(Jr|Sr|II|III|IV)\.?$/.test(w)) ?? a0(n);
+          const a0 = (n: string) => n.split(" ")[0];
+          const sLast = key(c.starter.name), bLast = key(c.bench.name);
+          const si = inputs.indexOf(sLast), bi = inputs.indexOf(bLast);
+          check(`${L}: close call ${c.bench.name} over ${c.starter.name} labels each input with its player, starter first`, si >= 0 && bi >= 0 && si < bi, why);
+        }
 
         // Parity: the expected points each claim or hold prints for a player against the lineup panel's.
         if (!lu) continue;

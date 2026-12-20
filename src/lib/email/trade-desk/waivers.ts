@@ -30,7 +30,7 @@ import { evenGap } from "@/lib/strategy/verdict/ask";
 import { countNoun } from "@/lib/voice/count-noun";
 import { pickHoleFreeAgent } from "@/lib/roster/free-agent-pick";
 import { SWAP_GAP_PTS, expectedPts, type PpgRead } from "@/lib/email/game-day/lineup";
-import { blendInputs } from "@/lib/email/game-day/expected-words";
+import { blendInputs, pts1 as sharedPts1 } from "@/lib/email/game-day/expected-words";
 import { ordinal } from "@/lib/strategy/posture/plan";
 
 export const WAIVER_POSITIONS: Position[] = ["QB", "RB", "WR", "TE"];
@@ -105,7 +105,7 @@ const holdLine = (leagueName: string, adds: HoldAdd[], reason: string, keep: str
 };
 
 /** One decimal, as Sleeper prints projections. */
-const pts1 = (n: number) => (Math.round(n * 10) / 10).toFixed(1);
+const pts1 = sharedPts1;
 
 /**
  * What the engine expects from an add against the lineup he would join: the weakest of the best
@@ -146,7 +146,8 @@ export function startInputs(e: StartEdge): string {
   if (e.addPts == null || !e.add || e.add.proj == null || e.vs.proj == null) return "";
   // A dropped player re-added has games for this roster; only a player with none reads as a free agent.
   const addPpg = e.add.ppg ?? null;
-  return blendInputs({ name: e.add.name, proj: e.add.proj, ppg: addPpg, freeAgent: !addPpg || addPpg.games === 0 }, { name: e.vs.name, proj: e.vs.proj, ppg: e.vs.ppg ?? null });
+  const none = !addPpg || addPpg.games === 0;
+  return blendInputs({ name: e.add.name, proj: e.add.proj, ppg: addPpg, freeAgent: none, wasYours: !none }, { name: e.vs.name, proj: e.vs.proj, ppg: e.vs.ppg ?? null });
 }
 /** The gap a reader computes from the two printed numbers, never from unrounded ones (design-qa: 19.4 - 17.8 printed as 1.5). */
 export const printedGap = (add: number, vs: number) => Math.round((Number(pts1(add)) - Number(pts1(vs))) * 10) / 10;

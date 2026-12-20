@@ -13,7 +13,7 @@ import { esc } from "@/lib/email/trade-desk/render";
 import { byLock, ctWhen, isSameCtDay, slotLabel, swingSize, type LeagueLineup, type LineupPanel, type LineupPlayer, type CloseCall, INACTIVES_LEAD_MIN, type MatchupCall, type MoneyballSwap, SWAP_GAP_PTS, MIN_GAMES, type RoleHold, type StrategistFix, nothingToSet, expectedPts } from "./lineup";
 import { SCORED_WEEK_PTS, SCORED_WEEKS_FOR_ROLE, RECENT_WEEKS } from "@/lib/players/recent-production";
 import { rankPhrase, type DefenseRead } from "./matchup";
-import { blendInputs } from "./expected-words";
+import { blendInputs, pts1 } from "./expected-words";
 import { bareSurname, shortNamer } from "@/lib/players/short-name";
 import { countNoun, joinList } from "@/lib/voice/count-noun";
 import { decisionTotal } from "@/lib/decisions/home-headline";
@@ -36,7 +36,8 @@ export const ROW_MAX_CHARS = 260;
 /** Counted in code points, so a league's emoji counts once. */
 export const fitsHeadline = (h: string) => [...h].length <= HEADLINE_MAX_CHARS;
 
-const fmt1 = (n: number) => n.toFixed(1);
+// One formatter for points everywhere a lineup line prints them (design-qa on #865: 3.65 read 3.6 and 3.7).
+const fmt1 = pts1;
 const inLeague = (l: LeagueLineup) => l.leagueName;
 type Namer = (full: string) => string;
 const namers = new WeakMap<LeagueLineup, Map<boolean, Namer>>();
@@ -143,7 +144,8 @@ export function closeCallWhy(c: CloseCall, l: LeagueLineup, opts: { chance?: boo
   const nm = namerFor(l), B = nm(c.bench.name), S = nm(c.starter.name);
   // The engine's expected points lead in the title; Sleeper's projections are named as the input they are (Isaiah 2026-12-19).
   // blendInputs names what each expected number was built from (Sleeper's projection, and his rate when he has MIN_GAMES).
-  const sleeper = blendInputs({ name: B, proj: c.bench.proj ?? c.benchExp, ppg: c.bench.ppg }, { name: S, proj: c.starter.proj ?? c.starterExp, ppg: c.starter.ppg });
+  // Starter first, the order the title names them (design-qa on #865).
+  const sleeper = blendInputs({ name: S, proj: c.starter.proj ?? c.starterExp, ppg: c.starter.ppg }, { name: B, proj: c.bench.proj ?? c.benchExp, ppg: c.bench.ppg });
   if (c.playRate < 1) {
     const tens = Math.max(1, Math.round(c.playRate * 10));
     // His inactives come out after the slot locks when the starter kicks off first: a status check then
@@ -554,20 +556,26 @@ export function seasonLeaders(l: LeagueLineup): SeasonLeader[] {
   return out.sort((a, b) => b.benchPpg - b.starterPpg - (a.benchPpg - a.starterPpg)).slice(0, 1);
 }
 /**
- * "Skattebo averages 10.7 points a game to Douglas's 7.4, but the engine expects 8.9 to 7.6 this week, under the 2 points
- * it needs to call a move. It blends Sleeper's projections (8.3 and 7.5) with the engine's season rates (10.1 and 7.6 a game)."
+ * "Skattebo averages 10.7 a game to Douglas's 7.4 (10.1 to 7.6 adjusted for sample size); with Sleeper's 8.3 and 7.5 this
+ * week the engine expects 8.9 to 7.6, under the 2 points a move needs." Raw averages and the shrunk rates are said once,
+ * together, with what separates them (design-qa on #865), and every number sits in the order the names do.
  * The engine's numbers lead; Sleeper's are named as the input (OR39, #860).
  */
 export function seasonLeaderLine(x: SeasonLeader, l: LeagueLineup): string {
   const nm = namerFor(l);
   const B = nm(x.bench), S = nm(x.starter);
-  const lead = `${B} averages ${fmt1(x.benchPpg)} points a game to ${S}'s ${fmt1(x.starterPpg)}`;
   if (x.benchProj != null && x.starterProj != null && x.benchExp != null && x.starterExp != null) {
-    const inputs = blendInputs({ name: B, proj: x.benchProj, ppg: x.benchRate == null ? null : { games: x.games, shrunk: x.benchRate } }, { name: S, proj: x.starterProj, ppg: x.starterRate == null ? null : { games: x.starterGames, shrunk: x.starterRate } });
-    // The trailing period is the caller's (lines are joined with ". "), so the inputs sentence drops its own.
-    return `${lead}, but the engine expects ${fmt1(x.benchExp)} to ${fmt1(x.starterExp)} this week, under the ${SWAP_GAP_PTS} points it needs to call a move. ${inputs.replace(/\.$/, "")}`;
+    // The raw averages and the shrunk rates are said once, together, with what separates them, so no
+    // player reads as two numbers with no word on why (design-qa on #865: "averages 12.4" then "rate 11.2").
+    const bRated = x.benchRate != null && x.games >= MIN_GAMES, sRated = x.starterRate != null && x.starterGames >= MIN_GAMES;
+    const noRate = (name: string, games: number) => `${name} has ${games > 0 ? countNoun(games, "game") : "no games"} for you`;
+    const counts = bRated && sRated
+      ? `${fmt1(x.benchRate!)} to ${fmt1(x.starterRate!)} adjusted for sample size`
+      : bRated ? `${B} ${fmt1(x.benchRate!)} adjusted for sample size; ${noRate(S, x.starterGames)}` : `${noRate(B, x.games)}`;
+    // The trailing period is the caller's (lines are joined with ". ").
+    return `${B} averages ${fmt1(x.benchPpg)} a game to ${S}'s ${fmt1(x.starterPpg)} (${counts}); with Sleeper's ${fmt1(x.benchProj)} and ${fmt1(x.starterProj)} this week the engine expects ${fmt1(x.benchExp)} to ${fmt1(x.starterExp)}, under the ${SWAP_GAP_PTS} points a move needs`;
   }
-  return `${lead}, but over ${x.games} games that gap is not enough for the engine to call a move`;
+  return `${B} averages ${fmt1(x.benchPpg)} points a game to ${S}'s ${fmt1(x.starterPpg)}, but over ${x.games} games that gap is not enough for the engine to call a move`;
 }
 
 /**

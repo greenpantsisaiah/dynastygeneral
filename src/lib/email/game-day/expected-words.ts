@@ -23,26 +23,41 @@ export interface BlendSide {
   ppg: Pick<PpgRead, "games" | "shrunk"> | null;
   /** Not on this roster at all (a waiver add): he has no games for you by definition. */
   freeAgent?: boolean;
+  /** Unrostered now but his rate comes from games he played for this roster earlier (a dropped player). */
+  wasYours?: boolean;
 }
 
-const fmt1 = (n: number) => (Math.round(n * 10) / 10).toFixed(1);
+/**
+ * THE one-decimal formatter for points (expected points, projections, rates). One value prints one way on
+ * every line: `toFixed(1)` alone printed Raheim Sanders's 3.65 projection as 3.6 in the expected-points
+ * sentence and 3.7 in the inputs sentence beside it (design-qa on #865).
+ */
+export const pts1 = (n: number) => (Math.round(n * 10) / 10).toFixed(1);
+const fmt1 = pts1;
 /** True when expectedPts blends his season rate (the same test expectedPts applies). */
 export const blendsRate = (s: { ppg: Pick<PpgRead, "games"> | null }) => !!s.ppg && s.ppg.games >= MIN_GAMES;
 /** Why a side reads Sleeper's projection alone: "Roush has 1 game for you", "Okonkwo is a free agent". */
 const aloneWhy = (s: BlendSide) =>
   s.freeAgent ? `${s.name} is a free agent` : `${s.name} has ${s.ppg && s.ppg.games > 0 ? countNoun(s.ppg.games, "game") : "no games"} for you`;
+/** Where a dropped player's rate came from: " (3 games for you earlier this season)". */
+const wasYoursNote = (s: BlendSide) => (s.wasYours && s.ppg ? ` (${countNoun(s.ppg.games, "game")} for you earlier this season)` : "");
+/** "Young 19.1 and 17.4": his projection, then his season rate. */
+const blendedSide = (s: BlendSide) => `${s.name}${wasYoursNote(s)} ${fmt1(s.proj)} and ${fmt1(s.ppg!.shrunk)}`;
 
 /**
- * "It blends Sleeper's projections (11.5 and 7.3) with the engine's season rates (12.4 and 10.1 a game)."
+ * Every number sits beside its player's name, in the order the caller passes the sides (the order the
+ * line before it named them; design-qa on #865: unlabeled pairs read in reverse after "Cousins starts ...").
+ *
+ * "It blends each player's Sleeper projection with his season rate: Cousins 18.3 and 16.4, Young 19.1 and 17.4."
  * "It blends Sleeper's 8.2 for Mitchell with his season rate of 10.0 a game; Roush has 1 game for you, so his 3.9 is Sleeper's alone."
  * "Okonkwo is a free agent and Spann-Ford has 1 game for you, so both are Sleeper's projections (Okonkwo 9.3, Spann-Ford 1.1)."
  */
 export function blendInputs(a: BlendSide, b: BlendSide): string {
   const ra = blendsRate(a), rb = blendsRate(b);
-  if (ra && rb) return `It blends Sleeper's projections (${fmt1(a.proj)} and ${fmt1(b.proj)}) with the engine's season rates (${fmt1(a.ppg!.shrunk)} and ${fmt1(b.ppg!.shrunk)} a game).`;
+  if (ra && rb) return `It blends each player's Sleeper projection with his season rate: ${blendedSide(a)}, ${blendedSide(b)}.`;
   if (ra || rb) {
     const r = ra ? a : b, u = ra ? b : a;
-    return `It blends Sleeper's ${fmt1(r.proj)} for ${r.name} with his season rate of ${fmt1(r.ppg!.shrunk)} a game; ${aloneWhy(u)}, so his ${fmt1(u.proj)} is Sleeper's alone.`;
+    return `It blends Sleeper's ${fmt1(r.proj)} for ${r.name}${wasYoursNote(r)} with his season rate of ${fmt1(r.ppg!.shrunk)} a game; ${aloneWhy(u)}, so his ${fmt1(u.proj)} is Sleeper's alone.`;
   }
   const both = `both are Sleeper's projections (${a.name} ${fmt1(a.proj)}, ${b.name} ${fmt1(b.proj)})`;
   if (!a.freeAgent && !b.freeAgent) return `Neither has ${MIN_GAMES} games for you, so ${both}.`;

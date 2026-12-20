@@ -675,9 +675,9 @@ console.log("send guard");
   const sw = agreed.swaps.find((s) => s.bench.id === "w2" && s.starter.id === "w1");
   check("projection and rate agree: swap, basis projection, calibrated chance", !!sw && sw.basis === "projection" && sw.p_higher < 0.95 && sw.p_higher > 0.5, JSON.stringify(sw && { b: sw.basis, p: sw.p_higher }));
   const line = moneyballRead([agreed]).lines.join(" ");
-  check("the swap line leads with the engine's expected points and chance, then names both projections and both rates", /The engine expects Walt Fast to score \d+\.\d points and Will Slow \d+\.\d, so Walt Fast outscores him \d+% of the time\. It blends Sleeper's projections \(14\.0 and 5\.0\) with the engine's season rates \(\d+\.\d and \d+\.\d a game\)\./.test(line), line);
+  check("the swap line leads with the engine's expected points and chance, then names both projections and both rates", /The engine expects Walt Fast to score \d+\.\d points and Will Slow \d+\.\d, so Walt Fast outscores him \d+% of the time\. It blends each player's Sleeper projection with his season rate: Walt Fast 14\.0 and \d+\.\d, Will Slow 5\.0 and \d+\.\d\./.test(line), line);
   const row = collectMoves({ week: 12, leagues: [agreed], skipped: [] }).find((m) => m.by === "moneyball");
-  check("the moves row why leads with the engine's read and names the projections as its input", !!row && /^The engine expects Fast to score \d+\.\d points and Slow \d+\.\d, so Fast outscores him \d+% of the time\. It blends Sleeper's projections \(14\.0 and 5\.0\)/.test(row.why), row?.why);
+  check("the moves row why leads with the engine's read and names the projections as its input", !!row && /^The engine expects Fast to score \d+\.\d points and Slow \d+\.\d, so Fast outscores him \d+% of the time\. It blends each player's Sleeper projection with his season rate: Fast 14\.0 and \d+\.\d, Slow 5\.0 and \d+\.\d\./.test(row.why), row?.why);
   check("the no-upgrade line says the engine's expected points were read", /by the engine's expected points this week/.test(moneyballRead([vetoed]).lines.join(" ")));
   {
     const mixed = moneyballRead([vetoed, { ...at10, leagueName: "Rate League" }]).lines.join(" ");

@@ -68,14 +68,14 @@ if (swap) {
   console.log(`  (engine: Nabers ${eb.toFixed(2)}, Allgeier ${es.toFixed(2)}, p ${swap.p_higher.toFixed(3)})`);
   const row = collectMoves({ week: 15, leagues: [l], skipped: [] }).find((m) => m.by === "moneyball" && /Nabers/.test(m.clause));
   check("moves row (email, /home, league page): leads with the engine's expected points and chance", !!row && row.why.startsWith(lead), row?.why);
-  check("moves row: names Sleeper's projections as the input, both numbers", !!row && /Sleeper's projections \(11\.5 and 7\.3\)/.test(row.why), row?.why);
+  check("moves row: names Sleeper's projections as the input, both numbers", !!row && /Sleeper projection with his season rate: Nabers 11\.5 and [\d.]+, Allgeier 7\.3 and [\d.]+\./.test(row.why), row?.why);
 
   const card = moneyballRead([l]).lines.join(" ");
   check("Moneyballer card: leads the reason with the engine's numbers", card.includes(`The engine expects Malik Nabers to score ${eb.toFixed(1)} points and Tyler Allgeier ${es.toFixed(1)}`), card);
 
   const coach = coachLineupCall(l, 15);
   const cs = coach.swaps.find((x) => x.start === "Malik Nabers" && x.sit === "Tyler Allgeier");
-  check("Coach lineup_call.swaps carries the engine's numbers and the same reason the email prints", !!cs && cs.start_expected === Math.round(eb * 10) / 10 && cs.sit_expected === Math.round(es * 10) / 10 && cs.start_sleeper === 11.5 && cs.sit_sleeper === 7.3 && !!cs.why && cs.why.startsWith(`The engine expects Malik Nabers to score ${eb.toFixed(1)} points and Tyler Allgeier ${es.toFixed(1)}`) && cs.why.includes("Sleeper's projections (11.5 and 7.3)"), { cs, row: row?.why });
+  check("Coach lineup_call.swaps carries the engine's numbers and the same reason the email prints", !!cs && cs.start_expected === Math.round(eb * 10) / 10 && cs.sit_expected === Math.round(es * 10) / 10 && cs.start_sleeper === 11.5 && cs.sit_sleeper === 7.3 && !!cs.why && cs.why.startsWith(`The engine expects Malik Nabers to score ${eb.toFixed(1)} points and Tyler Allgeier ${es.toFixed(1)}`) && /Malik Nabers 11\.5 and [\d.]+, Tyler Allgeier 7\.3 and [\d.]+\./.test(cs.why), { cs, row: row?.why });
   check("Coach lineup_call.moves still names the move", coach.moves.some((m) => /Nabers/.test(m)), coach.moves);
   check("the league page move list names the move", lineupMoves(l).some((m) => /Nabers/.test(m)));
 
@@ -94,6 +94,12 @@ if (swap) {
   check("neither rated: both are Sleeper's projections, named", /Neither has 3 games for you, so both are Sleeper's projections \(Nabers 11\.5, Allgeier 7\.3\)\./.test(neither), neither);
   check("neither rated: the printed numbers trace", traced(neither).ok, traced(neither).why);
   check("both rated (the real call): the printed numbers trace", traced(row?.why ?? "").ok, traced(row?.why ?? "").why);
+  // design-qa on #865: Raheim Sanders projected 3.65 printed 3.6 as expected points and 3.7 as "Sleeper's alone".
+  const half = { ...swap, starter: { ...swap.starter, proj: 3.65, ppg: shrinkPpg("RB", 1, 9) } };
+  const halfWhy = projectionSwapReason(half as typeof swap, "Nabers", "Sanders") ?? "";
+  const shown = halfWhy.match(/Sanders ([\d.]+), so/)?.[1], alone = halfWhy.match(/so his ([\d.]+) is Sleeper's alone/)?.[1];
+  check("one value prints one way: a projection of 3.65 is the same string as expected points and as Sleeper's alone", !!shown && shown === alone, halfWhy);
+  check("the 3.65 case traces exactly", traced(halfWhy).ok, traced(halfWhy).why);
 }
 
 // The class: no start/sit reason on any path opens with Sleeper's number as if it were the call.
