@@ -58,6 +58,8 @@ export type PositionRoomFingerprint = {
     // How many of them sit in the league's startable tier (startable_counts, buildPositionDepth);
     // null when the snapshot was not annotated. Depth is startable quality, not headcount.
     startable: number | null;
+    // The room's value share over the league's average share (RoomRead.index): why it is light.
+    index: number | null;
   } | null;
 };
 

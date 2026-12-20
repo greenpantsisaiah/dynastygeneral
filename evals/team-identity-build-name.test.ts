@@ -100,6 +100,12 @@ async function main() {
       const me = ctx.snapshot.rosters.find((r) => r.is_me)!;
       const startable = me.startable_counts?.[weakRoom.position] ?? null;
       check(`${name}: the light-room card counts startable players, not bodies`, startable != null && weakRoom.startable === startable && roomHtml.includes(`${startable} startable `), { weakRoom, startable });
+      // design-qa on #822: "Address next TE" over "2 startable TEs of 2 rostered, for 1 starting spot" read as a
+      // surplus. When the spots are covered, the card says the value fact the room was picked on (roomCalls).
+      if (startable != null && startable >= weakRoom.required) {
+        check(`${name}: a covered light room says it is short on value, with its value rank`, roomHtml.includes("short on value") && roomHtml.includes(`of ${weakRoom.total} by value`) && /\d+% of the league&#x27;s average share|\d+% of the league's average share/.test(roomHtml), roomHtml.match(/startable[^<]*/)?.[0]);
+        check(`${name}: a covered light room never prints "N startable of M rostered, for K spots" alone`, !/startable \w+ of \d+ rostered, for/.test(roomHtml), roomHtml.match(/startable[^<]*/)?.[0]);
+      }
       check(`${name}: no headcount fraction beside the light room`, !/\d+\/\d+ starters at/.test(roomHtml), roomHtml.match(/\d+\/\d+ starters at \w+/)?.[0]);
     }
     if (!ident || ident.build.primary_name === "Forming") continue;
