@@ -582,6 +582,7 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Rule**: one verdict object feeds the hub card, Coach, and the weekly email. The results week (which week just finished) is `lastCompletedWeek`, resolved inside `loadContendOrSellVerdict` and returned as `resultsWeek`; surfaces label the call with that value, never `nflWeek - 1`. Locked by `evals/surface-parity.test.ts`. Voices are policies over the same registered facts; they may not cite a number that is not in `VoiceFacts`. Copy never implies a contender should overpay (`contender_premium@v1` is unknown).
 - **Anti-pattern**: a surface that re-runs the simulator with its own inputs, re-derives decay from age, or writes its own sell / push call. Consume the verdict.
 - **Bug class avoided**: board, Coach and email giving three different contend-or-sell answers for one roster.
+- **No read**: when the loader declines, its `reason` is a log string and never prints. `noReadNote(...)` (`verdict/load.ts`) is the reader's sentence, and it always names a fact (a roster count or a week). A league where no roster is the reader's logs `[<tag>:no-roster]`. Bug class: #883 (2026-12-19). "No read this week (regular season is over; playoff brackets are not simulated mid-bracket yet)." printed under seven leagues and held the brief lint. Locked by `evals/brief-no-read-note.test.ts` (real-league snapshot).
 
 ### Future rookie pick market value (trade asks)
 
