@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
+import { cookies } from "next/headers";
 
 export const metadata: Metadata = {
   title: "Coach Chat",
@@ -14,7 +15,7 @@ import { UsageChip } from "@/components/billing/usage-meter";
 import { getOptionalUser } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import { recordEmailClick, signInHref } from "@/lib/growth/product-events";
-import { readEmailReader } from "@/lib/auth/home-preview";
+import { EMAIL_READER_COOKIE, readEmailReader } from "@/lib/auth/home-preview";
 import { flagOn } from "@/lib/flags/server";
 import { loadBracketKind } from "@/lib/coach/bracket-kind";
 import { seasonQuickPrompts } from "@/lib/coach/season-prompts";
@@ -26,7 +27,7 @@ export const dynamic = "force-dynamic";
 
 type PageProps = {
   params: Promise<{ leagueId: string }>;
-  searchParams: Promise<{ username?: string; season?: string; ask?: string; src?: string; r?: string }>;
+  searchParams: Promise<{ username?: string; season?: string; ask?: string; src?: string }>;
 };
 
 export default async function CoachPage({
@@ -34,7 +35,7 @@ export default async function CoachPage({
   searchParams,
 }: PageProps) {
   const { leagueId } = await params;
-  const { username, ask, src, r } = await searchParams;
+  const { username, ask, src } = await searchParams;
   const urlUsername = (username ?? "").trim().replace(/^@/, "");
   const initialPrompt = ask ? ask.trim().slice(0, 500) : undefined;
 
@@ -45,7 +46,7 @@ export default async function CoachPage({
   const authUser = await getOptionalUser().catch(() => null);
   if (!authUser) {
     // A welcome email "Ask Coach" tap from a signed-out device: count the click before the sign-in step.
-    const reader = readEmailReader(r, Date.now());
+    const reader = src ? readEmailReader((await cookies()).get(EMAIL_READER_COOKIE)?.value, Date.now()) : null;
     if (reader) recordEmailClick({ userId: reader.userId, leagueId, src, enabled: flagOn("product_events", reader.userId) });
     const q = new URLSearchParams();
     if (urlUsername) q.set("username", urlUsername);
