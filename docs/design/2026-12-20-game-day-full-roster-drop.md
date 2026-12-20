@@ -14,3 +14,11 @@ A Game Day fix for a hole (an empty or ruled-out starter with no bench fit) name
 
 ## Proof
 `evals/game-day-full-roster-drop.test.ts` runs on the pinned week-15 real-league snapshot at the Saturday send. In Europa, Samaje Perine was passed over because no cut was worth less than him. A synthetic drop case prints "dropping Will Howard" in the move, in Coach and in the email.
+
+## Round 2 (design-qa 16/20 on 1707888)
+
+- One drop order: Game Day calls `dropCandidates` with Coach's inputs (`getHardStarterReqs`, `loadProjectedReader`, the priced pool). `LeagueLineup.dropOrder` carries the order against the best free agent, and `evals/game-day-full-roster-drop-parity.test.ts` checks it against Coach's `me.drop_candidates` in all 7 full-roster leagues on the Dec 12 pin.
+- A cut player joins `used`, so no fallback, swap, matchup or close call starts him; the bench fit weighed against the add is never its drop.
+- OR21: the drop prints its reason, `wontScoreLine` or "the lowest trade value you can cut, 5.5 to his 17.6", on the email order box, the /home row and Coach.
+- OR39: a passed-over free agent prints both projections and both values with the measure named; with no free agent named, the parenthetical names the hurt starter.
+- The tight headline strips the drop with its comma; kickoff clocks say CT.
