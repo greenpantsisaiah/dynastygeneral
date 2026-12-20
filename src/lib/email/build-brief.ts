@@ -253,6 +253,12 @@ export async function buildBriefLeagues(args: {
               afterWeek: resultsWeek,
               rec: Number((lg.scoring_settings as Record<string, unknown> | undefined)?.rec ?? 0),
             }),
+            // This season's rate on this roster for the week ahead: the lineup panel's read, so a claim's
+            // expected points equal the lineup row's for the same player (OR39, #860).
+            ppgOf: (id, pos) => {
+              const g = seasonPpg(matchupsByWeek as Parameters<typeof seasonPpg>[0], me.roster_id, id, resultsWeek + 1);
+              return shrinkPpg(pos, g.games, g.raw);
+            },
             onHold: (h) => waiverHolds.push(h),
             lineupIds: me.starter_player_ids ?? [],
             thisWeekCounts,
