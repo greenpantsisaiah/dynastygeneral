@@ -148,6 +148,7 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Display label (every surface)**: `managerLabel(roster)` in the same file is THE one string a surface prints for a manager: "Team (handle)" when the team name and the handle differ, the one name otherwise, "Roster N" only when Sleeper has no name. It equals `managerIdentities(...).display`. Consumers: the trade buyer label (`verdict/load.ts`), the email week (`email/build-brief.ts`), the /home rival (`decisions/character.ts`), the league page standings and draft banners, opponent characterizations / observations, trade opportunities, pick approach, the game-day `teamLabel`, and the Coach opponent `owner`. Lint "no inline manager label fallback (use managerLabel)" bans `owner_name ?? \`Roster` outside the canonical; `evals/surface-parity.test.ts` checks every manager name on the email, /home and page paths is a roster's identity display (issue #187).
 - **Use**: the Coach route ships `also_known_as` / `team_name` / `manager` per opponent, injects the identity block into the user turn, and appends a correction plus logs `[coach:ownership]` (opens an incident) when a reply contradicts the rosters.
 - **Anti-pattern**: shipping a manager to an LLM under one name only, or letting the model state "X rosters Y" from web search, chat history, or draft history instead of the live rosters.
+- **Your roster**: `findOwnershipContradictions` also reads "you have X", "your X", "X is your starter" and "He's your ..." (one player named in the sentence before) and flags a player not on the user's roster (2026-12-14: Stroud called "your scoring engine" after he was traded). Proposed moves are never read; "your X deal" is a trade, not a roster spot.
 - **Bug class avoided**: 2026-11-28 founder report (The Final Countdown). "KnewJack offered me Waller"; Coach said Waller was on "Mud Crabs, not KnewJack, per the snapshot". KnewJack is Mud Crabs. Locked by `evals/coach-league-identity.test.ts` (real-league snapshot).
 
 ### Roster ownership (which players a roster owns right now, draft-status-gated)
@@ -868,6 +869,14 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Inputs**: `CoachPrompt.statusedPlayers`: `me.players[]` and every `opponents[i].roster[]` entry, each with `injury_status` from the same Sleeper read (`resolvePlayers`) the lineup call uses. Prompt rule "Injured players in trades" names the field; lint-mirrored in `REQUIRED_IN_COACH`.
 - **Anti-pattern**: an opponent roster entry shipped to Coach without `injury_status`, or a second "can he play" status set.
 - **Bug class avoided**: issue #563 (coach-quality r003, Dynasty Disasters): a trade answer called Drake Maye a usable starter while Sleeper listed him Out. Locked by `evals/coach-injured-starter.test.ts` (real-league snapshot).
+
+### Coach conversation boundary (what history Coach reads)
+
+- **Canonical**: `conversationStartIndex(messages, { now, startedAt })` and `currentConversation(messages, opts)` in `src/lib/coach/conversation.ts` (`CONVERSATION_GAP_MS`, 6 hours).
+- **Returns**: the messages of the current conversation: after the last pause of 6 hours or more, after the New conversation tap (`conversation_started_at`), and after any untimed message ahead of timed ones; nothing when the last message is older than the gap. A history with no times is kept whole (older clients).
+- **Consumers**: the Coach route (the history sent to the model) and the chat (`coach-chat.tsx`, the "Coach does not read the messages above" divider and the New conversation button). Messages carry `ts`; `parseCoachRequest` keeps it.
+- **Anti-pattern**: sending a league's whole stored chat to the model, or a client-only trim the server does not enforce.
+- **Bug class avoided**: 2026-12-14 Isaiah, Dynasty Disasters: a Loveland offer answered with his Dec 11 Stroud talk. Locked by `evals/coach-conversation.test.ts`.
 
 ### Coach reply hygiene (no field names on a phone)
 

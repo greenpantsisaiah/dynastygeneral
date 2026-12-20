@@ -31,6 +31,7 @@ import { replyRecommendsClosedTrade, tradeClosedCorrection } from "@/lib/coach/t
 import { bannedPhrasesIn, contextKeys, scrubFieldNames, stripStockFraming } from "@/lib/coach/reply-hygiene";
 import { parseCoachRequest } from "@/lib/coach/request";
 import { findOwnershipContradictions } from "@/lib/coach/league-identity";
+import { currentConversation } from "@/lib/coach/conversation";
 import { findLineupContradictions, unreadLineupClaim, UNREAD_LINEUP_CORRECTION } from "@/lib/coach/lineup-call";
 import { buildCoachPrompt } from "@/lib/coach/build-prompt";
 import { buildProductEventRow, recordProductEvents } from "@/lib/growth/product-events";
@@ -151,7 +152,14 @@ export async function POST(
   if (!parsed.ok) {
     return NextResponse.json({ error: parsed.error }, { status: 400 });
   }
-  const { history, message, activePlays, companionBeat } = parsed.data;
+  const { message, activePlays, companionBeat } = parsed.data;
+  // Only the current conversation reaches the model (conversation.ts): an
+  // older chat in the same league never answers a new question (2026-12-14,
+  // Isaiah's Dec 11 Stroud chat answered his Loveland question).
+  const history = currentConversation(parsed.data.history, {
+    now: Date.now(),
+    startedAt: parsed.data.conversationStartedAt,
+  });
 
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) {
