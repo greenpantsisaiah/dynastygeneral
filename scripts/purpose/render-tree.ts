@@ -10,6 +10,20 @@ import { join } from "node:path";
 import { PILLARS, WIP_LIMIT_PER_PILLAR, type Pillar } from "../../evals/purpose/pillars";
 
 export const TREE_PATH = join(__dirname, "../../docs/purpose/PURPOSE_TREE.md");
+export const CARD_PATH = join(__dirname, "../../docs/purpose/PURPOSE_CARD.md");
+
+/**
+ * How every seat judges its work. Owner-approved wording (project memory
+ * "How to judge", 2026-12-14). Edit here, never in the generated card.
+ */
+export const HOW_TO_JUDGE = [
+  "Before acting, ask: does this move a manager's decision or the money? If not, why are we doing it?",
+  "Look at the product yourself, as a sharp dynasty manager would. If a smart player would say \"that's wrong\" or \"that makes no sense\", it is our failure to catch first.",
+  "Decide what is clearly yours: bug fixes, obvious yeses, method and design details. Ask Isaiah only for money, legal or privacy, his accounts, or a change of goal, as one yes/no with exact clicks.",
+  "When Isaiah corrects us, the example is a symptom: find the class, fix it at the shared layer, ship it the same day, and prove it with a real-league test.",
+  "Subtract before adding. A lesson edits the one rule that owns it, or becomes a test; it is never appended as a new dated rule.",
+  "Lead every report with failures and the people and money numbers.",
+];
 
 const STATUS = { live: "checked in CI", partial: "partly checked", missing: "not checked" } as const;
 
@@ -59,17 +73,55 @@ export function renderTree(): string {
   ].join("\n");
 }
 
+/**
+ * The purpose card: the short block that loads first in every session, seat
+ * prompt and Coach prompt (Option A, "thin core", chosen 2026-12-15). Only the
+ * mission, its three parent purposes, the product pillars in one line each,
+ * and how to judge. Kept under CARD_BUDGET characters by evals/context-budget.
+ */
+export function renderCard(): string {
+  const byId = new Map(PILLARS.map((p) => [p.id, p]));
+  const kids = (id: string) => PILLARS.filter((p) => p.parent === id);
+  const mission = byId.get("mission")!;
+  const lines = [
+    "# Purpose card",
+    "",
+    "Generated from `evals/purpose/pillars.ts` by `scripts/purpose/render-tree.ts`; CI fails if stale. Full tree: `docs/purpose/PURPOSE_TREE.md`.",
+    "",
+    `**Mission.** ${mission.purpose}`,
+    "",
+    "**Purposes, in order.** Every task serves one of these. Name which before you start.",
+    "",
+  ];
+  kids("mission").forEach((p, i) => {
+    const children = kids(p.id).map((c) => c.name);
+    lines.push(`${i + 1}. **${p.name}** (\`${p.id}\`): ${p.purpose.split(". ")[0].replace(/\.$/, "")}.${children.length ? ` Pillars: ${children.join(", ")}.` : ""}`);
+  });
+  lines.push("", "**How to judge.**", "", ...HOW_TO_JUDGE.map((h) => `- ${h}`), "");
+  return lines.join("\n");
+}
+
+const OUTPUTS = [
+  { path: TREE_PATH, render: renderTree, name: "docs/purpose/PURPOSE_TREE.md" },
+  { path: CARD_PATH, render: renderCard, name: "docs/purpose/PURPOSE_CARD.md" },
+];
+
 if (process.argv[1]?.includes("render-tree")) {
-  const next = renderTree();
-  if (process.argv.includes("--check")) {
-    const cur = existsSync(TREE_PATH) ? readFileSync(TREE_PATH, "utf8") : "";
-    if (cur !== next) {
-      console.error("docs/purpose/PURPOSE_TREE.md is stale. Run: npx tsx scripts/purpose/render-tree.ts");
-      process.exit(1);
+  const check = process.argv.includes("--check");
+  let stale = false;
+  for (const o of OUTPUTS) {
+    const next = o.render();
+    if (check) {
+      const cur = existsSync(o.path) ? readFileSync(o.path, "utf8") : "";
+      if (cur !== next) {
+        console.error(`${o.name} is stale. Run: npx tsx scripts/purpose/render-tree.ts`);
+        stale = true;
+      }
+    } else {
+      writeFileSync(o.path, next);
+      console.log(`wrote ${o.path}`);
     }
-    console.log("purpose tree doc is current");
-  } else {
-    writeFileSync(TREE_PATH, next);
-    console.log(`wrote ${TREE_PATH}`);
   }
+  if (stale) process.exit(1);
+  if (check) console.log("purpose docs are current");
 }
