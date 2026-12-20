@@ -12,7 +12,7 @@ import { eliminatedFacts, eliminatedRead, offseasonDrops, playerFacts } from "@/
 import type { SleeperLeague } from "@/lib/sleeper/schemas";
 import { resolveDraftState } from "@/lib/sleeper/draft-state";
 import { buildLeagueContext } from "@/lib/engine/league-context";
-import { fetchSeasonMatchups, loadContendOrSellVerdict, loadSimPlayers, playoffSettings } from "@/lib/strategy/verdict/load";
+import { fetchSeasonMatchups, loadContendOrSellVerdict, loadSimPlayers, noReadNote, playoffSettings } from "@/lib/strategy/verdict/load";
 import { loadPlayoffOdds, teamPlayoffOdds } from "@/lib/strategy/verdict/playoff-odds";
 import { bracketSeeds } from "@/lib/strategy/verdict/bracket-sim";
 import { lastCompletedWeek } from "@/lib/strategy/verdict/weeks";
@@ -276,7 +276,12 @@ export async function buildBriefLeagues(args: {
       // Fantasy playoffs: when the week ahead is a bracket week, say where this
       // team stands in the bracket (and how its last playoff game went) in
       // place of the season odds (#238; design-qa PR #241).
-      let note: string | undefined = res.ok ? undefined : `No read this week (${res.reason}).`;
+      // The engine's reason goes to the log; the reader gets a plain fact (#883).
+      const hasMyRoster = ctx.snapshot.rosters.some((r) => r.is_me);
+      if (!hasMyRoster) console.error(`[${args.logTag}:no-roster]`, lg.league_id, "Sleeper lists the reader in this league but no roster is theirs");
+      let note: string | undefined = res.ok
+        ? undefined
+        : noReadNote({ hasMyRoster, totalTeams: ctx.snapshot.total_teams, nflWeek: args.nflWeek, seasonType: args.seasonType, playoffWeekStart, resultsWeek });
       let playoff: DeskPlayoff | null = null;
       let field: TitleField | null = null;
       if (args.seasonType === "regular" && resultsWeek + 1 >= playoffWeekStart) {
