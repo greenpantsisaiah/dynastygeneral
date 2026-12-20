@@ -102,6 +102,28 @@ export async function loadSimPlayers(args: {
 /** A verdict plus the results week it was built on, so every surface labels the same week. */
 export type LoadedVerdict = (VerdictResult & { ok: false }) | (VerdictResult & { ok: true; resultsWeek: number });
 
+/**
+ * The sentence a reader sees when a league has no keep-or-sell read (#883).
+ * The verdict's `reason` is an engine string for logs; it never prints. Each
+ * line names a fact (a week, a roster count), so two leagues that share the
+ * cause print honest facts, not a template repeat.
+ */
+export function noReadNote(args: {
+  hasMyRoster: boolean;
+  totalTeams: number;
+  nflWeek: number;
+  seasonType: string;
+  playoffWeekStart: number;
+  resultsWeek: number;
+}): string | null {
+  if (!args.hasMyRoster) return `No read this week because none of the ${args.totalTeams} rosters here is yours on Sleeper.`;
+  // After the NFL regular season the offseason read owns the league (offseasonLeagueRead): no keep-or-sell note (design-qa on #895).
+  if (args.seasonType === "post" || args.seasonType === "off") return null;
+  if (args.seasonType === "regular" && args.nflWeek >= args.playoffWeekStart) return `No read this week because the fantasy playoffs started in week ${args.playoffWeekStart}.`;
+  if (args.seasonType !== "regular" || args.nflWeek < 2) return "No read yet because week 1 has not finished.";
+  return `No read this week because the season odds could not be set through week ${args.resultsWeek}.`;
+}
+
 export async function loadContendOrSellVerdict(args: {
   league: SleeperLeague;
   snapshot: LeagueSnapshot;
@@ -123,7 +145,7 @@ export async function loadContendOrSellVerdict(args: {
   }
   const { playoffWeekStart, playoffTeams, medianGame } = playoffSettings(args.league);
   if (args.nflWeek >= playoffWeekStart) {
-    return { ok: false, reason: "regular season is over; playoff brackets are not simulated mid-bracket yet" };
+    return { ok: false, reason: "the fantasy playoffs have started; the bracket loader (loadPlayoffOdds) owns title odds" };
   }
   const me = args.snapshot.rosters.find((r) => r.is_me);
   if (!me) return { ok: false, reason: "your roster was not identified in this league" };

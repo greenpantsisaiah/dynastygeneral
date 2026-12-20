@@ -559,10 +559,11 @@ export function visitsLine(f: Pick<DailyFunnel, "clean_since">, y: DayStats, bef
  * counts only.
  */
 /**
- * `extra` holds sections built outside this file (the "Who signed up" read,
- * `signup-cohort.ts`), printed after the campaign tables.
+ * `extra` holds sections built outside this file (the spend pace,
+ * `spend-pace.ts`, and the "Who signed up" read, `signup-cohort.ts`),
+ * printed after the campaign tables.
  */
-export function renderDailyMarkdown(f: DailyFunnel, extra: { cohort?: string } = {}): string {
+export function renderDailyMarkdown(f: DailyFunnel, extra: { cohort?: string; spend?: string; mau?: string } = {}): string {
   const full = f.days.filter((d) => !d.partial);
   const y = full[full.length - 1];
   const before = full[full.length - 2] ?? null;
@@ -598,6 +599,8 @@ export function renderDailyMarkdown(f: DailyFunnel, extra: { cohort?: string } =
   L.push(`- **Pro starts:** ${paidLine}. 7 days: ${n(sum(last7, (d) => d.paid_new))}.`);
   L.push(`- **Visits:** ${visitsLine(f, y, before, last7)}`);
   if (y.active != null) L.push(`- **Used the app:** ${y.active} accounts${change(y.active, before?.active ?? null)}, ${y.coach_questions} Coach questions.`);
+  // FantasyCalc free-use limit (#583), built in fantasycalc-mau.ts.
+  if (extra.mau) L.push(`- ${extra.mau}`);
   else L.push(`- **Coach questions:** ${y.coach_questions}${change(y.coach_questions, before?.coach_questions ?? null)}.`);
   const heldTotal = EMAIL_TYPES.reduce((a, t) => a + (f.held_without_send?.[t] ?? 0), 0);
   L.push(
@@ -650,6 +653,10 @@ export function renderDailyMarkdown(f: DailyFunnel, extra: { cohort?: string } =
     L.push(
       `**Homepage message test:** no arm visits counted since ${dayName(f.message_test_since)}. The ${MESSAGE_TEST_CAMPAIGN} visits above carry no arm tag; the table fills once an arm ad runs again.`,
     );
+  }
+  if (extra.spend) {
+    L.push("");
+    L.push(extra.spend);
   }
   if (extra.cohort) {
     L.push("");
