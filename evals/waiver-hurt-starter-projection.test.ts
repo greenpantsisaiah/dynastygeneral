@@ -16,7 +16,7 @@
  *   npx tsx --tsconfig tsconfig.json evals/waiver-hurt-starter-projection.test.ts
  */
 import { readFileSync } from "node:fs";
-import { loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
+import { loadPlayoffWeekSnapshot } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
 
 let passed = 0;
@@ -34,7 +34,8 @@ async function main() {
   const log = console.log;
   console.warn = () => {};
   console.error = () => {};
-  const snap = loadRealLeagueSnapshot("izzydabomb");
+  // The Dec 15 week-15 cases this file names (incident #854: the live refresh moved past them).
+  const snap = loadPlayoffWeekSnapshot();
   const own = { ...snap.user };
   const ns = snap.nfl_state as { season: string; week: number; season_type: string };
   const { buildBriefLeagues } = await import("../src/lib/email/build-brief");

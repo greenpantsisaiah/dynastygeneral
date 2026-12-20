@@ -90,9 +90,10 @@ export function unpackRooms(s: string): Array<{ pos: BuildPos; level: RoomLevel;
 }
 
 /**
- * What the fixed cutoffs were measured on: every roster in the 8 leagues of the committed real-league snapshot
- * (classify.ts), and how many of them each band holds. The cutoffs are rounded thirds, so the bands are not exact
- * thirds (stats steward on #852): copy prints the counts, never "a third". evals/team-type.test.tsx recounts them.
+ * What the fixed cutoffs were measured on: every roster in the 8 leagues of the Dec 15 2026 real-league capture
+ * (PLAYOFF_WEEK_PIN in evals/fixtures/real-leagues/load.ts, classify.ts), and how many of them each band holds.
+ * The cutoffs are rounded thirds, so the bands are not exact thirds (stats steward on #852): copy prints the counts,
+ * never "a third". evals/team-build-measured.test.ts recounts them on that pin.
  */
 export const BUILD_ROSTERS_MEASURED = 92;
 export const BUILD_LEAGUES_MEASURED = 8;

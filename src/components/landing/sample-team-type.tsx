@@ -17,12 +17,29 @@ import { TEAM_TYPE_SAMPLE_LABEL } from "@/lib/landing/team-type-copy";
 export const SAMPLE_TEAM_TYPE_LEAGUE = SAMPLE_BUILD_LEAGUES[0];
 export const SAMPLE_TEAM_TYPE = SAMPLE_TEAM_TYPE_LEAGUE.builds[0];
 export const SAMPLE_TEAM_TYPE_PLAN: PostureCategory = "contender";
-/** Made up for the sample: three players whose ages fit a prime, top-heavy, WR-led core. */
-export const SAMPLE_TEAM_TYPE_TOP = [
-  { name: "Ja'Marr Chase", age: 26 },
-  { name: "Puka Nacua", age: 25 },
-  { name: "Jayden Daniels", age: 25 },
+/**
+ * Made up for the sample: three players whose ages fit a prime, top-heavy, WR-led core.
+ * They are real players, so each age is computed from the birth date at render
+ * rather than typed: a typed age goes wrong on his birthday (Jayden Daniels read
+ * 25 the day after he turned 26, QA 2026-12-19).
+ */
+const SAMPLE_TOP_BORN = [
+  { name: "Ja'Marr Chase", born: "2000-03-01" },
+  { name: "Puka Nacua", born: "2001-05-29" },
+  { name: "Jayden Daniels", born: "2000-12-18" },
 ];
+
+/** Whole years old on `on` (UTC dates). */
+export function ageOn(born: string, on: Date): number {
+  const [y, m, d] = born.split("-").map(Number);
+  const month = on.getUTCMonth() + 1;
+  const beforeBirthday = month < m || (month === m && on.getUTCDate() < d);
+  return on.getUTCFullYear() - y - (beforeBirthday ? 1 : 0);
+}
+
+export function sampleTeamTypeTop(on: Date = new Date()) {
+  return SAMPLE_TOP_BORN.map((p) => ({ name: p.name, age: ageOn(p.born, on) }));
+}
 
 /** `names: false` drops the "Top 3" line: the paid ad image names no NFL player (claims steward on #852). */
 export function SampleTeamType({ names = true }: { names?: boolean } = {}) {
@@ -49,7 +66,7 @@ export function SampleTeamType({ names = true }: { names?: boolean } = {}) {
           );
         })}
       </div>
-      {names && <p className="text-xs text-muted-2">Top 3: {SAMPLE_TEAM_TYPE_TOP.map((p) => `${p.name} (${p.age})`).join(", ")}</p>}
+      {names && <p className="text-xs text-muted-2">Top 3: {sampleTeamTypeTop().map((p) => `${p.name} (${p.age})`).join(", ")}</p>}
       <BuildMeaning build={b} planMeans={`${planMeans(SAMPLE_TEAM_TYPE_PLAN)} ${planJob(SAMPLE_TEAM_TYPE_PLAN)}`} />
     </article>
   );

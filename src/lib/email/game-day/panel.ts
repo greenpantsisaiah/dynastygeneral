@@ -564,13 +564,15 @@ export function seasonLeaderLine(x: SeasonLeader, l: LeagueLineup): string {
  * `ifOut: false` leaves the if-ruled-out moves out (the Gambler card, which
  * points at the Strategist card instead: each move is said once, design-qa on #330).
  */
-export function lineupVerdict(l: LeagueLineup, short = false, opts: { ifOut?: boolean } = {}): string {
+export function lineupVerdict(l: LeagueLineup, short = false, opts: { ifOut?: boolean; lean?: boolean } = {}): string {
   const moves = lineupMoves(l);
   const pend = pendingChecks({ leagues: [l] });
   const watch = pend.map((c) => c.starter);
   const tough = calls(l).filter((m) => !m.alt);
   const bm = l.bestMatchup;
-  const best = bm && !moves.some((t) => t.includes(bm.starter.name)) ? `Best matchup: ${bm.starter.name} vs ${bm.starter.kickoff!.opponent} (${rankPhrase(bm.def)} ${bm.starter.pos} points allowed in this league).` : "";
+  // `lean` (the /home row over ROW_MAX_CHARS) drops the two notes that are not a decision: the best matchup and the
+  // tough-matchup line. The call, its numbers, a too-late starter and every if-out check stay (#854, Europa Dec 19).
+  const best = !opts.lean && bm && !moves.some((t) => t.includes(bm.starter.name)) ? `Best matchup: ${bm.starter.name} vs ${bm.starter.kickoff!.opponent} (${rankPhrase(bm.def)} ${bm.starter.pos} points allowed in this league).` : "";
   // An empty slot nobody can fill any more is not "already optimal" (design-qa, 2026-11-29: the page after kickoff).
   // A starter who can't play and is locked in is not "already optimal" either (#293, #474: 12 Man., Sunday night).
   const late = tooLateSentence(l);
@@ -578,7 +580,7 @@ export function lineupVerdict(l: LeagueLineup, short = false, opts: { ifOut?: bo
     late,
     best,
     opts.ifOut === false ? "" : ifOutSentence(pend),
-    tough.length ? `Tough matchup${tough.length > 1 ? "s" : ""}: ${toughList(tough)}${short ? "; no better bench play." : ", with no bench player who scores more and has a softer game."}` : "",
+    tough.length && !opts.lean ? `Tough matchup${tough.length > 1 ? "s" : ""}: ${toughList(tough)}${short ? "; no better bench play." : ", with no bench player who scores more and has a softer game."}` : "",
   ].filter(Boolean).join(" ");
   if (moves.length) {
     // Every move opens with a verb (lineupMoves), so it needs no case change (design-qa on #244: "evan McPherson").
@@ -1383,7 +1385,10 @@ function baseRowLine(l: LeagueLineup): string {
     const holds = l.fixes.filter(isEarlyHold).map((f) => earlyHoldShort(f, l, nm, tight));
     return tidy([head || (holds.length ? "No change:" : ""), ...holds, ...checks].filter(Boolean).join(" ") + auto);
   };
-  if (!lineupMoves(l).length && !pendingChecks({ leagues: [l] }).length && !l.fixes.some(isEarlyHold)) return lineupVerdict(l, true);
+  if (!lineupMoves(l).length && !pendingChecks({ leagues: [l] }).length && !l.fixes.some(isEarlyHold)) {
+    const settled = lineupVerdict(l, true);
+    return [...settled].length <= ROW_MAX_CHARS ? settled : lineupVerdict(l, true, { lean: true });
+  }
   const surname = namerFor(l);
   const ladder: Array<[(n: string) => string, boolean, boolean]> = [[(n) => n, false, false], [surname, true, false], [surname, true, true]];
   let last = "";
