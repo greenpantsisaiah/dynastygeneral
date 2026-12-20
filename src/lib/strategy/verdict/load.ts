@@ -115,11 +115,13 @@ export function noReadNote(args: {
   seasonType: string;
   playoffWeekStart: number;
   resultsWeek: number;
-}): string {
-  if (!args.hasMyRoster) return `No read this week: none of the ${args.totalTeams} rosters here is yours on Sleeper.`;
-  if (args.seasonType === "regular" && args.nflWeek >= args.playoffWeekStart) return `No read this week: the fantasy playoffs started in week ${args.playoffWeekStart}.`;
-  if (args.seasonType !== "regular" || args.nflWeek < 2) return "No read yet: week 1 has not finished.";
-  return `No read this week: the season odds could not be set through week ${args.resultsWeek}.`;
+}): string | null {
+  if (!args.hasMyRoster) return `No read this week because none of the ${args.totalTeams} rosters here is yours on Sleeper.`;
+  // After the NFL regular season the offseason read owns the league (offseasonLeagueRead): no keep-or-sell note (design-qa on #895).
+  if (args.seasonType === "post" || args.seasonType === "off") return null;
+  if (args.seasonType === "regular" && args.nflWeek >= args.playoffWeekStart) return `No read this week because the fantasy playoffs started in week ${args.playoffWeekStart}.`;
+  if (args.seasonType !== "regular" || args.nflWeek < 2) return "No read yet because week 1 has not finished.";
+  return `No read this week because the season odds could not be set through week ${args.resultsWeek}.`;
 }
 
 export async function loadContendOrSellVerdict(args: {

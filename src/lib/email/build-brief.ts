@@ -278,10 +278,11 @@ export async function buildBriefLeagues(args: {
       // place of the season odds (#238; design-qa PR #241).
       // The engine's reason goes to the log; the reader gets a plain fact (#883).
       const hasMyRoster = ctx.snapshot.rosters.some((r) => r.is_me);
-      if (!hasMyRoster) console.error(`[${args.logTag}:no-roster]`, lg.league_id, "Sleeper lists the reader in this league but no roster is theirs");
+      // A commissioner with no team is a normal Sleeper state: a warning, not an incident (design-qa on #895).
+      if (!hasMyRoster) console.warn(`[${args.logTag}:no-roster]`, lg.league_id, "Sleeper lists the reader in this league but no roster is theirs");
       let note: string | undefined = res.ok
         ? undefined
-        : noReadNote({ hasMyRoster, totalTeams: ctx.snapshot.total_teams, nflWeek: args.nflWeek, seasonType: args.seasonType, playoffWeekStart, resultsWeek });
+        : (noReadNote({ hasMyRoster, totalTeams: ctx.snapshot.total_teams, nflWeek: args.nflWeek, seasonType: args.seasonType, playoffWeekStart, resultsWeek }) ?? undefined);
       let playoff: DeskPlayoff | null = null;
       let field: TitleField | null = null;
       if (args.seasonType === "regular" && resultsWeek + 1 >= playoffWeekStart) {
