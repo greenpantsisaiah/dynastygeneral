@@ -14,8 +14,8 @@
  *   2. every one-season league's priced pool reads that set, scored directly
  *      (market mode, no dynasty rubric); dynasty and keeper leagues keep the
  *      dynasty set and the rubric
- *   3. Imaginary Football's starting QB counts as startable, and the team
- *      identity never prints "0 startable QBs" or a lineup rank off dynasty values
+ *   3. every one-season team identity ranks the lineup on that market, and
+ *      Imaginary Football no longer reads "QB, 0 startable QBs" as its room to address
  *
  *   npx tsx --tsconfig tsconfig.json evals/redraft-value-set.test.ts
  */
@@ -41,6 +41,10 @@ async function main() {
   const redraftKeys = Object.keys(fc).filter((k) => k.startsWith("redraft:"));
   check("at least one redraft value set is captured", redraftKeys.length > 0, redraftKeys.join(", ") || "none; run the capture-snapshot workflow");
   for (const k of redraftKeys) check(`${k} has players`, Array.isArray(fc[k]) && fc[k].length > 100, `${fc[k]?.length ?? 0} entries`);
+
+  const { valueSetFor } = await import("../src/lib/players/values");
+  check("a best ball league reads this season's market, the way isThisSeasonOnly treats best ball", valueSetFor({ league_type: "dynasty", league_settings: { best_ball: true } }) === "redraft");
+  check("a keeper league keeps the dynasty market", valueSetFor({ league_type: "keeper", league_settings: { best_ball: false } }) === "dynasty");
 
   installSnapshotFetch(snap);
   // Record every FantasyCalc request so a one-season league that asks for the dynasty set fails.
@@ -86,11 +90,7 @@ async function main() {
       check(`${name}: never asks for this-season values`, calls.every((u) => u.includes("isDynasty=true")), calls.join(" ") || "cached");
     }
 
-    if (name !== "Imaginary Football") continue;
-    console.log("\n3. Imaginary Football: the 1 seed's QB is startable");
-    const me = ctx.snapshot.rosters.find((r) => r.is_me);
-    const qbStartable = me?.startable_counts?.QB ?? null;
-    check("Imaginary Football: at least one startable QB for 1 starting spot", qbStartable != null && qbStartable >= 1, `startable QB ${qbStartable}`);
+    if (!oneSeason(settings)) continue;
 
     // The panel's room and lineup lines, built the way the league page builds them.
     const allIds = ctx.snapshot.rosters.flatMap((r) => r.player_ids ?? []);
@@ -111,9 +111,14 @@ async function main() {
     const identity = analyzeTeamIdentity({ build, snap: ctx.snapshot, rankedArchetypes: ctx.ranked, inflections: [], playerValueMap: valueMap, playerNameLookup });
     const weak = identity?.position_room.weakest ?? null;
     const line = weak ? `${weak.position} ${weak.rank}/${weak.total}: ${weakRoomLine(weak)}` : "no room to address";
-    check('Imaginary Football: the panel never prints "0 startable QBs"', !/\b0 startable QBs\b/.test(line), line);
-    console.log(`    headline: ${identity?.headline ?? "none"}`);
-    console.log(`    lineup talent rank: ${identity?.forward.lineup_talent_rank}/${identity?.forward.total_teams}`);
+    console.log(`    ${name}: ${identity?.headline ?? "no identity"} Room to address: ${line}`);
+    check(`${name}: the team identity has a lineup rank priced on this season's market`, (identity?.forward.lineup_talent_rank ?? 0) > 0, `${identity?.forward.lineup_talent_rank}/${identity?.forward.total_teams}`);
+    if (name === "Imaginary Football") {
+      // Incident #965's exact case: on dynasty values this read "QB 8/10: 0 startable QBs of 2 rostered" and
+      // "Lineup rank 7/10" for the 1 seed whose QB beats every free agent.
+      check('Imaginary Football: the panel never prints "0 startable QBs"', !/\b0 startable QBs\b/.test(line), line);
+      check("Imaginary Football: QB is not the room to address", weak?.position !== "QB", line);
+    }
   }
   globalThis.fetch = replay;
   finish();

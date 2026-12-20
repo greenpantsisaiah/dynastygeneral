@@ -182,9 +182,9 @@ export function installSnapshotFetch(snap: RealLeagueSnapshot, opts: { sleeperWe
     }
     if (url.hostname === "api.fantasycalc.com") {
       // Dynasty sets are keyed "numQbs:ppr"; this-season sets "redraft:numQbs:ppr" (valueSetKey, #965).
-      // A capture from before #965 has no redraft set: it replays the dynasty set it priced on then,
-      // so pinned fixtures keep the numbers they were captured with. The live snapshot must carry
-      // the redraft set (evals/redraft-value-set.test.ts).
+      // A capture from before #965 (the pins) has no redraft set: it replays the dynasty market in its
+      // place, scored as market with no rubric, so a pin's one-season numbers are a stand-in, not
+      // production's. The live snapshot must carry the redraft set (evals/redraft-value-set.test.ts).
       const base = `${url.searchParams.get("numQbs")}:${url.searchParams.get("ppr")}`;
       const fc = snap.fantasycalc as Record<string, unknown>;
       const v = url.searchParams.get("isDynasty") === "false" ? fc[`redraft:${base}`] ?? fc[base] : fc[base];

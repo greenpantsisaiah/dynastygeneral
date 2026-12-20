@@ -1,5 +1,5 @@
 /**
- * The build cutoffs and the counts the copy prints ("the youngest 31 of the 92 rosters we measured",
+ * The build cutoffs and the counts the copy prints ("the youngest 29 of the 92 rosters we measured",
  * "92 rosters in 8 Sleeper leagues") are one measurement, taken on the Dec 15 2026 capture
  * (PLAYOFF_WEEK_PIN). They are a dated fact, so they are recounted on that pin, never on the live
  * snapshot: the Dec 19 refresh moved rosters and recounted 28/33/31 and 30/32/30 against copy that

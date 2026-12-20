@@ -55,9 +55,9 @@ export type ValueSet = "dynasty" | "redraft";
 
 export function valueSetFor(league: {
   league_type: "redraft" | "keeper" | "dynasty";
-  best_ball: boolean;
+  league_settings?: { best_ball: boolean };
 }): ValueSet {
-  return league.best_ball || league.league_type === "redraft" ? "redraft" : "dynasty";
+  return league.league_settings?.best_ball || league.league_type === "redraft" ? "redraft" : "dynasty";
 }
 
 /** Cache and snapshot key for one FantasyCalc value set. */

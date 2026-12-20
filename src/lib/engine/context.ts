@@ -310,7 +310,7 @@ export async function assembleContext(
       // The same market the priced pool used (incident #965).
       valueSet:
         strategyContext?.pricedPool.valueSet ??
-        valueSetFor({ league_type: leagueType, best_ball: settingsRaw["best_ball"] === 1 }),
+        valueSetFor({ league_type: leagueType, league_settings: { best_ball: settingsRaw["best_ball"] === 1 } }),
     });
   const playerValuesRecord: TradePricing["player_values"] = {};
   for (const id of allIds) {
