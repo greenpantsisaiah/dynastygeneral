@@ -14,6 +14,7 @@ import { buildLeagueLineup, type FreeAgentCandidate, type LeagueLineup, type Lin
 import { resolveDraftState } from "@/lib/sleeper/draft-state";
 import { buildLeagueContext } from "@/lib/engine/league-context";
 import { loadWaiverPool } from "@/lib/email/trade-desk/waiver-pool";
+import { recOf } from "@/lib/players/league-scoring";
 import { fetchWeekPoints, fetchWeekProjections, loadProjectedReader, RECENT_WEEKS, type ProjectedWeeks } from "@/lib/players/recent-production";
 import { getHardStarterReqs } from "@/lib/engine/roster-fit";
 import { fetchNflSchedule, type WeekSchedule } from "./schedule";
@@ -112,14 +113,18 @@ export async function loadLineupPanel(args: {
       let playerValue: ((id: string) => number | undefined) | undefined;
       let starterReqs: ReturnType<typeof getHardStarterReqs> | undefined;
       let projectedOf: ((id: string) => ProjectedWeeks | null) | undefined;
-      // Free agents' recent production (Sleeper weekly stats, this league's reception points): only a player
+      // Free agents' recent production (Sleeper weekly stats, scored with this league's scoring): only a player
       // with a role is named (design-qa on #332). A failed fetch is an unknown week, not a zero.
-      const rec = Number((lg.scoring_settings as Record<string, unknown> | undefined)?.rec ?? 0);
+      // One scale with the season rate (league matchup points): Sleeper's lines scored with this league's
+      // own scoring_settings (leagueStatPoints), not a default points field (Isaiah, 777., 2026-12-20).
+      const scoring = lg.scoring_settings as Record<string, unknown> | undefined;
+      // The drop gate's "will he play" read keeps reception points only (a 1-point threshold, scale-free).
+      const rec = recOf(scoring);
       const statsByWeek = new Map<number, Map<string, number>>();
-      for (let w = args.week - 1; w >= Math.max(1, args.week - RECENT_WEEKS); w--) statsByWeek.set(w, await fetchWeekPoints(args.season, w, rec));
+      for (let w = args.week - 1; w >= Math.max(1, args.week - RECENT_WEEKS); w--) statsByWeek.set(w, await fetchWeekPoints(args.season, w, scoring));
       // Sleeper's projection for this week feeds the start/sit math (PROJ_BLEND, backtest PR #467). An empty
       // or short map leaves the season rate alone; fetchWeekProjections logs the failed read.
-      const projections = await fetchWeekProjections(args.season, args.week, rec);
+      const projections = await fetchWeekProjections(args.season, args.week, scoring);
       try {
         const draftState = await resolveDraftState(lg.league_id, su.user_id);
         const ctx = await buildLeagueContext({ league: lg, rosters, users, draftState, mySleeperUserId: su.user_id });
