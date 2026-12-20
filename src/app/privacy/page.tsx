@@ -346,8 +346,9 @@ export default function PrivacyPage() {
                   static logs.
                 </li>
                 <li>
-                  <strong>Upstash</strong> stores rate-limit and spend
-                  counters (no PII).
+                  <strong>Upstash</strong> stores rate-limit, spend and
+                  activity counters, keyed by account id, with no email or
+                  name.
                 </li>
               </ul>
             </Section>
