@@ -285,6 +285,14 @@ export function lintTradeDesk(args: {
   for (const c of m.cards) {
     if (!c.verdict.trade_window.open) f.push(`trade card in ${c.leagueName}, whose trade window is closed`);
     if (!c.buyer) f.push(`trade card in ${c.leagueName} has no buyer`);
+    // #612: never ask a buyer for the seller's own pick (they gain when the seller loses).
+    const a = c.buyer?.ask;
+    for (const r of a ? [a.floor, a.fair, a.great].flatMap((x) => (x ? [x, ...(x.plus ? [x.plus] : [])] : [])) : []) {
+      if (r.kind === "pick" && r.from === c.verdict.roster_id) {
+        console.error("[trade-desk:own-pick-ask]", c.leagueName, r.name);
+        f.push(`trade card in ${c.leagueName} asks ${c.buyer.label} for your own ${r.name}`);
+      }
+    }
   }
   const ids = m.cards.map((c) => c.leagueId);
   if (new Set(ids).size !== ids.length) f.push("a league has two trade cards");
