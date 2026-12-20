@@ -78,6 +78,9 @@ for (const [where, html] of renders) {
   if (!where.startsWith("founder")) {
     check(`${where}: no in-season team tile`, !inSeasonTile.test(html));
     check(`${where}: leads with the offseason sample card`, html.includes(OFFSEASON_SAMPLE_LABEL) && html.includes("Top of your rookie draft"));
+    // The card shows only in Sleeper's post phase, when dynasty trades are open (seasonPhase), so
+    // the sample's move says so, as a real league's card does then (claims steward on #909).
+    check(`${where}: the sample card says trades are open, never that they reopen`, /while trades are open/.test(html) && !/when trades reopen/.test(html), (html.match(/[^.]*trades[^.]*\./g) ?? []).join(" | "));
   }
 }
 check("the offseason signup confirmation promises no game-day email", !gameDayLine.test(SIGNUP_DONE.offseason) && !new RegExp(GAME_DAY_WEEKDAY).test(SIGNUP_DONE.offseason));
@@ -152,6 +155,7 @@ const founderOff = pages.find(([w]) => w === "homepage arm-d")![1];
 check("founder intro counts the questions it shows", /These are the three questions I kept asking/.test(founderOff));
 check("founder page with the card: the steward's answer and the card", founderOff.includes(tradesQ.offseasonAnswer!.card) && founderOff.includes(OFFSEASON_SAMPLE_LABEL));
 check("founder page with the card: the trades question still asks who needs it", founderOff.includes(tradesQ.question));
+check("founder page with the card: the sample says trades are open, never that they reopen", /while trades are open/.test(founderOff) && !/when trades reopen/.test(founderOff));
 check("founder page drops the game-day question in the offseason", !founderOff.includes(FOUNDER_QUESTIONS.find((q) => q.id === "rooting")!.question) && founderOff.includes(FOUNDER_QUESTIONS[0].question));
 
 // #904: every offseason section describes something an offseason reader gets.
