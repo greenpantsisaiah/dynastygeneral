@@ -26,7 +26,7 @@ Skip if no user sees this change. Otherwise all of these, per `docs/team/QUALITY
 - [ ] Lane: full | small (copy, spacing or color only inside an existing surface)
 - [ ] Rendered from the real-league snapshot (capture date: ____), not only synthetic fixtures
 - [ ] Full lane: cases covered: dynasty, redraft, best ball, deadline passed, no leagues, many leagues. Small lane: one screenshot of the changed area
-- [ ] Screenshots (desktop and phone width) linked below, committed under `baseline/<issue>/` or uploaded to a PR comment, never only a `/mnt/` or `/tmp/` path (ci fails it, #803)
+- [ ] Screenshots (desktop and phone width) linked below, saved under `/mnt/project-files/`, committed under `baseline/<issue>/` or uploaded to a PR comment, never only a session's `/tmp/` path (ci fails it, #803)
 - [ ] Deviations from the approved mockup listed
 - [ ] `design-qa` scorecard posted (score: __ / 20)
 - [ ] First exposure goes to Isaiah as a preview before users

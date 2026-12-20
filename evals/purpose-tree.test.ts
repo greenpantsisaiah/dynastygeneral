@@ -116,17 +116,18 @@ check("docs-only change needs no purpose lines", docsOnly.errors.length === 0);
 
 console.log("renders reviewers can open (#803)");
 const ok = "Pillar: coach\nServes: x\nJourneys: coach-matches-engine\n";
-const uf = (refs: string) => `${ok}\n## User-facing? (pages)\n- [x] Screenshots linked below\n\n${refs}\n\n## Notes\n![later](/mnt/project-files/not-in-section.png)\n`;
+const uf = (refs: string) => `${ok}\n## User-facing? (pages)\n- [x] Screenshots linked below\n\n${refs}\n\n## Notes\n![later](/tmp/not-in-section.png)\n`;
 const run = (body: string) => checkPr({ body, changedFiles: touched, srcLinesChanged: 10, srcFilesAdded: 0, fileExists: () => true });
-const mntOnly = run(uf("Screenshots: /mnt/project-files/renders/home-390.png and ![desk](/tmp/shots/desk.png)"));
-check("User-facing renders only under /mnt or /tmp fail", mntOnly.errors.some((e) => /local paths/.test(e) && /baseline\/<issue>/.test(e)), mntOnly.errors.join(" | "));
-const committed = run(uf("![390](https://github.com/greenpantsisaiah/dynastygeneral/blob/claude/x/baseline/803/home-390.png?raw=1)\nalso /mnt/project-files/renders/home-390.png"));
+const tmpOnly = run(uf("Screenshots: /tmp/shots/home-390.png and ![desk](file:///tmp/shots/desk.png)"));
+check("User-facing renders only under /tmp or file:// fail", tmpOnly.errors.some((e) => /local paths/.test(e) && /baseline\/<issue>/.test(e)), tmpOnly.errors.join(" | "));
+check("the shared project mount is allowed (review seats read it)", run(uf("![390](/mnt/project-files/renders/home-390.png)")).errors.length === 0);
+const committed = run(uf("![390](https://github.com/greenpantsisaiah/dynastygeneral/blob/claude/x/baseline/803/home-390.png?raw=1)\nalso /tmp/home-390.png"));
 check("a committed render passes even beside a local copy", committed.errors.length === 0, committed.errors.join(" | "));
 const uploaded = run(uf('<img src="https://github.com/user-attachments/assets/abc123" width="390">'));
 check("an uploaded PR attachment passes", uploaded.errors.length === 0, uploaded.errors.join(" | "));
 check("no image references in the section is left to the reviewer", run(uf("Copy-only change, one line.")).errors.length === 0);
-check("a /mnt path outside the User-facing section is not checked", run(`${ok}\n## Checks\n/mnt/project-files/x.png`).errors.length === 0);
-const docsMnt = checkPr({ body: uf("![x](/mnt/project-files/x.png)"), changedFiles: ["docs/x.md"], srcLinesChanged: 0, srcFilesAdded: 0, fileExists: () => true });
+check("a /tmp path outside the User-facing section is not checked", run(`${ok}\n## Checks\n/tmp/x.png`).errors.length === 0);
+const docsMnt = checkPr({ body: uf("![x](/tmp/x.png)"), changedFiles: ["docs/x.md"], srcLinesChanged: 0, srcFilesAdded: 0, fileExists: () => true });
 check("the render check applies even when no pillar code changed", docsMnt.errors.some((e) => /local paths/.test(e)));
 
 console.log("rollout");
