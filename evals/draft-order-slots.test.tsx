@@ -121,6 +121,24 @@ async function main() {
     check("Coach: Chris holds Isaiah's 2027 1st, labelled by max points so far", p2027?.slot_basis === "by max points so far" && /by max points so far/.test(stake?.motive ?? ""), `${p2027?.slot_basis} | ${stake?.motive?.slice(0, 80)}`);
   }
 
+  // Design-qa on #877: under max points a loss or a lineup call moves nothing, so no "why the pick moves" line may say it does.
+  console.log("\n3. Max points: no line says losses move the pick");
+  const RECORD_MOTIVE = /losses help|gains? when you lose|gain when you lose|a weaker lineup|to lose\. You hold|root for .* to lose/i;
+  const ddLines = [card.statLine, card.rootLine ?? "", card.move.text, card.pickSlots ?? ""];
+  check("plan card: no record motive (stat, root, move, slots)", ddLines.every((x) => !RECORD_MOTIVE.test(x)), ddLines.filter((x) => RECORD_MOTIVE.test(x)).join(" | "));
+  check("plan card: no root-against line under max points", card.rootLine == null, card.rootLine ?? "");
+  if (coach.ok) {
+    const stake = coach.pickStakes.get(CHRIS);
+    check("Coach motive: max points wording, no record motive", !!stake && !RECORD_MOTIVE.test(stake.motive) && /scores less/.test(stake.motive), stake?.motive);
+    check("Coach picks carry moved_by max_points", !!stake && stake.picks.every((p) => p.moved_by === "max_points"), stake?.picks.map((p) => p.moved_by).join());
+    const { ownPickAskCorrection } = await import("../src/lib/players/pick-stakes");
+    const corr = ownPickAskCorrection(stake?.picks ?? [], () => "Chris");
+    check("Coach correction: max points wording, no record motive", !!corr && !RECORD_MOTIVE.test(corr) && /scores less/.test(corr), corr);
+  }
+  // A record league keeps the record wording (the rule is the basis, not a blanket rewrite).
+  const { gainLine } = await import("../src/lib/players/pick-stakes");
+  check("record basis keeps 'They gain when you lose'", /gain when you lose/.test(gainLine("record")) && !RECORD_MOTIVE.test(gainLine("max_points")));
+
   console.log(`\n${passed} passed, ${failed} failed`);
   if (failed) process.exit(1);
 }

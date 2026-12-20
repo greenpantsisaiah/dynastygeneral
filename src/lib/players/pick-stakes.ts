@@ -1,5 +1,5 @@
 /**
- * Who holds your own picks, and what they gain when you lose.
+ * Who holds your own picks, and what they gain when your pick lands higher.
  *
  * Canonical for the "counterparty motive" fact behind a trade ask. When an
  * opponent owns one of the user's own future picks, that pick's slot is set
@@ -38,6 +38,11 @@ export interface PickStake {
   projected_slot: string | null;
   /** What the slot is ordered by: "by current standings" or "by max points so far" (slotBasisWords, #786). */
   slot_basis: string;
+  /**
+   * What moves the pick (#786 design-qa): "record" (they gain when you lose) or "max_points" (results and
+   * lineup calls do not move it; only how many points your roster could score does).
+   */
+  moved_by: DraftSlotBasis;
   /** Price at the projected band (next draft), else the plain season price. */
   value_now: number | null;
   /** Price if it lands early / mid (next draft only, when the market prices bands). */
@@ -103,6 +108,7 @@ export function yourPicksHeldByOthers(args: {
           round: p.round,
           projected_slot: isNext ? slotLabel(mySlot!, p.round) : null,
           slot_basis: basisWords,
+          moved_by: basis,
           value_now: (tier ? priceOf(prices, p.season, p.round, tier) : null) ?? priceOf(prices, p.season, p.round, null),
           value_if_early: isNext ? priceOf(prices, p.season, p.round, "early") : null,
           value_if_mid: isNext ? priceOf(prices, p.season, p.round, "mid") : null,
@@ -123,7 +129,17 @@ function motiveLine(picks: PickStake[]): string {
     top && top.value_if_early! > top.value_if_mid!
       ? ` Your ${top.pick} is worth ${top.value_if_early} as an early pick and ${top.value_if_mid} in the middle, so keeping it early instead of mid is worth about ${Math.round((top.value_if_early! - top.value_if_mid!) * 10) / 10} to them.`
       : "";
-  return `Holds your own ${list}. They gain when you lose: a weaker lineup for you this season moves that pick up.${swing} They will not give it back, so asks come from their other assets, and a deal that costs you points this season is worth more to them than its player value alone.`;
+  return `Holds your own ${list}. ${gainLine(picks[0]?.moved_by ?? "record")}${swing} They will not give it back, so asks come from their other assets, and a deal that costs you points this season is worth more to them than its player value alone.`;
+}
+
+/**
+ * Why the holder wants you weaker, by what the league orders its draft on. Under max points a loss or a
+ * lineup call moves nothing; a roster that scores less does (#786 design-qa).
+ */
+export function gainLine(basis: DraftSlotBasis): string {
+  return basis === "max_points"
+    ? "They gain when your roster scores less: this league orders its draft by max points, so wins and lineup calls do not move that pick, but a weaker roster moves it up."
+    : "They gain when you lose: a weaker lineup for you this season moves that pick up.";
 }
 
 const ROUND_WORD = "(?:1st|2nd|3rd|4th|first|second|third|fourth)";
@@ -234,7 +250,7 @@ export function roundsYouHold(args: {
 export function ownPickAskCorrection(hits: PickStake[], holderName: (pick: PickStake) => string): string {
   if (hits.length === 0) return "";
   const lines = hits.map(
-    (p) => `${holderName(p)} holds your ${p.pick}${p.projected_slot ? ` (${p.projected_slot} ${p.slot_basis})` : ""} and gains when you lose, so getting it back costs more than it is worth to you.`,
+    (p) => `${holderName(p)} holds your ${p.pick}${p.projected_slot ? ` (${p.projected_slot} ${p.slot_basis})` : ""} and gains when ${p.moved_by === "max_points" ? "your roster scores less" : "you lose"}, so getting it back costs more than it is worth to you.`,
   );
   return `\n\nCorrection: ${lines.join(" ")} Ask from their other players and picks; a deal that costs you points this season is worth more to them than its player value.`;
 }

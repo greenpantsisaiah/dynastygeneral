@@ -189,7 +189,9 @@ export function buildPlanCard(source: PlanRead, clock: PlanClock): PlanCard {
     stat.push(`${nth(p.futureRank, p.totalTeams)} in future picks.`);
   }
   if (build && p.heldFirsts.length > 0) {
-    stat.push(p.heldFirsts.length === 1 ? "One comes from another team, so its losses help you." : `${p.heldFirsts.length} come from other teams, so their losses help you.`);
+    // Under max points a loss moves nothing; a lower-scoring roster does (#786 design-qa).
+    const helps = p.slotBasis === "max_points" ? ["its low scoring helps you", "their low scoring helps you"] : ["its losses help you", "their losses help you"];
+    stat.push(p.heldFirsts.length === 1 ? `One comes from another team, so ${helps[0]}.` : `${p.heldFirsts.length} come from other teams, so ${helps[1]}.`);
   }
   if (category === "rebuilder" && p.keep.length) stat.push(`Young core: ${list(p.keep.map(person))}.`);
   // The room is trade capital; the sell list below is past-peak players from any room, so never "that is what you sell" ahead of an RB (QA 2026-12-15, Europa).
@@ -240,7 +242,8 @@ export function buildPlanCard(source: PlanRead, clock: PlanClock): PlanCard {
     move = { ...move, text: `${move.text.replace(lever, "")} Your path: ${clock.pathLine}${had ? lever : ""}` };
   }
 
-  const rootLine = p.rootAgainst.length
+  // Rooting for a loss only moves a pick in a league that drafts by record (#786 design-qa: off under max points).
+  const rootLine = p.rootAgainst.length && p.slotBasis !== "max_points"
     ? `This week: root for ${list(p.rootAgainst)} to lose. You hold their ${p.heldFirsts.find((h) => p.rootAgainst.includes(h.from))?.season ?? ""} ${pluralize(p.rootAgainst.length, "1st")}.`
     : null;
 
