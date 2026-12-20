@@ -672,6 +672,7 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Returns**: the text with exactly one terminal mark: a name that already ends in a period ("Brian Thomas Jr.", "D.J. Moore", "12 Man.") keeps it, anything else gets one.
 - **Relationship to `tidy`**: `tidy` (`game-day/panel.ts`) collapses a doubled period that a name ending in "." leaves in the middle of a string ("12 Man.." before a space). `endSentence` prevents the double at the end of a sentence; use it wherever a sentence's last word is a player, manager or team name, and `tidy` where a league name is joined into the middle of a line.
 - **Anti-pattern**: `${name}.` on a name from Sleeper.
+- **League names ending in "." (#828, #829)**: a league name like "12 Man." or "777." never sits mid-sentence or before a colon or question mark. End the sentence on it (`endSentence`, "your lowest-value bench player in 12 Man.") or bridge it (`beforeMark`). The weekly brief lint holds the rest (`leagueNameMarkFindings` in `email/trade-desk/lint.ts`: a colon, "?" or "bench" straight after the name). Locked by `evals/league-name-marks.test.ts`.
 - **Bug class avoided**: issue #695 (2026-12-14), "Brian Thomas Jr.." in the Game Day check rows. Locked by `evals/game-day-check-clocks.test.ts`.
 
 ### Short player names (surname only when it is unique on the roster)
