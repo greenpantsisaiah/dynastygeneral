@@ -45,6 +45,9 @@ export function Footer() {
             <Link href="/terms" className="hover:text-foreground">
               Terms
             </Link>
+            <Link href="/privacy#dont-share" className="hover:text-foreground">
+              Don&apos;t share my data
+            </Link>
             <a
               href="mailto:isaiah@nextupleader.com"
               className="hover:text-foreground"

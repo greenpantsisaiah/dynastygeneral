@@ -22,6 +22,8 @@ import { rankBuyers } from "../src/lib/strategy/verdict/buyers";
 import { convene, gambler, moneyball, strategist, STANCE_SCORE } from "../src/lib/strategy/verdict/voices";
 import { buildContendOrSellVerdict } from "../src/lib/strategy/verdict/compose";
 import { tradeWindow } from "../src/lib/strategy/verdict/trade-window";
+import { leagueTypeFromSettings } from "../src/lib/strategy/league-state/snapshot";
+import { loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
 import { ageRetention } from "../src/lib/players/age-curve";
 import { predictionType } from "../src/lib/predictions/registry";
 import type { SleeperMatchup } from "../src/lib/sleeper/schemas";
@@ -124,7 +126,7 @@ check("points for summed", t1.points_for === 210);
 check("unplayed week becomes remaining schedule", sin.remaining.length === 1 && sin.remaining[0].length === 1);
 const sp = startedPoints(byWeek, 1, "p1", 3);
 check("started ppg averages started weeks only", sp.weeks_started === 2 && sp.ppg_started === 15, JSON.stringify(sp));
-const rp = replacementPpg(byWeek, 1, ["bench1"], 3);
+const rp = replacementPpg(byWeek, 1, ["bench1"], 3, null);
 check("replacement ppg reads bench points", rp.ppg === 7.5, JSON.stringify(rp));
 
 console.log("\n── decay reads the canonical age curve ──");
@@ -229,6 +231,23 @@ check("deadline week itself is still open", tradeWindow({ best_ball: false, trad
 check("past the deadline is closed", (() => { const w = tradeWindow({ best_ball: false, trade_deadline_week: 11 }, 12); return !w.open && w.reason === "deadline_passed"; })());
 check("99 means no deadline", tradeWindow({ best_ball: false, trade_deadline_week: 99 }, 17).open);
 check("null deadline is open", tradeWindow({ best_ball: false, trade_deadline_week: null }, 17).open);
+// #580: a redraft league past its deadline never promises offseason trading (rosters reset); dynasty and keeper do.
+{
+  const label = (t: "redraft" | "keeper" | "dynasty") => { const w = tradeWindow({ best_ball: false, trade_deadline_week: 12, league_type: t }, 14); return w.open ? "" : w.label; };
+  check("redraft past the deadline: trades are done for the season, no offseason", /Trades are done for this season/.test(label("redraft")) && !/offseason/.test(label("redraft")), label("redraft"));
+  // design-qa on #628: an eliminated redraft team has no lineup lever, so the label never points at one.
+  check("redraft past-deadline label never names a lineup lever", !/lineup|lever/i.test(label("redraft")), label("redraft"));
+  check("dynasty and keeper past the deadline keep the offseason line", /offseason/.test(label("dynasty")) && /offseason/.test(label("keeper")));
+  // Real-league snapshot: every redraft league (777., Imaginary Football) reads its type from Sleeper settings.
+  const snap = loadRealLeagueSnapshot("izzydabomb", { allowStale: true });
+  const redrafts = snap.leagues.filter((l) => leagueTypeFromSettings(l.league.settings ?? null) === "redraft" && !(l.league.settings as Record<string, unknown> | undefined)?.best_ball);
+  check("real snapshot has redraft leagues to check", redrafts.length > 0, String(redrafts.length));
+  for (const l of redrafts) {
+    const dl = Number((l.league.settings as Record<string, unknown>).trade_deadline ?? 0);
+    const w = tradeWindow({ best_ball: false, trade_deadline_week: dl, league_type: leagueTypeFromSettings(l.league.settings ?? null) }, dl + 1);
+    check(`${l.league.name}: redraft past its deadline never says offseason`, w.open || !/offseason/.test(w.label), w.open ? "open" : w.label);
+  }
+}
 {
   const closed = buildContendOrSellVerdict({ ...vArgs, tradeWindow: tradeWindow({ best_ball: true, trade_deadline_week: null }, 12) });
   check("closed window: no sell candidates", closed.ok && closed.verdict.candidates.length === 0 && closed.verdict.package.player_ids.length === 0);

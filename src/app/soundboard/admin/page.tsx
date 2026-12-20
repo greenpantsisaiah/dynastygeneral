@@ -9,6 +9,7 @@ import {
   FEEDBACK_SHAPE_LABELS,
   type FeedbackShape,
 } from "@/lib/lab/dial-types";
+import { countNoun } from "@/lib/voice/count-noun";
 
 export const metadata = {
   title: "Soundboard · Admin",
@@ -203,7 +204,7 @@ export default async function SoundboardAdminPage() {
                           {spec.name}
                         </div>
                         <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-2">
-                          {rows.length} arg{rows.length === 1 ? "" : "s"}
+                          {countNoun(rows.length, "arg")}
                         </span>
                       </div>
                       <ul className="mt-3 space-y-2 divide-y divide-border-soft">

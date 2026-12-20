@@ -20,21 +20,29 @@
  * Every failure path logs a `[welcome-brief:*]` tag, so it becomes an incident.
  */
 
+import { audienceConfigFromEnv, audienceFor, markForAudience } from "@/lib/email/audience";
+import { loadLeagueScout, type LeagueScout } from "@/lib/scout/league-scout";
+import { buildWelcomeReads, type WelcomeRead } from "@/lib/email/welcome-read";
+import { MAX_HTML_BYTES } from "@/lib/email/trade-desk/lint";
 import { classifyLint } from "@/lib/email/lint-policy";
 import { getAdminClient } from "@/lib/supabase/admin";
 import { getNflState } from "@/lib/sleeper";
 import { briefOwnerName, buildBriefLeagues } from "@/lib/email/build-brief";
 import { buildTradeDeskModel, type BriefTier } from "@/lib/email/trade-desk/model";
 import { buildDecisionItems } from "@/lib/decisions/items";
+import { loadLineupDesk } from "@/lib/decisions/week-decisions";
+import type { LineupDesk } from "@/lib/email/game-day/panel";
 import { WELCOME_BRIEF_TEMPLATE_VERSION, composeWelcomeBrief, type ComposedWelcome } from "@/lib/email/welcome-brief";
 import { briefRenderTier } from "@/lib/email/weekly-brief";
-import { parseEmailList, resolveSendMode } from "@/lib/email/send-guard";
+import { previewRecipients, resolveSendMode } from "@/lib/email/send-guard";
 import { WELCOME_SLOT, holdUrl, readSendGate, recordNotice, withHoldBanner, type SendSlot } from "@/lib/email/holds";
 import { resolveMailingAddress } from "@/lib/email/mailing-address";
 import { founderProOpen } from "@/lib/billing/founder-pro-open";
+import { founderProSoldOut } from "@/lib/billing/founder-pro-seats";
 import { briefFrom } from "@/lib/email/sender";
 import { isDeliverableAddress } from "@/lib/email/recipient";
-import { OPT_OUT, WEEKLY_BRIEF_LIST, unsubscribeUrl } from "@/lib/email/unsubscribe";
+import { OPT_OUT, unsubscribeUrl } from "@/lib/email/unsubscribe";
+import { isSubscribed, optOutKinds } from "@/lib/email/subscriptions";
 import { flagOn } from "@/lib/flags/server";
 import { effectiveTier } from "@/lib/auth/session";
 import { siteOrigin } from "@/lib/site-url";
@@ -136,16 +144,43 @@ export async function buildWelcomeBrief(args: {
   const nfl = await getNflState();
   if (!nfl || !nfl.week) return { error: "nfl_state_unavailable" };
   const now = args.now ?? new Date();
-  const { leagues, resultsWeek } = await buildBriefLeagues({
-    username: args.username,
-    season: nfl.season,
-    nflWeek: nfl.week,
-    seasonType: nfl.season_type,
-    logTag: args.logTag,
-    now,
-    withCharacter: true,
-  });
-  return composeWelcomeFromLeagues({ ...args, leagues, resultsWeek, season: nfl.season, seasonStartDate: nfl.season_start_date, now });
+  // This week's lineup calls, the same read /home and the Game Day email print
+  // (loadLineupDesk): a new signup's first email names the decision in front
+  // of him, not only where his teams stand (Isaiah 2026-12-18: "thin").
+  const [{ leagues, resultsWeek }, lineups] = await Promise.all([
+    buildBriefLeagues({
+      username: args.username,
+      season: nfl.season,
+      nflWeek: nfl.week,
+      seasonType: nfl.season_type,
+      logTag: args.logTag,
+      now,
+      withCharacter: true,
+    }),
+    nfl.season_type === "regular"
+      ? loadLineupDesk({ username: args.username, season: nfl.season, week: nfl.week, logTag: `${args.logTag}:lineups`, now })
+      : Promise.resolve(null),
+  ]);
+  // Every team in each dynasty or keeper league (plans, your rooms, the
+  // offseason read): the characterize-first cards (welcome-read.ts). A league
+  // whose scout fails still gets its card from the brief facts.
+  const scouts = new Map<string, LeagueScout | null>();
+  await Promise.all(
+    leagues
+      .filter((l) => (l.kind === "dynasty" || l.kind === "keeper") && l.plan)
+      .map(async (l) => {
+        try {
+          const r = await loadLeagueScout({ username: args.username, leagueId: l.leagueId, season: nfl.season, nflWeek: nfl.week, seasonType: nfl.season_type, seasonStartDate: nfl.season_start_date ?? null, now });
+          scouts.set(l.leagueId, r.ok ? r.scout : null);
+        } catch (err) {
+          console.error(`[${args.logTag}:scout]`, l.leagueId, err instanceof Error ? `${err.message}\n${err.stack}` : err);
+          scouts.set(l.leagueId, null);
+        }
+      }),
+  );
+  // No pitch for a seat nobody can buy: checkout refuses a full set (409), so the email must not invite it (claims steward on #749).
+  const soldOut = founderProOpen() ? await founderProSoldOut().catch(() => false) : false;
+  return composeWelcomeFromLeagues({ ...args, leagues, lineups, scouts, resultsWeek, season: nfl.season, seasonStartDate: nfl.season_start_date, now, founderPro: founderProOpen() && !soldOut, pendingResearch: flagOn("welcome_wr_research", "welcome") });
 }
 
 /**
@@ -162,10 +197,20 @@ export function composeWelcomeFromLeagues(args: {
   mailingAddress: string;
   preview?: boolean;
   leagues: Awaited<ReturnType<typeof buildBriefLeagues>>["leagues"];
+  /** This week's lineup desk (`loadLineupDesk`), or null outside the regular season or when it did not load. */
+  lineups?: LineupDesk | null;
   resultsWeek: number;
   season: string;
   seasonStartDate?: string | null;
   now: Date;
+  /** Pitch Founder Pro: on sale and seats left. Defaults to `founderProOpen()` (the send path also checks seats). */
+  founderPro?: boolean;
+  /** Each dynasty or keeper league's scout (`loadLeagueScout`), for the characterize-first cards. Omitted: no cards. */
+  scouts?: Map<string, LeagueScout | null>;
+  /** Map-image signing key override (tests); defaults to the env secret. */
+  mapKey?: string | null;
+  /** Print the research findings awaiting Isaiah's yes (flag `welcome_wr_research`, off). */
+  pendingResearch?: boolean;
 }): ComposedWelcome {
   const ownerName = briefOwnerName(args.displayName, args.username);
   const model = buildTradeDeskModel({
@@ -178,17 +223,42 @@ export function composeWelcomeFromLeagues(args: {
     now: args.now,
   });
   const { items } = buildDecisionItems({ model, season: args.season });
-  return composeWelcomeBrief({
+  const compose = (reads: WelcomeRead[] | undefined, readCards?: number) => composeWelcomeBrief({
     ownerName,
     leagues: args.leagues,
     items,
+    lineups: args.lineups ?? null,
+    username: args.username,
     appUrl: args.appUrl,
     unsubscribeUrl: args.unsubscribeUrl,
     mailingAddress: args.mailingAddress,
     preview: args.preview,
-    founderPro: founderProOpen(),
+    founderPro: args.founderPro ?? founderProOpen(),
+    reads,
+    readCards,
+    season: args.season,
   });
+  const reads = args.scouts ? buildWelcomeReads(args.leagues, args.scouts, args.mapKey, { pendingResearch: args.pendingResearch }) : undefined;
+  // Size fallback (Gmail clips past ~102 KB; the lint holds anything over
+  // MAX_HTML_BYTES): an account with many dynasty leagues drops each card's
+  // second finding, then all findings. A typical account sends unchanged.
+  let out = compose(reads);
+  for (const step of WELCOME_COMPACT_STEPS) {
+    if (!reads || Buffer.byteLength(out.html, "utf8") <= MAX_HTML_BYTES) break;
+    out = compose(reads.map(step));
+  }
+  // Still over: full cards for the first teams only (buyers first), the rest stay rows in the list.
+  const last = reads ? WELCOME_COMPACT_STEPS.reduce((rs, step) => rs.map(step), reads) : undefined;
+  for (let n = (last?.length ?? 0) - 1; last && n >= 1 && Buffer.byteLength(out.html, "utf8") > MAX_HTML_BYTES; n--) out = compose(last, n);
+  return out;
 }
+
+/** Each step shortens every card a little more; welcome-characterize.test.ts checks the 40-league case fits. */
+export const WELCOME_COMPACT_STEPS: Array<(r: WelcomeRead) => WelcomeRead> = [
+  (r) => ({ ...r, research: r.research.slice(0, 1) }),
+  (r) => ({ ...r, research: [] }),
+  (r) => ({ ...r, research: [], mix: null, firsts: null }),
+];
 
 export const WELCOME_SEND_SLOT: SendSlot = { email: "welcome", version: WELCOME_BRIEF_TEMPLATE_VERSION, slot: WELCOME_SLOT };
 
@@ -209,7 +279,7 @@ export async function sendWelcomeBriefIfDue(userId: string): Promise<WelcomeOutc
     const mailingAddress = resolveMailingAddress()?.value;
     const replyTo = process.env.EMAIL_REPLY_TO?.trim();
     const appUrl = siteOrigin();
-    const unsub = unsubscribeUrl(appUrl, userId);
+    const unsub = unsubscribeUrl(appUrl, userId, "welcome");
     if (!apiKey || !mailingAddress || !replyTo || !unsub) {
       console.error("[welcome-brief:config]", JSON.stringify({ RESEND_API_KEY: !apiKey, mailing: !mailingAddress, EMAIL_REPLY_TO: !replyTo, unsubscribe: !unsub }));
       return "unconfigured";
@@ -239,10 +309,10 @@ export async function sendWelcomeBriefIfDue(userId: string): Promise<WelcomeOutc
         .select("kind, status")
         .eq("user_id", userId)
         .eq("league_id", OPT_OUT.league_id)
-        .in("kind", [OPT_OUT.kind(WEEKLY_BRIEF_LIST), WELCOME_KIND]),
+        .in("kind", [...optOutKinds("welcome"), WELCOME_KIND]),
       admin.from("subscriptions").select("tier, status").eq("user_id", userId).maybeSingle(),
     ]);
-    if ((marks ?? []).some((m) => m.kind === OPT_OUT.kind(WEEKLY_BRIEF_LIST))) return "opted_out";
+    if (!isSubscribed((marks ?? []).map((m) => m.kind as string), "welcome")) return "opted_out";
     if ((marks ?? []).some((m) => m.kind === WELCOME_KIND && m.status === "sent")) return "already_sent";
     const username = (profile?.sleeper_username as string | null) ?? null;
     const { data: authUser } = await admin.auth.admin.getUserById(userId);
@@ -281,14 +351,19 @@ export async function sendWelcomeBriefIfDue(userId: string): Promise<WelcomeOutc
     }
     if (verdict.warn.length > 0) console.error("[email:lint-warn]", "welcome", userId, JSON.stringify(verdict.warn));
 
+    // A team test account's welcome says so (audience.ts, 2026-12-08).
+    const marked = markForAudience(
+      { subject: brief.subject, html: brief.html, text: brief.text },
+      { audience: audienceFor(email, audienceConfigFromEnv()), email, sleeperUsername: username },
+    );
     const { Resend } = await import("resend");
     const { error: sendErr } = await new Resend(apiKey).emails.send({
       from: briefFrom(),
       to: email,
       replyTo,
-      subject: brief.subject,
-      html: brief.html,
-      text: brief.text,
+      subject: marked.subject,
+      html: marked.html,
+      text: marked.text,
       headers: { "List-Unsubscribe": `<${unsub}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
     });
     await admin.from("notifications").upsert(
@@ -325,7 +400,7 @@ export async function sendWelcomeNotice(): Promise<{ ok: boolean; note: string; 
   const mailingAddress = resolveMailingAddress()?.value;
   const replyTo = process.env.EMAIL_REPLY_TO?.trim();
   const appUrl = siteOrigin();
-  const list = new Set(parseEmailList(process.env.EMAIL_PREVIEW_TO).length ? parseEmailList(process.env.EMAIL_PREVIEW_TO) : parseEmailList(replyTo));
+  const list = new Set(previewRecipients({ previewTo: process.env.EMAIL_PREVIEW_TO, replyTo }));
   if (!apiKey || !mailingAddress || !replyTo || list.size === 0) {
     console.error("[welcome-notice:config]", JSON.stringify({ RESEND_API_KEY: !apiKey, mailing: !mailingAddress, EMAIL_REPLY_TO: !replyTo, preview_list: list.size === 0 }));
     return { ok: false, note: "email_unconfigured", sent: 0 };
@@ -346,7 +421,7 @@ export async function sendWelcomeNotice(): Promise<{ ok: boolean; note: string; 
     const { data } = await admin.auth.admin.getUserById(userId);
     const email = data?.user?.email?.toLowerCase();
     if (!email || !list.has(email)) continue;
-    const unsub = unsubscribeUrl(appUrl, userId);
+    const unsub = unsubscribeUrl(appUrl, userId, "welcome");
     const hold = holdUrl(appUrl, userId, WELCOME_SEND_SLOT);
     if (!unsub || !hold) continue;
     const brief = await buildWelcomeBrief({
@@ -383,7 +458,7 @@ export async function sendWelcomeNotice(): Promise<{ ok: boolean; note: string; 
 export async function sendPendingWelcomes(): Promise<{ waiting: number; sent: number; skipped: number; note: string }> {
   const admin = getAdminClient();
   try {
-    const adminList = parseEmailList(process.env.EMAIL_PREVIEW_TO).length ? parseEmailList(process.env.EMAIL_PREVIEW_TO) : parseEmailList(process.env.EMAIL_REPLY_TO);
+    const adminList = previewRecipients({ previewTo: process.env.EMAIL_PREVIEW_TO, replyTo: process.env.EMAIL_REPLY_TO });
     const owed: string[] = [];
     for (let page = 1; page <= MAX_USER_PAGES; page++) {
       const { data: u, error: uErr } = await admin.auth.admin.listUsers({ page, perPage: USER_PAGE });

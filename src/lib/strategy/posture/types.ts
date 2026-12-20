@@ -89,6 +89,22 @@ export type RosterPosture = {
    */
   recommended_lens: RecommendedLens;
   /**
+   * Set when this season's title odds moved the plan off its ranks read
+   * (a title-race team that ranks as a build, or an out-of-race Middle with top-half picks, #258): the clause that says why,
+   * e.g. "25% to win the league, against an average team's 8%". Surfaces
+   * print it in place of the ranks definition, which the flipped plan's
+   * ranks contradict (#615). Null when the plan is the ranks read.
+   */
+  season_reason: string | null;
+  /** True when season_reason is a decided season (out of the race), not a title race (#258): surfaces print the plan name then "this season is decided ...", never "this season: out of". */
+  season_decided?: boolean;
+  /**
+   * In-season, this team is out of the race (printed playoff odds under 2%, or
+   * out of the title bracket): the season is decided, so the plan's job is
+   * build or sell whatever the ranks read (planJobFor, #258). Null otherwise.
+   */
+  out_of_race?: "playoff" | "title" | null;
+  /**
    * Plain-English headline framing of the posture, e.g. "Your war is
    * in 2027." Used at the top of the PostureBanner so the user gets
    * the so-what in 1.5 seconds.

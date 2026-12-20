@@ -15,6 +15,7 @@ import { getOptionalUser } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import { recordEmailClick, signInHref } from "@/lib/growth/product-events";
 import { flagOn } from "@/lib/flags/server";
+import { loadBracketKind } from "@/lib/coach/bracket-kind";
 import { seasonQuickPrompts } from "@/lib/coach/season-prompts";
 import { leagueKind } from "@/lib/email/build-brief";
 import { buildFormatRulesFromRosterPositions } from "@/lib/engine/llm-contract";
@@ -75,10 +76,12 @@ export default async function CoachPage({
     getNflState().catch(() => null),
   ]);
   const inSeason = nflState?.season_type === "regular" || nflState?.season_type === "post";
+  const bracket = inSeason && league ? await loadBracketKind({ league, sleeperUserId: sleeperUser?.user_id ?? null, nflWeek: nflState?.week ?? null }) : null;
   const seasonPrompts =
     inSeason && league
       ? seasonQuickPrompts({
           kind: leagueKind(league),
+          bracket,
           tradeOpen: tradeWindow(
             buildFormatRulesFromRosterPositions({
               rosterPositions: league.roster_positions ?? [],

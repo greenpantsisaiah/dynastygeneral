@@ -19,7 +19,7 @@ async function main() {
   const [username, outDir = "render-out"] = process.argv.slice(2).filter((a) => !a.startsWith("--"));
   const cssPath = process.argv.find((a) => a.startsWith("--css="))?.split("=")[1];
   const snap = loadRealLeagueSnapshot(username, { allowStale: true });
-  installSnapshotFetch(snap);
+  installSnapshotFetch(snap, { sleeperWeeks: process.argv.includes("--sleeper-weeks") });
   const { loadWeekInputs, composeWeekDecisions, leagueWeekMoves, hasWeekMove } = await import("../src/lib/decisions/week-decisions");
   const { leagueDecision, forLeaguePage } = await import("../src/lib/decisions/league-decision");
   const { lineupPagePath } = await import("../src/lib/email/game-day/links");

@@ -28,6 +28,13 @@ export const LEAGUE_BUILD_STEPS = [
   "Finding this week's moves",
 ] as const;
 
+/** The Game Day lineup link (/lineup/{league}): the same reads loadLineupPanel runs, in order (#758). */
+export const LINEUP_BUILD_STEPS = [
+  "Reading your league from Sleeper",
+  "Reading this week's projections and injury news",
+  "Checking each starter against your bench and free agents",
+] as const;
+
 export const STEP_MS = 3500;
 
 export function stepAt(elapsedMs: number, count: number): number {

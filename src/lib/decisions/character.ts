@@ -5,7 +5,7 @@
  * canonicals, never a re-derivation:
  *   - posture (contender / rebuilder / title window): `classifyRosterPosture`
  *     with `rosterValueRank`, the same inputs the league page's banner uses;
- *   - strongest and weakest room: `analyzeTeamIdentity` position fingerprint;
+ *   - strongest and weakest room: the build's own rooms (`roomCalls`: the Elite lead, the worst light room);
  *   - top rival and how far behind: the contend-or-sell verdict's one
  *     simulator run (`league_odds`) plus Sleeper records.
  * The wording lives here (`characterLine`, `rivalLine`) so every surface
@@ -20,11 +20,11 @@ import type { ContendOrSellVerdict } from "@/lib/strategy/verdict/compose";
 import type { ChampionHistory, PostureCategory, RosterPosture } from "@/lib/strategy/posture/types";
 import { classifyRosterPosture, rosterValueRank } from "@/lib/strategy/posture/detect";
 import { planName } from "@/lib/strategy/posture/plan";
-import { analyzeTeamIdentity } from "@/lib/strategy/team-identity/analyze";
+import { roomCalls, type TeamBuild } from "@/lib/strategy/build/bands";
 import { fmtPct, printedPct } from "@/lib/email/trade-desk/league-week";
 import type { LeagueKind } from "@/lib/email/trade-desk/model";
 import { managerLabel } from "@/lib/coach/league-identity";
-import { titleRace, type TitleRace } from "@/lib/strategy/verdict/title-race";
+import { isContending, titleRace, type TitleRace } from "@/lib/strategy/verdict/title-race";
 
 export interface RoomRead {
   position: string;
@@ -41,6 +41,28 @@ export interface LeagueCharacter {
   me: { wins: number; losses: number; ties: number; title_pct: number; playoff_pct: number } | null;
   /** The other team with the best chance to win the league. */
   rival: { manager: string; wins: number; losses: number; ties: number; title_pct: number } | null;
+  /**
+   * In a fantasy playoff week the season verdict stands down (`me` is null),
+   * so the bracket carries the team's read: its record, where it sits, and
+   * its live-bracket title odds while it is still on the title path. Without
+   * it a redraft or best-ball team with no standout room had no read at all
+   * and the welcome email for a playoff-time signup was blocked (#324).
+   */
+  bracket?: {
+    kind: "alive" | "bye" | "consolation" | "eliminated" | "champion";
+    wins: number;
+    losses: number;
+    ties: number;
+    /** Bracket round being played this week. */
+    round: number;
+    title_pct: number | null;
+    /**
+     * This week's bracket game (`playoffStatusLine`), with the live-bracket
+     * chance to win it on the title path (`matchup_win_odds@v2`). Null when
+     * the team has no game this week (out, champion).
+     */
+    game: { line: string; win_pct: number | null } | null;
+  } | null;
 }
 
 
@@ -54,8 +76,14 @@ export function buildLeagueCharacter(args: {
   championHistory?: ChampionHistory | null;
   /** Bracket state in a fantasy playoff week (the verdict declines then). */
   bracket?: PlayoffStatus | null;
+  /** This team's live-bracket title odds (title_odds@v3) when the bracket sim ran (#615). */
+  bracketTitlePct?: number | null;
+  /** This week's bracket game line (`playoffStatusLine`) and its win chance, when the team plays. */
+  bracketGame?: { line: string; win_pct: number | null } | null;
   /** The classifier's read when the caller already ran it (build-brief does, for the plan section). */
   posture?: RosterPosture | null;
+  /** This team's build (classifyLeagueBuilds): the rooms the build line is written from. Null prints no room call. */
+  build?: TeamBuild | null;
 }): LeagueCharacter | null {
   const { snap } = args;
   const mine = snap.rosters.find((r) => r.is_me);
@@ -72,19 +100,15 @@ export function buildLeagueCharacter(args: {
         myCurrentValueRank: rosterValueRank({ snap, rosterId: mine.roster_id, valueOf }),
         totalTeams: snap.total_teams,
         championHistory: args.championHistory ?? null,
-        season: postureSeason({ verdict: args.verdict, teams: snap.total_teams, bracket: args.bracket ?? null }),
+        season: postureSeason({ verdict: args.verdict, teams: snap.total_teams, bracket: args.bracket ?? null, bracketTitlePct: args.bracketTitlePct ?? null }),
       });
     posture = { category: p.category, headline: p.headline };
   }
 
-  const valueMap = new Map(Object.entries(args.valuesById).map(([id, value]) => [id, { value }]));
-  const identity = analyzeTeamIdentity({ snap, rankedArchetypes: args.ranked, inflections: [], playerValueMap: valueMap, playerNameLookup: args.nameOf });
-  const room = identity?.position_room;
-  const strongest = room?.strongest ? { position: room.strongest.position, rank: room.strongest.rank, total: room.strongest.total } : null;
-  const weakest =
-    room?.weakest && room.weakest.position !== room.strongest?.position
-      ? { position: room.weakest.position, rank: room.weakest.rank, total: room.weakest.total }
-      : null;
+  // The room calls come from the build's own rooms, so the tile, the brief and the league page never rank rooms two ways.
+  const calls = args.build ? roomCalls(args.build) : { strongest: null, weakest: null };
+  const strongest = calls.strongest ? { position: calls.strongest.pos, rank: calls.strongest.rank, total: calls.strongest.of } : null;
+  const weakest = calls.weakest ? { position: calls.weakest.pos, rank: calls.weakest.rank, total: calls.weakest.of } : null;
 
   const v = args.verdict;
   let me: LeagueCharacter["me"] = null;
@@ -97,7 +121,21 @@ export function buildLeagueCharacter(args: {
     const r = best ? snap.rosters.find((x) => x.roster_id === best.roster_id) : undefined;
     if (best && r) rival = { manager: managerLabel(r), wins: r.wins, losses: r.losses, ties: r.ties, title_pct: best.title_pct };
   }
-  return { kind: args.kind, posture, strongest, weakest, me, rival };
+  let bracket: LeagueCharacter["bracket"] = null;
+  const b = args.bracket;
+  if (!v && b && b.kind !== "unknown") {
+    const onPath = b.kind === "alive" || b.kind === "bye";
+    bracket = {
+      kind: b.kind,
+      wins: mine.wins,
+      losses: mine.losses,
+      ties: mine.ties,
+      round: b.round,
+      title_pct: onPath && args.bracketTitlePct != null ? args.bracketTitlePct : null,
+      game: b.kind === "alive" || b.kind === "bye" || b.kind === "consolation" ? (args.bracketGame ?? null) : null,
+    };
+  }
+  return { kind: args.kind, posture, strongest, weakest, me, rival, bracket };
 }
 
 const ord = (n: number) => {
@@ -213,6 +251,38 @@ function rivalPhrase(me: NonNullable<LeagueCharacter["me"]>, r: NonNullable<Leag
  *   "Deep WR room (4th of 10), weakest QB room in the league: a 7-4 title threat, neck and neck with yardmaster9000."
  * Null when there is no fact to state (never a filler line).
  */
+/** "a 9-5 playoff team, still in the title race" / "out of the title race at 6-8": the playoff-week standing (#324). */
+function bracketPhrase(b: NonNullable<LeagueCharacter["bracket"]>): string {
+  const r = rec(b);
+  const a = /^(8|11|18)\b|^8\d/.test(r) ? "an" : "a";
+  switch (b.kind) {
+    case "alive":
+    case "bye":
+      // The bye itself (round-aware) is the game line's (`playoffStatusLine`), said once.
+      return `${a} ${r} playoff team, still in the title race`;
+    case "champion":
+      return `league champion at ${r}`;
+    default:
+      return `out of the title race at ${r}`;
+  }
+}
+
+/**
+ * Can this team still act on its rooms? Dynasty and keeper always can (next
+ * season starts now). A one-season league only while the team is in the
+ * title race: alive or on a bye in the bracket, or, before the playoffs, at
+ * or above an average team's title share (`isContending`). Asking an
+ * eliminated best-ball team to "fix" its TE room asks for a decision that
+ * does not exist (design-qa on #749).
+ */
+export function roomsActionable(c: LeagueCharacter): boolean {
+  if (c.kind === "dynasty" || c.kind === "keeper") return true;
+  if (c.bracket) return c.bracket.kind === "alive" || c.bracket.kind === "bye";
+  if (!c.me) return false;
+  const teams = c.weakest?.total ?? c.strongest?.total ?? 0;
+  return teams > 0 && isContending(c.me.title_pct, teams);
+}
+
 export function characterSentence(c: LeagueCharacter): string | null {
   const rooms = [c.strongest ? strongPhrase(c.strongest) : null, c.weakest ? weakPhrase(c.weakest) : null].filter((x): x is string => !!x);
   const roomText = rooms.join(", ");
@@ -221,10 +291,14 @@ export function characterSentence(c: LeagueCharacter): string | null {
     const favorite = !!c.rival && titleRace(c.me.title_pct, c.rival.title_pct) === "lead";
     standing = standingPhrase(c.me, favorite);
     if (c.rival) standing += `, ${rivalPhrase(c.me, c.rival, favorite)}`;
+  } else if (c.bracket) {
+    standing = bracketPhrase(c.bracket);
   }
-  if (roomText && standing) return `${roomText}: ${standing}.`;
-  if (roomText) return `${roomText}.`;
-  if (standing) return `${standing.charAt(0).toUpperCase()}${standing.slice(1)}.`;
+  // Whatever phrase leads the sentence starts it with a capital ("Thin at RB", not "thin at RB").
+  const cap = (t: string) => `${t.charAt(0).toUpperCase()}${t.slice(1)}`;
+  if (roomText && standing) return `${cap(roomText)}: ${standing}.`;
+  if (roomText) return `${cap(roomText)}.`;
+  if (standing) return `${cap(standing)}.`;
   return null;
 }
 
@@ -271,9 +345,26 @@ export interface TeamTile {
   move?: string | null;
   /** Probabilities 0..1 with display text from `fmtPct`. */
   playoff: { pct: number; label: string } | null;
+  /**
+   * In a fantasy playoff week: the tile is a bracket read. Playoff odds are
+   * gone (the field is set), title odds show only on the title path, and the
+   * sentence carries the record and where the team sits (#324).
+   */
+  inBracket?: boolean;
+  /** This week's bracket game, with the chance to win it when known ("Playoffs, round 1 vs X: win and you advance. 80% to win this game."). */
+  game?: string | null;
   title: { pct: number; label: string } | null;
   best: RoomRead | null;
   thinnest: RoomRead | null;
+  /**
+   * Which of `best` / `thinnest` the note's sentence already names
+   * (`characterSentence`), so a text surface under the note does not print
+   * the same room rank twice ("Best WR room in the league" then "Strongest
+   * WR, 1st of 10").
+   */
+  noteRooms?: { best: boolean; thinnest: boolean };
+  /** The team can still act on its rooms (`roomsActionable`): the reply ask may name its thinnest room. */
+  roomsActionable?: boolean;
   rival: {
     manager: string;
     record: string;
@@ -295,9 +386,15 @@ export interface TeamTile {
 
 const KIND_CHIP: Record<LeagueKind, string> = { dynasty: "Dynasty", keeper: "Keeper", redraft: "Redraft", best_ball: "Best ball" };
 
+/** "Playoffs, round 1 vs X: win and you advance. 80% to win this game." The game line is `playoffStatusLine`'s; the chance prints through `fmtPct`. */
+function gameLine(g: { line: string; win_pct: number | null }): string {
+  return g.win_pct != null ? `${g.line} ${fmtPct(g.win_pct)} to win this game.` : g.line;
+}
+
 export function teamTile(leagueId: string, leagueName: string, c: LeagueCharacter): TeamTile | null {
   const me = c.me;
-  if (!me && !c.strongest && !c.posture) return null;
+  if (!me && !c.strongest && !c.posture && !c.bracket) return null;
+  const bracketTitle = !me && c.bracket?.title_pct != null ? c.bracket.title_pct : null;
   const pct = (p: number) => ({ pct: p, label: fmtPct(p) });
   // Yearless posture headlines add no read, so only the fact sentence shows.
   const note = [factualPostureHeadline(c), characterSentence(c)].filter(Boolean).join(" ") || null;
@@ -309,9 +406,13 @@ export function teamTile(leagueId: string, leagueName: string, c: LeagueCharacte
     note,
     move: null,
     playoff: me ? pct(me.playoff_pct) : null,
-    title: me ? pct(me.title_pct) : null,
+    inBracket: !me && !!c.bracket,
+    game: !me && c.bracket?.game ? gameLine(c.bracket.game) : null,
+    title: me ? pct(me.title_pct) : bracketTitle != null ? pct(bracketTitle) : null,
     best: c.strongest,
     thinnest: c.weakest,
+    noteRooms: { best: !!c.strongest, thinnest: !!c.weakest && weakPhrase(c.weakest) != null },
+    roomsActionable: roomsActionable(c),
     rival:
       me && r
         ? {
@@ -327,7 +428,7 @@ export function teamTile(leagueId: string, leagueName: string, c: LeagueCharacte
             race: titleRace(me.title_pct, r.title_pct),
           }
         : null,
-    order: me?.title_pct ?? -1,
+    order: me?.title_pct ?? bracketTitle ?? -1,
   };
 }
 

@@ -80,3 +80,28 @@ export function readMapQuery(d: string | null, s: string | null, key = secret())
   const r = readMapQueryWhy(d, s, key);
   return "payload" in r ? r.payload : null;
 }
+
+/**
+ * A short token for a map payload (size fallback step 5, #534). The long signed
+ * link carries the payload in the URL and prints three times; the token names a
+ * stored copy instead. It is content-addressed: an HMAC of the payload under the
+ * email secret, so the same payload always gets the same token (a re-composed
+ * brief never orphans a row), the id cannot be guessed without the secret, and a
+ * stored row is checked against its token before it is drawn.
+ */
+export const MAP_TOKEN_PATTERN = /^[A-Za-z0-9_-]{22}$/;
+export function mapToken(p: MapPayload, key = secret()): string | null {
+  if (!key) return null;
+  const d = Buffer.from(JSON.stringify(p)).toString("base64url");
+  return createHmac("sha256", `build-map-token:${key}`).update(d).digest("base64url").slice(0, 22);
+}
+/** The item id the token's payload is stored under (emailed_decision_items, kind "build_map"). */
+export const mapTokenItemId = (token: string) => `buildmap:${token}`;
+/** True when `p` is the payload this token names (the stored row is read back and checked before it is drawn). */
+export function mapTokenMatches(token: string, p: MapPayload, key = secret()): boolean {
+  if (!MAP_TOKEN_PATTERN.test(token)) return false;
+  const want = mapToken(p, key);
+  if (!want) return false;
+  const a = Buffer.from(want), b = Buffer.from(token);
+  return a.length === b.length && timingSafeEqual(a, b);
+}

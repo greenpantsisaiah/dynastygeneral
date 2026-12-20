@@ -22,6 +22,7 @@
  */
 
 import { normalizePosition } from "@/lib/strategy/archetypes/schema";
+import { countNoun } from "@/lib/voice/count-noun";
 
 export type ExtractedAsset = {
   kind: "player" | "pick";
@@ -481,9 +482,9 @@ export function formValuesFromRead(sides: { send: FormSideInput; receive: FormSi
 export function readableWait(ms: number): string | null {
   if (!Number.isFinite(ms) || ms <= 0) return null;
   const minutes = Math.ceil(ms / 60_000);
-  if (minutes < 60) return `${minutes} minute${minutes === 1 ? "" : "s"}`;
+  if (minutes < 60) return `${countNoun(minutes, "minute")}`;
   const hours = Math.round(minutes / 60);
-  return `${hours} hour${hours === 1 ? "" : "s"}`;
+  return `${countNoun(hours, "hour")}`;
 }
 
 export function matchScreenshotTrade(args: {

@@ -6,10 +6,11 @@
  * report) instead of failing the whole count.
  */
 import { getAdminClient } from "@/lib/supabase/admin";
-import { isMissingTableError } from "@/lib/growth/funnel";
+import { isMissingTableError, isSchemaBehindError } from "@/lib/growth/funnel";
 import { getStripe } from "@/lib/stripe/client";
 import type { CheckoutRow, ResendRow } from "./daily-funnel";
 import type { PaidRow } from "./paid";
+import type { ProductEventRead } from "./product-events";
 import type { CoachMessage, EmailSendRow, FunnelEventRow, FunnelUser } from "./weekly-funnel";
 
 const PAGE = 1000;
@@ -60,10 +61,24 @@ export async function loadUsers(admin: Admin): Promise<FunnelUser[]> {
   return users;
 }
 
-export function loadEvents(admin: Admin, since: string) {
-  return fetchAll<FunnelEventRow>((a, b) =>
-    admin.from("funnel_events").select("created_at, event, outcome, visit_id, utm_campaign, utm_content").gte("created_at", since).order("created_at").range(a, b),
-  );
+const EVENT_COLUMNS = "created_at, event, outcome, visit_id, utm_campaign, utm_content";
+
+/**
+ * Funnel rows since `since`, with the device columns when migration 0023 is
+ * applied and without them until then (the report then reads the device
+ * columns as 0 rather than failing the whole count).
+ */
+export async function loadEvents(admin: Admin, since: string) {
+  const read = (cols: string) =>
+    fetchAll<FunnelEventRow>((a, b) =>
+      admin.from("funnel_events").select(cols).gte("created_at", since).order("created_at").range(a, b),
+    );
+  try {
+    return await read(`${EVENT_COLUMNS}, device, in_app`);
+  } catch (err) {
+    if (!isSchemaBehindError(err)) throw err;
+    return read(EVENT_COLUMNS);
+  }
 }
 
 export function loadCoach(admin: Admin, since: string) {
@@ -75,6 +90,22 @@ export function loadCoach(admin: Admin, since: string) {
 export function loadSends(admin: Admin, since: string) {
   return fetchAll<EmailSendRow>((a, b) =>
     admin.from("notifications").select("user_id, kind, status, sent_at").gte("sent_at", since).order("sent_at").range(a, b),
+  );
+}
+
+/**
+ * Arrivals from email links on our own pages (`product_events`
+ * email_open_click, issue #635). null when the table is missing.
+ */
+export function loadEmailClicks(admin: Admin, since: string) {
+  return fetchAll<ProductEventRead>((a, b) =>
+    admin
+      .from("product_events")
+      .select("created_at, user_id, event, source")
+      .eq("event", "email_open_click")
+      .gte("created_at", since)
+      .order("created_at")
+      .range(a, b),
   );
 }
 
@@ -168,4 +199,75 @@ export async function loadStripeCheckouts(sinceMs: number): Promise<CheckoutRow[
     logFunnelErr("[ops:funnel:stripe-checkout]", err);
     return null;
   }
+}
+
+/**
+ * Real accounts created since `sinceMs`, each with its Sleeper league kinds
+ * this season and its product events (the "Who signed up" read,
+ * `signup-cohort.ts`). Internal accounts are dropped through the same
+ * `isInternalAccount` filter as every report. A failed Sleeper read leaves
+ * that account's leagues null (printed as "not read"), never 0.
+ */
+export async function loadSignupCohort(admin: Admin, args: { sinceMs: number; excluded: ReadonlySet<string> }) {
+  const { isInternalAccount } = await import("./weekly-funnel");
+  const { parseSignupSource } = await import("./signup-source");
+  const { getNflState, getUserByUsername, getLeaguesForUser } = await import("@/lib/sleeper/client");
+  const { leagueKind } = await import("@/lib/email/build-brief");
+  const since = new Date(args.sinceMs).toISOString();
+
+  const fresh: Array<{ id: string; created_at: string; signup_utm: ReturnType<typeof parseSignupSource> }> = [];
+  for (let page = 1; page <= 50; page++) {
+    const { data, error } = await admin.auth.admin.listUsers({ page, perPage: PAGE });
+    if (error) throw new Error(error.message);
+    for (const u of data.users) {
+      if (u.created_at < since) continue;
+      if ((u.app_metadata as { dg_team?: boolean } | undefined)?.dg_team === true) continue;
+      if (isInternalAccount(u.email, args.excluded)) continue;
+      const meta = (u.user_metadata ?? {}) as { signup_utm?: unknown };
+      fresh.push({ id: u.id, created_at: u.created_at, signup_utm: parseSignupSource(meta.signup_utm) });
+    }
+    if (data.users.length < PAGE) break;
+  }
+  if (!fresh.length) return [];
+  const ids = fresh.map((u) => u.id);
+
+  const profiles =
+    (await fetchAll<{ id: string; sleeper_user_id: string | null; sleeper_username: string | null }>((a, b) =>
+      admin.from("profiles").select("id, sleeper_user_id, sleeper_username").in("id", ids).range(a, b),
+    )) ?? [];
+  const events =
+    (await fetchAll<{ user_id: string; created_at: string; event: string }>((a, b) =>
+      admin.from("product_events").select("user_id, created_at, event").in("user_id", ids).gte("created_at", since).order("created_at").range(a, b),
+    ).catch((err) => (logFunnelErr("[ops:cohort:events]", err), null))) ?? [];
+  const profileOf = new Map(profiles.map((p) => [p.id, p]));
+
+  const state = await getNflState().catch(() => null);
+  const season = state?.season ?? String(new Date().getUTCFullYear());
+  const leaguesOf = async (id: string) => {
+    const p = profileOf.get(id);
+    if (!p || (!p.sleeper_user_id && !p.sleeper_username)) return null;
+    try {
+      const uid = p.sleeper_user_id ?? (await getUserByUsername(p.sleeper_username!))?.user_id ?? null;
+      if (!uid) return [];
+      return (await getLeaguesForUser(uid, season)).map(leagueKind);
+    } catch (err) {
+      logFunnelErr("[ops:cohort:sleeper]", err);
+      return null;
+    }
+  };
+  const out: import("./signup-cohort").CohortAccount[] = [];
+  // Five Sleeper reads at a time: a new-signup window is tens of accounts.
+  for (let i = 0; i < fresh.length; i += 5) {
+    const chunk = fresh.slice(i, i + 5);
+    const leagues = await Promise.all(chunk.map((u) => leaguesOf(u.id)));
+    chunk.forEach((u, j) =>
+      out.push({
+        created_at: u.created_at,
+        signup_utm: u.signup_utm,
+        leagues: leagues[j],
+        events: events.filter((e) => e.user_id === u.id).map(({ created_at, event }) => ({ created_at, event })),
+      }),
+    );
+  }
+  return out;
 }

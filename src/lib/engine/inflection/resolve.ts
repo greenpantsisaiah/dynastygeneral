@@ -18,6 +18,19 @@
 
 import type { ActiveWindow } from "./detect";
 import { buildOpportunitySignal } from "./opportunity-signal";
+import { hadLeadRole, hadWr1Season, WR1_FINISH } from "../../players/opportunity-read";
+import {
+  AGING_QB_SOURCED,
+  AGING_RB_SOURCED,
+  AGING_TE_SOURCED,
+  AGING_WR_SOURCED,
+  POST_INJURY_SOURCED,
+  rookieComparatorsFor,
+  rookieGroupLabel,
+  stripSource,
+} from "./comparators";
+import { UNAVAILABLE_STATUSES } from "../../strategy/verdict/ask";
+import { draftCapitalRead } from "./draft-day";
 import type {
   InflectionInputs,
   InflectionResolution,
@@ -25,12 +38,23 @@ import type {
   InflectionComparator,
 } from "./types";
 
+// Hand-written comparators live in ./comparators.ts, each with its source.
+const AGING_RB_COMPARATORS = stripSource(AGING_RB_SOURCED);
+const AGING_WR_COMPARATORS = stripSource(AGING_WR_SOURCED);
+const AGING_TE_COMPARATORS = stripSource(AGING_TE_SOURCED);
+const AGING_QB_COMPARATORS = stripSource(AGING_QB_SOURCED);
+const POST_INJURY_COMPARATORS = stripSource(POST_INJURY_SOURCED);
+
+import { splitPcts } from "./split-pct";
+import { ordinal as ordinalOf, productionSplit, ROLE_SNAP_SHARE, SMALL_ROLE_SNAP_SHARE } from "./rookie-season";
+
 function round2(n: number): number {
   return Math.round(n * 100) / 100;
 }
 
 function confidenceSummary(
   signals: InflectionSignal[],
+  opts: { hideMissing?: boolean } = {},
 ): InflectionResolution["confidence_summary"] {
   const validated_count = signals.filter(
     (s) => s.confidence === "validated" && s.direction !== "data_missing",
@@ -59,14 +83,24 @@ function confidenceSummary(
     evidence_basis = "prior_driven";
     calibration_note =
       live_signal_count === 0
-        ? `No live signals yet: ${data_missing_count} of ${total} data missing. This is the position base rate, not a read on this player.`
-        : `Mostly prior-driven: ${live_signal_count} of ${total} signals live. Base-rate lean, not yet evidence-backed.`;
+        ? opts.hideMissing
+          ? "No live signals yet. This is the position base rate, not a read on this player."
+          : `No live signals yet: ${data_missing_count} of ${total} data missing. This is the position base rate, not a read on this player.`
+        : opts.hideMissing
+          ? "Mostly prior-driven: 1 live signal. Base-rate lean, not yet evidence-backed."
+          : `Mostly prior-driven: ${live_signal_count} of ${total} signals live. Base-rate lean, not yet evidence-backed.`;
   } else {
     evidence_basis = "mixed";
-    calibration_note = `Partial read: ${live_signal_count} of ${total} signals live, ${data_missing_count} still missing.`;
+    calibration_note = opts.hideMissing
+      ? `Partial read: ${live_signal_count} live signals, the rest not yet available.`
+      : `Partial read: ${live_signal_count} of ${total} signals live, ${data_missing_count} still missing.`;
   }
 
-  const text = `${validated_count} of ${total} signals validated, ${partial_count} partial, ${weak_count} weak, ${data_missing_count} data missing.`;
+  // A card that hides its missing rows counts only the rows it shows, so the
+  // header and the visible scorecard agree.
+  const text = opts.hideMissing
+    ? `${validated_count} of ${live_signal_count} live signals validated, ${partial_count} partial, ${weak_count} weak.`
+    : `${validated_count} of ${total} signals validated, ${partial_count} partial, ${weak_count} weak, ${data_missing_count} data missing.`;
   return {
     validated_count,
     partial_count,
@@ -88,7 +122,8 @@ function composeHeadline(
   storyB: string,
 ): string {
   const lean = pA >= pB ? storyA : storyB;
-  const leanPct = Math.round(Math.max(pA, pB) * 100);
+  const pct = splitPcts(pA, pB);
+  const leanPct = pA >= pB ? pct.a : pct.b;
   return `${player} is in the ${windowLabel}. Model leans ${lean} (${leanPct}%). Two stories play out for players in this window: ${storyA} or ${storyB}. The signals below say which.`;
 }
 
@@ -101,28 +136,28 @@ function composeChatFraming(
   comparators: InflectionComparator[],
   signals: InflectionSignal[],
 ): string {
-  const aComps = comparators.filter((c) => c.story === "a").slice(0, 2);
-  const bComps = comparators.filter((c) => c.story === "b").slice(0, 2);
-  const aText =
-    aComps.length > 0
-      ? aComps
-          .map((c) => `${c.player} (${c.year ?? ""}, ${c.outcome_summary.toLowerCase()})`)
-          .join("; ")
-      : "TBD";
-  const bText =
-    bComps.length > 0
-      ? bComps
-          .map((c) => `${c.player} (${c.year ?? ""}, ${c.outcome_summary.toLowerCase()})`)
-          .join("; ")
-      : "TBD";
+  const compText = (story: "a" | "b") =>
+    comparators
+      .filter((c) => c.story === story)
+      .slice(0, 2)
+      .map((c) => `${c.player} (${c.year ?? ""}, ${c.outcome_summary.charAt(0).toLowerCase()}${c.outcome_summary.slice(1).replace(/\.$/, "")})`)
+      .join("; ");
+  const aText = compText("a");
+  const bText = compText("b");
+  // A story with no comparators that fit it prints no comparison (issue
+  // #718: a backup's "Keeps his role" side must not borrow lead-back seasons).
+  const tree = [aText && `${storyA} like ${aText}`, bText && `${storyB} like ${bText}`]
+    .filter(Boolean)
+    .join("; ");
   const flippers = signals
     .filter((s) => s.direction !== "data_missing" && s.confidence !== "weak")
     .slice(0, 3)
-    .map((s) => `${s.name.toLowerCase()}: ${s.observation ?? "(see scorecard)"}`)
+    .map((s) => `${s.name.toLowerCase()}: ${(s.observation ?? "(see scorecard)").replace(/\.$/, "")}`)
     .join(" | ");
   const lean = pA >= pB ? storyA : storyB;
-  const leanPct = Math.round(Math.max(pA, pB) * 100);
-  return `${player}: model leans ${lean} (${leanPct}%). Comp tree: ${storyA} like ${aText}; ${storyB} like ${bText}. Things I would ask the league chat about: ${flippers || "what signals you would add"}.`;
+  const pct = splitPcts(pA, pB);
+  const leanPct = pA >= pB ? pct.a : pct.b;
+  return `${player}: model leans ${lean} (${leanPct}%).${tree ? ` Comp tree: ${tree}.` : ""} Things I would ask the league chat about: ${flippers || "what signals you would add"}.`;
 }
 
 function weightSignals(signals: InflectionSignal[]): {
@@ -140,66 +175,151 @@ function weightSignals(signals: InflectionSignal[]): {
   return { aWeight, bWeight };
 }
 
+/**
+ * The card's split: the window's prior moved toward the signals that point a
+ * way, by at most `blend`, and only as far as the evidence covers the card.
+ * Signals with no data shrink the move (a card with 1 live signal of 4 moves a
+ * quarter as far as one with all 4), and a card whose live signals are all
+ * neutral keeps the prior. Before 2026-12-15 a card with no directional
+ * evidence read 18% (the prior halved toward 0) and one "clear path" room
+ * count carried a rookie from 18% to 68% with 3 of 4 signals missing.
+ */
 function blendPrior(priorA: number, signals: InflectionSignal[], blend: number): {
   pA: number;
   pB: number;
 } {
   const { aWeight, bWeight } = weightSignals(signals);
-  const totalWeight = Math.max(aWeight + bWeight, 0.1);
-  const pA = priorA * (1 - blend) + (aWeight / totalWeight) * blend;
-  const pB = 1 - pA;
-  return { pA, pB };
+  const directional = aWeight + bWeight;
+  if (directional === 0) return { pA: priorA, pB: 1 - priorA };
+  const live = signals.filter((s) => s.direction !== "data_missing").length;
+  const coverage = signals.length > 0 ? live / signals.length : 0;
+  const move = blend * coverage;
+  const pA = priorA * (1 - move) + (aWeight / directional) * move;
+  return { pA, pB: 1 - pA };
 }
 
-const AGING_RB_COMPARATORS: InflectionComparator[] = [
-  { player: "Adrian Peterson", year: 2017, outcome_summary: "Rushing title at age 32 post-ACL.", story: "a" },
-  { player: "Frank Gore", year: 2016, outcome_summary: "1000+ rushing yards at age 33.", story: "a" },
-  { player: "Curtis Martin", year: 2004, outcome_summary: "Rushing title at age 31.", story: "a" },
-  { player: "Marshawn Lynch", year: 2015, outcome_summary: "Cliff at 29; brief retirement at 30.", story: "b" },
-  { player: "Chris Johnson", year: 2014, outcome_summary: "Cliff at 29 after high-mileage prime.", story: "b" },
-  { player: "Steven Jackson", year: 2013, outcome_summary: "Cliff at 30 with role share decline.", story: "b" },
-];
+/**
+ * The rookie's room, in the words that fit his position. One starting QB
+ * plays: a rookie QB behind an established one is a backup with no Year-1
+ * role, never a "secondary role" (2026-12-15: Jalon Daniels and Cade
+ * Klubnik read "clear secondary role"). Skill rooms share snaps, so one
+ * player ahead still leaves a role.
+ */
+export function roomRead(
+  position: string,
+  ahead: number,
+): { direction: InflectionSignal["direction"]; observation: string } {
+  if (position === "QB") {
+    if (ahead === 0) return { direction: "story_a", observation: "No established QB ahead; the starting job is open." };
+    return {
+      direction: "story_b",
+      observation: `${ahead} established ${ahead === 1 ? "QB" : "QBs"} ahead; a backup until he wins the job.`,
+    };
+  }
+  const pos = position === "TE" ? "TE" : position === "RB" ? "RB" : "WR";
+  if (ahead === 0) return { direction: "story_a", observation: `No established ${pos} ahead; clear path to volume.` };
+  if (ahead === 1) return { direction: "neutral", observation: `1 established ${pos} ahead; room for a second role.` };
+  if (ahead === 2) return { direction: "neutral", observation: `2 established ${pos}s ahead; competing for snaps.` };
+  return { direction: "story_b", observation: `${ahead} established ${pos}s ahead; crowded room limits Year-1 ceiling.` };
+}
 
-const AGING_WR_COMPARATORS: InflectionComparator[] = [
-  { player: "Larry Fitzgerald", year: 2015, outcome_summary: "1200+ yards at 32 with elite QB-WR rapport.", story: "a" },
-  { player: "Antonio Brown", year: 2018, outcome_summary: "1300 yards at 30, then cliff next year.", story: "a" },
-  { player: "Steve Smith Sr.", year: 2014, outcome_summary: "1000+ yards at 35 with new team.", story: "a" },
-  { player: "Tyreek Hill", year: 2024, outcome_summary: "Cliff at 31 (FP 21, actual rank 59).", story: "b" },
-  { player: "Cooper Kupp", year: 2024, outcome_summary: "Cliff at 32 post-injury.", story: "b" },
-  { player: "Calvin Johnson", year: 2015, outcome_summary: "Retired at 30 after declining production.", story: "b" },
-];
+const fmt1 = (n: number): string => n.toFixed(1);
 
-const AGING_TE_COMPARATORS: InflectionComparator[] = [
-  { player: "Travis Kelce", year: 2023, outcome_summary: "TE1 production continuing into mid-30s.", story: "a" },
-  { player: "Jason Witten", year: 2017, outcome_summary: "Productive TE2 into age 35.", story: "a" },
-  { player: "Mark Andrews", year: 2024, outcome_summary: "Cliff at 30 (FP 30, actual outside top 50).", story: "b" },
-  { player: "Greg Olsen", year: 2018, outcome_summary: "Injury-cliff at 33.", story: "b" },
-];
+/**
+ * The room once he has played: his snap share in his games says whether the
+ * room is holding him back, not the head count (design-qa on #743: Carnell
+ * Tate, 83% of snaps and 1st of 23 rookie WRs, read "crowded room limits
+ * Year-1 ceiling"). Null before he has a snap share.
+ */
+export function roomReadInSeason(
+  position: string,
+  ahead: number,
+  snapShare: number | null | undefined,
+): { direction: InflectionSignal["direction"]; observation: string } | null {
+  if (snapShare == null) return null;
+  const pct = `${Math.round(snapShare * 100)}%`;
+  const pos = position === "QB" ? "QB" : position === "TE" ? "TE" : position === "RB" ? "RB" : "WR";
+  const room =
+    ahead === 0 ? `no established ${pos} ahead` : `${ahead} established ${ahead === 1 ? pos : `${pos}s`} on the team`;
+  if (snapShare >= ROLE_SNAP_SHARE) {
+    return {
+      direction: "story_a",
+      observation:
+        ahead === 0
+          ? `Plays ${pct} of snaps in his games with ${room}; the job is his.`
+          : `Plays ${pct} of snaps in his games despite ${room}; the room has not held him back.`,
+    };
+  }
+  if (snapShare < SMALL_ROLE_SNAP_SHARE) {
+    return {
+      direction: "story_b",
+      observation:
+        ahead === 0
+          ? `Plays ${pct} of snaps in his games with ${room}; he has not won the job.`
+          : `Plays ${pct} of snaps in his games behind ${room}; the room is holding him back.`,
+    };
+  }
+  return {
+    direction: "neutral",
+    observation:
+      pos === "QB"
+        ? `Plays ${pct} of snaps in his games with ${room}; not yet the full-time starter.`
+        : `Plays ${pct} of snaps in his games with ${room}; a part-time role so far.`,
+  };
+}
 
-const AGING_QB_COMPARATORS: InflectionComparator[] = [
-  { player: "Tom Brady", year: 2017, outcome_summary: "MVP at 40.", story: "a" },
-  { player: "Drew Brees", year: 2018, outcome_summary: "Productive at 39.", story: "a" },
-  { player: "Peyton Manning", year: 2015, outcome_summary: "Cliff at 39 mid-season.", story: "b" },
-  { player: "Aaron Rodgers", year: 2023, outcome_summary: "Achilles plus role uncertainty at 39.", story: "b" },
-];
+/**
+ * The examples a card shows: the side it leans first, then the other side.
+ * A lean with no curated example of its own shows none, so a card that leans
+ * "Keeps his role" never shows only cliffs (2026-12-15 Coach card check).
+ */
+function compsForLean(comps: InflectionComparator[], pA: number, pB: number): InflectionComparator[] {
+  const lean: "a" | "b" = pA >= pB ? "a" : "b";
+  const own = comps.filter((c) => c.story === lean);
+  if (own.length === 0) return [];
+  return [...own, ...comps.filter((c) => c.story !== lean)];
+}
 
-const ROOKIE_COMPARATORS: InflectionComparator[] = [
-  { player: "Justin Jefferson", year: 2020, outcome_summary: "Immediate elite Year-1 (top-3 WR finish).", story: "a" },
-  { player: "Drake London", year: 2022, outcome_summary: "Year-1 alpha target despite shaky QB room.", story: "a" },
-  { player: "Garrett Wilson", year: 2022, outcome_summary: "Immediate WR1 from Day-3 OZ pick.", story: "a" },
-  { player: "Treylon Burks", year: 2022, outcome_summary: "Year-1 bust; limited PT, fractured WR room.", story: "b" },
-  { player: "Quentin Johnston", year: 2023, outcome_summary: "Year-1 bust; target share never materialized.", story: "b" },
-  { player: "Anthony Richardson", year: 2023, outcome_summary: "Year-1 disappointment; raw QB development.", story: "b" },
-];
+// Year-over-year volume trend (carries or targets) on RELATIVE change, so a
+// backup's 47 to 18 carries (down 62%) and a bellcow's 260 to 242 (down 7%)
+// are not read alike (issue #718: both used to be "Stable workload" under
+// fixed count cutoffs). Inside the band is noise; past it the label says
+// what was measured and by how much. FIXME: the band is a judgment call
+// (no canonical yet); stats-steward to measure season-to-season volume
+// noise by position.
+const VOLUME_STABLE_BAND = 0.1;
 
-const POST_INJURY_COMPARATORS: InflectionComparator[] = [
-  { player: "Saquon Barkley", year: 2024, outcome_summary: "RB1 production post-multi-year injury history.", story: "a" },
-  { player: "Adrian Peterson", year: 2012, outcome_summary: "MVP Year-1 post-ACL.", story: "a" },
-  { player: "Cooper Kupp", year: 2023, outcome_summary: "Strong return from high-ankle.", story: "a" },
-  { player: "Cam Akers", year: 2022, outcome_summary: "Diminished post-Achilles; never reclaimed lead role.", story: "b" },
-  { player: "JK Dobbins", year: 2022, outcome_summary: "Multiple returns, never sustained a full season.", story: "b" },
-  { player: "Brandon Aiyuk", year: 2024, outcome_summary: "ACL ended season; ranked 22 by ADP, finished 278.", story: "b" },
-];
+function rostered(n: number, adj: string, team: string | null, pos: string): string {
+  return `${n} ${adj} ${team ?? "NFL"} ${pos}${n === 1 ? " is" : "s are"} rostered in this league`;
+}
+
+function volumeTrend(
+  prevPrev: number,
+  prev: number,
+  unit: "Carries" | "Targets",
+): { direction: InflectionSignal["direction"]; observation: string } {
+  const base = `${unit} ${prevPrev} to ${prev}`;
+  if (prevPrev <= 0) {
+    return prev > 0
+      ? { direction: "story_a", observation: `${base}, up from none.` }
+      : { direction: "neutral", observation: `${base}.` };
+  }
+  // Judge on the whole percent the card prints, so "up 10%" is never
+  // called "within 10%" (design-qa on #721: 280 to 307 is +9.6%).
+  const change = (prev - prevPrev) / prevPrev;
+  const printed = Math.round(Math.abs(change) * 100);
+  const band = Math.round(VOLUME_STABLE_BAND * 100);
+  const pctText = `${printed}%`;
+  if (printed >= band) {
+    return change < 0
+      ? { direction: "story_b", observation: `${base}, down ${pctText}.` }
+      : { direction: "story_a", observation: `${base}, up ${pctText}.` };
+  }
+  return {
+    direction: "neutral",
+    observation: printed === 0 ? `${base}, unchanged.` : `${base}, ${change < 0 ? "down" : "up"} ${pctText} (under ${band}%).`,
+  };
+}
 
 function resolveAgingCliffRB(p: InflectionInputs): InflectionResolution {
   const signals: InflectionSignal[] = [];
@@ -207,19 +327,7 @@ function resolveAgingCliffRB(p: InflectionInputs): InflectionResolution {
   const prev = p.prev_season_carries;
   const prevPrev = p.prev_prev_season_carries;
   if (prev != null && prevPrev != null) {
-    const delta = prev - prevPrev;
-    let direction: InflectionSignal["direction"];
-    let observation: string;
-    if (delta <= -50) {
-      direction = "story_b";
-      observation = `Carries dropped ${Math.abs(delta)} year over year (${prevPrev} to ${prev}).`;
-    } else if (delta >= 30) {
-      direction = "story_a";
-      observation = `Carries up ${delta} year over year (${prevPrev} to ${prev}).`;
-    } else {
-      direction = "neutral";
-      observation = `Stable workload (${prevPrev} to ${prev} carries).`;
-    }
+    const { direction, observation } = volumeTrend(prevPrev, prev, "Carries");
     signals.push({
       name: "Workload trend",
       description: "Year-over-year change in rushing carries (touches).",
@@ -289,7 +397,7 @@ function resolveAgingCliffRB(p: InflectionInputs): InflectionResolution {
       description: "Team drafted or signed a younger RB at same position.",
       confidence: "validated",
       direction: "story_b",
-      observation: `${drafted.length} rookie RB(s) on roster behind this player.`,
+      observation: `${rostered(drafted.length, "rookie", p.team, "RB")}.`,
       citation: "Depth-chart math; succession signal in dynasty studies",
     });
   } else if (youngerRBs.length >= 1) {
@@ -298,7 +406,7 @@ function resolveAgingCliffRB(p: InflectionInputs): InflectionResolution {
       description: "Team has a notably younger RB at same position.",
       confidence: "validated",
       direction: "neutral",
-      observation: `${youngerRBs.length} younger RB(s) on roster but none rookie.`,
+      observation: `${rostered(youngerRBs.length, "younger", p.team, "RB")}, none a rookie.`,
     });
   } else {
     signals.push({
@@ -306,7 +414,7 @@ function resolveAgingCliffRB(p: InflectionInputs): InflectionResolution {
       description: "Team has a notably younger RB at same position.",
       confidence: "validated",
       direction: "story_a",
-      observation: "No younger RB on the roster; veteran retains the lead role.",
+      observation: `No younger ${p.team ?? "NFL"} RB is rostered in this league.`,
     });
   }
 
@@ -335,17 +443,33 @@ function resolveAgingCliffRB(p: InflectionInputs): InflectionResolution {
   });
 
   const { pA, pB } = blendPrior(0.4, signals, 0.4);
+  // Only a back the role data shows as a lead back gets "continued lead
+  // role" as his upside story; a committee back or a backup (or a back with
+  // no role data) keeps the role he has (issue #718).
+  const storyA =
+    hadLeadRole([p.prev_season_opportunity, p.prev_prev_season_opportunity]) === true
+      ? "Continued lead role"
+      : "Keeps his role";
+  // The "continued lead role" comparators are lead-back seasons; a back
+  // without a lead role keeps only the cliff side.
+  const rbComps = compsForLean(
+    storyA === "Continued lead role"
+      ? AGING_RB_COMPARATORS
+      : AGING_RB_COMPARATORS.filter((c) => c.story === "b"),
+    pA,
+    pB,
+  );
   return {
     window: "aging_cliff_rb",
-    story_a_label: "Continued lead role",
+    story_a_label: storyA,
     story_b_label: "Cliff",
     p_story_a: round2(pA),
     p_story_b: round2(pB),
     confidence_summary: confidenceSummary(signals),
     signals,
-    comparators: AGING_RB_COMPARATORS,
-    headline: composeHeadline(p.player_name, "RB end-of-career risk window", pA, pB, "Continued lead role", "Cliff"),
-    league_chat_framing: composeChatFraming(p.player_name, pA, pB, "Continued lead role", "Cliff", AGING_RB_COMPARATORS, signals),
+    comparators: rbComps,
+    headline: composeHeadline(p.player_name, "RB end-of-career risk window", pA, pB, storyA, "Cliff"),
+    league_chat_framing: composeChatFraming(p.player_name, pA, pB, storyA, "Cliff", rbComps, signals),
   };
 }
 
@@ -355,19 +479,7 @@ function resolveAgingCliffWR(p: InflectionInputs): InflectionResolution {
   const prev = p.prev_season_targets;
   const prevPrev = p.prev_prev_season_targets;
   if (prev != null && prevPrev != null) {
-    const delta = prev - prevPrev;
-    let direction: InflectionSignal["direction"];
-    let observation: string;
-    if (delta <= -20) {
-      direction = "story_b";
-      observation = `Targets dropped ${Math.abs(delta)} year over year (${prevPrev} to ${prev}).`;
-    } else if (delta >= 15) {
-      direction = "story_a";
-      observation = `Targets up ${delta} year over year (${prevPrev} to ${prev}).`;
-    } else {
-      direction = "neutral";
-      observation = `Stable target share (${prevPrev} to ${prev}).`;
-    }
+    const { direction, observation } = volumeTrend(prevPrev, prev, "Targets");
     signals.push({
       name: "Target trend",
       description: "Year-over-year change in receiving targets.",
@@ -402,7 +514,7 @@ function resolveAgingCliffWR(p: InflectionInputs): InflectionResolution {
       description: "Team drafted a WR who could displace target share.",
       confidence: "validated",
       direction: "story_b",
-      observation: `${drafted.length} rookie WR(s) on roster.`,
+      observation: `${rostered(drafted.length, "rookie", p.team, "WR")}.`,
     });
   } else if (youngerWRs.length >= 1) {
     signals.push({
@@ -410,7 +522,7 @@ function resolveAgingCliffWR(p: InflectionInputs): InflectionResolution {
       description: "Team has a notably younger WR.",
       confidence: "validated",
       direction: "neutral",
-      observation: `${youngerWRs.length} younger WR(s) on roster but none rookie.`,
+      observation: `${rostered(youngerWRs.length, "younger", p.team, "WR")}, none a rookie.`,
     });
   } else {
     signals.push({
@@ -418,7 +530,7 @@ function resolveAgingCliffWR(p: InflectionInputs): InflectionResolution {
       description: "Team has a notably younger WR at same position.",
       confidence: "validated",
       direction: "story_a",
-      observation: "No clear successor; veteran remains alpha.",
+      observation: `No younger ${p.team ?? "NFL"} WR is rostered in this league.`,
     });
   }
 
@@ -446,18 +558,50 @@ function resolveAgingCliffWR(p: InflectionInputs): InflectionResolution {
     observation: "QB tier classification queued for v2.",
   });
 
-  const { pA, pB } = blendPrior(0.35, signals, 0.4);
+  // The finish that decides the upside story, shown so the label is
+  // checkable. It names the role, not evidence for either story: it moves
+  // neither the odds nor the evidence tally (design-qa on #741).
+  const evidence = [...signals];
+  const finishes = [
+    p.prev_season_wr_finish != null ? `WR${p.prev_season_wr_finish} last season` : null,
+    p.prev_prev_season_wr_finish != null ? `WR${p.prev_prev_season_wr_finish} the season before` : null,
+  ].filter((x): x is string => x != null);
+  if (finishes.length > 0) {
+    signals.push({
+      name: "Recent WR finish",
+      description: `Finish among NFL wide receivers in PPR points. A top-${WR1_FINISH} finish is a WR1 season.`,
+      confidence: "validated",
+      direction: "neutral",
+      observation: `${finishes.join(", ")} (PPR points).`,
+    });
+  }
+
+  const { pA, pB } = blendPrior(0.35, evidence, 0.4);
+  // Only a receiver with a WR1 season (a top-12 WR finish in PPR points)
+  // in one of the last two seasons gets "continued WR1 production" as his
+  // upside story; anyone else, or a receiver with no finish data, keeps
+  // the role he has (issue #722, the WR twin of #718).
+  const wr1 =
+    hadWr1Season([p.prev_season_wr_finish, p.prev_prev_season_wr_finish]) === true;
+  const storyA = wr1 ? "Continued WR1 production" : "Keeps his role";
+  // The WR1 comparators are WR1 seasons; a receiver without one
+  // keeps only the cliff side.
+  const wrComps = compsForLean(
+    wr1 ? AGING_WR_COMPARATORS : AGING_WR_COMPARATORS.filter((c) => c.story === "b"),
+    pA,
+    pB,
+  );
   return {
     window: "aging_cliff_wr",
-    story_a_label: "Continued WR1 production",
+    story_a_label: storyA,
     story_b_label: "Cliff",
     p_story_a: round2(pA),
     p_story_b: round2(pB),
-    confidence_summary: confidenceSummary(signals),
+    confidence_summary: confidenceSummary(evidence),
     signals,
-    comparators: AGING_WR_COMPARATORS,
-    headline: composeHeadline(p.player_name, "WR end-of-career risk window", pA, pB, "Continued WR1", "Cliff"),
-    league_chat_framing: composeChatFraming(p.player_name, pA, pB, "Continued WR1 production", "Cliff", AGING_WR_COMPARATORS, signals),
+    comparators: wrComps,
+    headline: composeHeadline(p.player_name, "WR end-of-career risk window", pA, pB, wr1 ? "Continued WR1" : storyA, "Cliff"),
+    league_chat_framing: composeChatFraming(p.player_name, pA, pB, storyA, "Cliff", wrComps, signals),
   };
 }
 
@@ -466,15 +610,13 @@ function resolveAgingCliffTE(p: InflectionInputs): InflectionResolution {
   const prev = p.prev_season_targets;
   const prevPrev = p.prev_prev_season_targets;
   if (prev != null && prevPrev != null) {
-    const delta = prev - prevPrev;
-    const direction: InflectionSignal["direction"] =
-      delta <= -15 ? "story_b" : delta >= 10 ? "story_a" : "neutral";
+    const { direction, observation } = volumeTrend(prevPrev, prev, "Targets");
     signals.push({
       name: "Target trend",
       description: "Year-over-year target change.",
       confidence: "validated",
       direction,
-      observation: `Targets ${prevPrev} to ${prev} (delta ${delta}).`,
+      observation,
     });
   } else {
     signals.push({
@@ -495,8 +637,8 @@ function resolveAgingCliffTE(p: InflectionInputs): InflectionResolution {
     direction: drafted.length > 0 ? "story_b" : "story_a",
     observation:
       drafted.length > 0
-        ? `${drafted.length} rookie TE(s) drafted to displace.`
-        : "No clear successor.",
+        ? `${rostered(drafted.length, "rookie", p.team, "TE")}.`
+        : `No rookie ${p.team ?? "NFL"} TE is rostered in this league.`,
   });
   signals.push(
     buildOpportunitySignal({
@@ -529,9 +671,9 @@ function resolveAgingCliffTE(p: InflectionInputs): InflectionResolution {
     p_story_b: round2(pB),
     confidence_summary: confidenceSummary(signals),
     signals,
-    comparators: AGING_TE_COMPARATORS,
+    comparators: compsForLean(AGING_TE_COMPARATORS, pA, pB),
     headline: composeHeadline(p.player_name, "TE end-of-career risk window", pA, pB, "Continued TE1", "Cliff"),
-    league_chat_framing: composeChatFraming(p.player_name, pA, pB, "Continued TE1 production", "Cliff", AGING_TE_COMPARATORS, signals),
+    league_chat_framing: composeChatFraming(p.player_name, pA, pB, "Continued TE1 production", "Cliff", compsForLean(AGING_TE_COMPARATORS, pA, pB), signals),
   };
 }
 
@@ -569,10 +711,34 @@ function resolveAgingCliffQB(p: InflectionInputs): InflectionResolution {
     p_story_b: round2(priorB),
     confidence_summary: confidenceSummary(signals),
     signals,
-    comparators: AGING_QB_COMPARATORS,
+    comparators: compsForLean(AGING_QB_COMPARATORS, priorA, priorB),
     headline: composeHeadline(p.player_name, "QB end-of-career window", priorA, priorB, "Continued production", "Cliff"),
-    league_chat_framing: composeChatFraming(p.player_name, priorA, priorB, "Continued production", "Cliff", AGING_QB_COMPARATORS, signals),
+    league_chat_framing: composeChatFraming(p.player_name, priorA, priorB, "Continued production", "Cliff", compsForLean(AGING_QB_COMPARATORS, priorA, priorB), signals),
   };
+}
+
+/** "On IR", "Out", "Suspended": the reason a rookie has no games, from Sleeper's status. */
+function statusPhrase(status: string): string {
+  if (status === "IR" || status === "PUP" || status === "NA") return `On ${status}`;
+  if (status === "COV") return "On the COVID list";
+  return status;
+}
+
+function rookieSeasonLine(
+  season: NonNullable<InflectionInputs["rookie_season"]>,
+  injuryStatus?: string | null,
+): string {
+  if (season.games_played <= 0 || season.ppg == null) {
+    return injuryStatus && UNAVAILABLE_STATUSES.has(injuryStatus)
+      ? `${statusPhrase(injuryStatus)}, no games played this season.`
+      : "No games played this season yet.";
+  }
+  // "this season" names the window: every NFL game he played, on any
+  // roster. Coach's lineup rate (lineup_call ppg_basis) counts only his
+  // weeks for the user's roster, a different number (Malachi Fields, 7.4
+  // here vs 4.4 there, 2026-12-15).
+  const base = `Averaging ${season.ppg.toFixed(1)} ${season.scoring_label} points a game over ${season.games_played} ${season.games_played === 1 ? "game" : "games"} this season`;
+  return season.role_line ? `${base}; ${season.role_line}.` : `${base}.`;
 }
 
 function resolveRookieDebut(p: InflectionInputs): InflectionResolution {
@@ -580,18 +746,7 @@ function resolveRookieDebut(p: InflectionInputs): InflectionResolution {
 
   const pick = p.draft_pick_overall;
   if (pick != null) {
-    let direction: InflectionSignal["direction"];
-    let observation: string;
-    if (pick <= 15) {
-      direction = "story_a";
-      observation = `Drafted at pick ${pick} (top-15; high hit-rate tier).`;
-    } else if (pick <= 50) {
-      direction = "neutral";
-      observation = `Drafted at pick ${pick} (top-50; moderate tier).`;
-    } else {
-      direction = "story_b";
-      observation = `Drafted at pick ${pick} (Day 3 tier; lower hit rate).`;
-    }
+    const { direction, observation } = draftCapitalRead(pick);
     signals.push({
       name: "Draft capital",
       description: "Where the player was drafted; hit rates step down by round.",
@@ -616,21 +771,7 @@ function resolveRookieDebut(p: InflectionInputs): InflectionResolution {
       other.years_exp != null &&
       other.years_exp >= 1,
   );
-  let direction: InflectionSignal["direction"];
-  let observation: string;
-  if (established.length === 0) {
-    direction = "story_a";
-    observation = "No established players ahead at position; clear path to volume.";
-  } else if (established.length === 1) {
-    direction = "neutral";
-    observation = "1 established player ahead; clear secondary role.";
-  } else if (established.length === 2) {
-    direction = "neutral";
-    observation = "2 established players ahead; competitive secondary.";
-  } else {
-    direction = "story_b";
-    observation = `${established.length} established players ahead; crowded room limits Year-1 ceiling.`;
-  }
+  const { direction, observation } = roomRead(p.position, established.length);
   signals.push({
     name: "Position-room saturation",
     description: "Count of established players ahead at the same position on the team.",
@@ -641,17 +782,21 @@ function resolveRookieDebut(p: InflectionInputs): InflectionResolution {
   });
 
   signals.push({
-    name: p.position === "RB" ? "OL run-block grade" : "QB tier",
+    name: p.position === "RB" ? "OL run-block grade" : p.position === "QB" ? "Supporting cast" : "QB tier",
     description:
       p.position === "RB"
         ? "OL grade strongly correlates with rookie RB Year-1 output."
-        : "QB quality strongly correlates with rookie WR/TE Year-1 output.",
+        : p.position === "QB"
+          ? "Supporting cast and line quality shape a rookie QB's Year-1 output."
+          : "QB quality strongly correlates with rookie WR/TE Year-1 output.",
     confidence: "validated",
     direction: "data_missing",
     observation:
       p.position === "RB"
         ? "PFF OL run-block grade queued for v2 ingestion."
-        : "QB tier classification queued for v2.",
+        : p.position === "QB"
+          ? "Supporting cast classification queued for v2."
+          : "QB tier classification queued for v2.",
   });
 
   signals.push({
@@ -662,18 +807,91 @@ function resolveRookieDebut(p: InflectionInputs): InflectionResolution {
     observation: "Scheme tag for receiving / rushing scheme queued for v2.",
   });
 
-  const { pA, pB } = blendPrior(0.35, signals, 0.5);
+  const pre = blendPrior(0.35, signals, 0.5);
+  const season = p.rookie_season ?? null;
+  // In season his own production moves the split (productionSplit); the
+  // preseason split stays as provenance.
+  const prod = season ? productionSplit(season, p.position, pre.pA) : null;
+  if (season) {
+    // The preseason split above read the room by head count; once he has
+    // played, the card says what the room has done to his snaps.
+    const now = roomReadInSeason(p.position, established.length, season.snap_share_in_games);
+    const i = signals.findIndex((s) => s.name === "Position-room saturation");
+    if (now && i >= 0) {
+      signals[i] = {
+        ...signals[i],
+        description: "Established players at his position on the team, against his snap share this season.",
+        direction: now.direction,
+        observation: now.observation,
+      };
+    }
+  }
+  if (prod && season) {
+    const lineText =
+      season.line_ppg != null && season.line_slots != null && season.ppg != null
+        ? `; ${fmt1(season.ppg)} against a startable line of ${fmt1(season.line_ppg)} (the ${ordinalOf(season.line_slots)} best rostered ${p.position})`
+        : "";
+    signals.push({
+      name: "This season's production",
+      description: "Points a game against this league's startable line at his position, and his place among its rostered rookies.",
+      confidence: "partial",
+      direction: prod.pProd >= 2 / 3 ? "story_a" : prod.pProd <= 1 / 3 ? "story_b" : "neutral",
+      observation:
+        season.games_played <= 0 || season.ppg == null
+          ? (season.games_left ?? 0) >= 3
+            ? "No games played yet this season."
+            : `No games played this season, so his season cannot reach the 3 games a breakout needs${season.line_ppg != null && season.line_slots != null ? ` (startable line ${fmt1(season.line_ppg)}, the ${ordinalOf(season.line_slots)} best rostered ${p.position})` : ""}.`
+          : season.rank_line
+            ? `${season.rank_line}${lineText}.`
+            : `${fmt1(season.ppg)} ${season.scoring_label} points a game${lineText.replace(/^; [\d.]+/, "")}.`,
+    });
+  }
+  const pA = prod ? prod.pA : pre.pA;
+  const pB = 1 - pA;
+  // Comparators are keyed by the rookie's own position and draft tier; a
+  // position or tier with none curated shows none (never the WR list).
+  const rookieComps = compsForLean(rookieComparatorsFor(p.position, p.draft_pick_overall), pA, pB);
+  const preSplit = splitPcts(pre.pA, pre.pB);
+  const nowSplit = splitPcts(pA, pB);
+  const inSeasonRead = season
+    ? {
+        games_played: season.games_played,
+        line: rookieSeasonLine(season, p.injury_status),
+        rank_line: season.rank_line,
+        preseason_read: `Preseason read: ${preSplit.a}% Year-1 breakout, ${preSplit.b}% slow start / bust.`,
+        current_read: prod
+          ? `Read now, counting his season: ${nowSplit.a}% Year-1 breakout, ${nowSplit.b}% slow start / bust.`
+          : null,
+      }
+    : undefined;
+  if (inSeasonRead) {
+    return {
+      window: "rookie_debut",
+      story_a_label: "Year-1 breakout",
+      story_b_label: "Slow start / bust",
+      p_story_a: round2(pA),
+      p_story_b: round2(pB),
+      confidence_summary: confidenceSummary(signals, { hideMissing: true }),
+      signals,
+      comparators: rookieComps,
+      comparator_group: rookieGroupLabel(p.position, p.draft_pick_overall),
+      in_season_read: inSeasonRead,
+      headline: `${p.player_name} rookie season: ${inSeasonRead.line}${inSeasonRead.rank_line ? ` ${inSeasonRead.rank_line}.` : ""}${inSeasonRead.current_read ? ` ${inSeasonRead.current_read}` : ""} ${inSeasonRead.preseason_read}`,
+      league_chat_framing: `${p.player_name}: ${inSeasonRead.line}${inSeasonRead.rank_line ? ` ${inSeasonRead.rank_line}.` : ""}${inSeasonRead.current_read ? ` ${inSeasonRead.current_read}` : ""} ${inSeasonRead.preseason_read} What would change the read: a change in his snap share or target volume.`,
+    };
+  }
   return {
     window: "rookie_debut",
     story_a_label: "Year-1 breakout",
     story_b_label: "Slow start / bust",
     p_story_a: round2(pA),
     p_story_b: round2(pB),
-    confidence_summary: confidenceSummary(signals),
+    confidence_summary: confidenceSummary(signals, { hideMissing: true }),
     signals,
-    comparators: ROOKIE_COMPARATORS,
+    comparators: rookieComps,
+    comparator_group: rookieGroupLabel(p.position, p.draft_pick_overall),
     headline: composeHeadline(p.player_name, "Rookie debut window", pA, pB, "Year-1 breakout", "Slow start / bust"),
-    league_chat_framing: composeChatFraming(p.player_name, pA, pB, "Year-1 breakout", "Slow start / bust", ROOKIE_COMPARATORS, signals),
+    league_chat_framing: composeChatFraming(p.player_name, pA, pB, "Year-1 breakout", "Slow start / bust", rookieComps, signals),
   };
 }
 
@@ -733,9 +951,9 @@ function resolvePostInjury(p: InflectionInputs): InflectionResolution {
     p_story_b: round2(priorB),
     confidence_summary: confidenceSummary(signals),
     signals,
-    comparators: POST_INJURY_COMPARATORS,
+    comparators: compsForLean(POST_INJURY_COMPARATORS, priorA, priorB),
     headline: composeHeadline(p.player_name, "Post-major-injury return window", priorA, priorB, "Full return", "Diminished return"),
-    league_chat_framing: composeChatFraming(p.player_name, priorA, priorB, "Full return", "Diminished return", POST_INJURY_COMPARATORS, signals),
+    league_chat_framing: composeChatFraming(p.player_name, priorA, priorB, "Full return", "Diminished return", compsForLean(POST_INJURY_COMPARATORS, priorA, priorB), signals),
   };
 }
 

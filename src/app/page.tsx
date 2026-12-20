@@ -3,6 +3,7 @@ import { SiteNav } from "@/components/site-nav";
 import { Hero } from "@/components/landing/hero";
 import {
   AnalystsSection,
+  BuildsSection,
   FinalCta,
   GameDaySection,
   HonestySection,
@@ -80,6 +81,7 @@ export default async function HomePage({
       ) : (
       <main className="flex-1">
         <Hero shortPhoneSub={flagOn("landing_hero_short_sub", "homepage")} arm={arm} />
+        <BuildsSection />
         <GameDaySection />
         <TuesdaySection />
         <AnalystsSection />

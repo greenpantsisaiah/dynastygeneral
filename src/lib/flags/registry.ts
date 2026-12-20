@@ -20,6 +20,15 @@
 import type { FlagDefinition } from "./evaluate";
 
 export const FLAGS = {
+  welcome_wr_research: {
+    description:
+      "Welcome email research cards on receivers: the WR peak-age strip (claim C-071) and WR top-12 rates by NFL round (C-072). Isaiah approved both 2026-12-19 (decision card), so it is on; FLAG_OVERRIDES=welcome_wr_research=off is the kill switch. Delete the flag and PENDING_RESEARCH once the lines have run clean for a week.",
+    owner: "claims-steward",
+    created: "2026-12-19",
+    expires: "2027-02-28",
+    variants: ["off", "on"],
+    rollout: [100],
+  },
   weekly_brief_email: {
     description:
       "Tuesday brief email to every account: contend-or-sell verdict per league; Pro adds who to sell to. Bulk send is red tier: Isaiah approves the first send.",
@@ -97,6 +106,15 @@ export const FLAGS = {
     // FLAG_OVERRIDES=coach_state_cache=on shows cache_read > 0 on a
     // follow-up turn. Then raise rollout to 100.
     rollout: [0],
+  },
+  meta_pixel: {
+    description:
+      "Meta pixel 978477101809251 on public pages only (AD_TRACKED_PATHS in src/lib/ads/meta-pixel.ts): PageView plus CompleteRegistration on a new account, no parameters, automatic configuration off, opt-out cookie and Global Privacy Control honored. Builds the website-visitor retargeting audience and lets ads optimize for signups. Isaiah decision card 2026-12-11 ('Add the Meta pixel to the public site now?' Yes). Kill switch: FLAG_OVERRIDES=meta_pixel=off.",
+    owner: "growth",
+    created: "2026-12-11",
+    expires: "2027-06-30",
+    variants: ["off", "on"],
+    rollout: [100],
   },
   founder_pro_offer: {
     description:

@@ -21,7 +21,7 @@
  *   - a unique surname still shortens (OR7: no word-count regression).
  */
 import { readFileSync } from "node:fs";
-import { loadRealLeagueSnapshot, type RealLeagueSnapshot } from "./fixtures/real-leagues/load";
+import { loadRegularSeasonSnapshot, type RealLeagueSnapshot } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
 import { bareSurname, INITIAL_GAP, shortNamer, surnameKey } from "../src/lib/players/short-name";
 /** Test literals read "L. Allen Jr."; the namer joins the initial with a no-break space. */
@@ -74,7 +74,7 @@ async function main() {
   check("Dynasty Disasters: LeQuint Allen Jr. beside Josh Allen is L. Allen Jr.", shortNamer(["LeQuint Allen Jr.", "Josh Allen"])("LeQuint Allen Jr.") === ini("L. Allen Jr."));
   check("the initial never wraps apart from the surname (no-break space)", shortNamer(["LeQuint Allen Jr.", "Josh Allen"])("LeQuint Allen Jr.").includes(`L.${INITIAL_GAP}Allen`));
 
-  const base = loadRealLeagueSnapshot("izzydabomb", { allowStale: true });
+  const base = loadRegularSeasonSnapshot();
   const ns = base.nfl_state as { season: string; week: number };
   const { parseNflSchedule } = await import("../src/lib/email/game-day/schedule");
   const schedule = parseNflSchedule(readFileSync("evals/fixtures/real-leagues/nflverse-games-2026.csv", "utf8"), ns.season, ns.week);
@@ -129,16 +129,21 @@ async function main() {
   console.log("\nDana's line replayed on this roster (Javonte Williams out, Jameson Williams a game-time call)");
   // The snapshot week has no Williams move, so the reported week-14 line is rebuilt from this roster's own
   // fix shapes: Javonte Williams can't play (Jordan Mason fills), Jameson Williams is Questionable at FLEX.
-  const gt = l.fixes.find((f) => f.kind === "game_time" && f.starter && f.replacement && f.inactives);
-  check("the roster has a game-time fix to replay from", !!gt);
+  // The fix shape comes from this roster when it has a game-time call, else from any league on izzydabomb's
+  // snapshot (the names are replaced below, so only the shape is reused). The Dec 12 refresh left this roster
+  // with none, which silently retired the replay; the fallback keeps it running on every refresh.
+  const isGt = (f: League["fixes"][number]) => f.kind === "game_time" && !!f.starter && !!f.replacement && !!f.inactives;
+  const gt = l.fixes.find(isGt) ?? (await load(base, "izzydabomb")).panel.leagues.flatMap((x) => x.fixes).find(isGt);
+  check("a game-time fix shape to replay from (this roster, else izzydabomb's snapshot)", !!gt);
   if (gt) {
     const thu = new Date("2026-12-11T01:15:00Z");
     const kincaid = roster.find((n) => /Kincaid/.test(n)) ?? gt.replacement!.name;
+    // Two different players: distinct ids, so a move benching Javonte never reads as benching Jameson (#681 keys that by id).
     const dana: League = {
       ...l,
       swaps: [], roleHolds: [], matchups: [],
       fixes: [
-        { kind: "cant_play", slot: "RB", starter: { ...gt.starter!, name: "Javonte Williams", injury: "Out", kickoff: { ...gt.starter!.kickoff!, at: thu } }, replacement: { ...gt.replacement! }, lock: thu, inactives: undefined, startFallback: undefined, earlyCall: null },
+        { kind: "cant_play", slot: "RB", starter: { ...gt.starter!, id: `${gt.starter!.id}-javonte`, name: "Javonte Williams", injury: "Out", kickoff: { ...gt.starter!.kickoff!, at: thu } }, replacement: { ...gt.replacement! }, lock: thu, inactives: undefined, startFallback: undefined, earlyCall: null },
         { ...gt, slot: "FLEX", starter: { ...gt.starter!, name: "Jameson Williams" }, replacement: { ...gt.replacement!, name: kincaid } },
       ],
     };

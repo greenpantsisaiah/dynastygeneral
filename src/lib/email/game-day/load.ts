@@ -8,8 +8,9 @@
 import { getLeagueUsers, getLeaguesForUser, getLosersBracket, getMatchups, getRosters, getUserByUsername, getWinnersBracket } from "@/lib/sleeper";
 import { isRosterOwnedBy } from "@/lib/sleeper/roster-identity";
 import { playoffStatus } from "@/lib/sleeper/playoff-status";
+import { loadPlayoffOdds, teamPlayoffOdds } from "@/lib/strategy/verdict/playoff-odds";
 import { fetchSeasonMatchups, loadSimPlayers, playoffSettings } from "@/lib/strategy/verdict/load";
-import { buildLeagueLineup, type FreeAgentCandidate, type LeagueLineup, type LineupPanel } from "./lineup";
+import { buildLeagueLineup, type FreeAgentCandidate, type LeagueLineup, type LineupPanel, type PlayoffTeamOdds } from "./lineup";
 import { resolveDraftState } from "@/lib/sleeper/draft-state";
 import { buildLeagueContext } from "@/lib/engine/league-context";
 import { loadWaiverPool } from "@/lib/email/trade-desk/waiver-pool";
@@ -18,6 +19,8 @@ import { fetchNflSchedule, type WeekSchedule } from "./schedule";
 import { tradeWindow } from "@/lib/strategy/verdict/trade-window";
 import { buildFormatRulesFromSnapshot } from "@/lib/engine/llm-contract";
 import type { TradeState } from "./moves";
+import { loadClaimAddsForUsername } from "@/lib/decisions/emailed-claims";
+import { leagueUserNames } from "@/lib/email/trade-desk/lint";
 
 /** Who rosters what in one league, so an emailed claim is shown only while it can still be made (claimStillOpen). */
 export interface LeagueRosterState {
@@ -36,10 +39,15 @@ export async function loadLineupPanel(args: {
   logTag: string;
   /** Read only this league (the per-league lineup page); the user must be in it. */
   onlyLeagueId?: string;
+  /** The last brief's claim adds by league; read from the send ledger when absent (loadClaimAddsForUsername). */
+  claimAdds?: Map<string, string[]>;
 }): Promise<{ panel: LineupPanel; userNames: string[]; tradeStates: TradeState[]; rosterStates: LeagueRosterState[] } | { error: string }> {
   const su = await getUserByUsername(args.username);
   if (!su) return { error: "Sleeper user not found" };
-  const schedule = args.schedule ?? (await fetchNflSchedule(args.season, args.week));
+  const [schedule, claimAdds] = await Promise.all([
+    args.schedule ? Promise.resolve(args.schedule) : fetchNflSchedule(args.season, args.week),
+    args.claimAdds ? Promise.resolve(args.claimAdds) : loadClaimAddsForUsername(args.username, args.now),
+  ]);
   if (!schedule) return { error: "NFL schedule unavailable" };
   const leagues: LeagueLineup[] = [];
   const skipped: LineupPanel["skipped"] = [];
@@ -52,7 +60,7 @@ export async function loadLineupPanel(args: {
     userNames.add(name);
     try {
       const [rosters, users, matchupsByWeek] = await Promise.all([getRosters(lg.league_id), getLeagueUsers(lg.league_id), fetchSeasonMatchups(lg)]);
-      for (const u of users) if (u.display_name) userNames.add(u.display_name);
+      for (const n of leagueUserNames(users)) userNames.add(n);
       const myRoster = rosters.find((r) => isRosterOwnedBy(r, su.user_id));
       rosterStates.push({
         leagueId: lg.league_id,
@@ -73,6 +81,7 @@ export async function loadLineupPanel(args: {
       const ps = playoffSettings(lg);
       // Fantasy playoff weeks: who is still playing comes from the bracket.
       let playoff = null;
+      let playoffOdds: PlayoffTeamOdds | null = null;
       if (args.week >= ps.playoffWeekStart) {
         const mine = rosters.find((r) => isRosterOwnedBy(r, su.user_id));
         const [winners, losers, weekRows] = await Promise.all([getWinnersBracket(lg.league_id), getLosersBracket(lg.league_id), getMatchups(lg.league_id, args.week)]);
@@ -88,6 +97,11 @@ export async function loadLineupPanel(args: {
               losers,
             })
           : null;
+        // Title and game odds off the live bracket: the brief's loader and inputs (#324), so the two print the same numbers.
+        if (mine && (playoff?.kind === "alive" || playoff?.kind === "bye")) {
+          const po = await loadPlayoffOdds({ league: lg, rosters, firstUnplayedWeek: args.week, track: mine.roster_id, matchupsByWeek, playersMap: players, winners });
+          playoffOdds = teamPlayoffOdds(po, { rosterId: mine.roster_id, aheadWeek: args.week });
+        }
       }
       // The free agent a hole with no bench fit names: the brief's waiver
       // pool, so the email and the lineup page agree on the pickup. A failed
@@ -112,9 +126,11 @@ export async function loadLineupPanel(args: {
       }
       const res = buildLeagueLineup({
         freeAgents,
+        claimAdds: claimAdds.get(lg.league_id) ?? [],
         statsByWeek,
         projections,
         playoff,
+        playoffOdds,
         input: { league: lg, rosters, users, matchupsByWeek },
         sleeperUserId: su.user_id,
         week: args.week,

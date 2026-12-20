@@ -157,10 +157,23 @@ console.log("\n6. Season results outrank roster value (ad funnel audit 2026-12-0
   const banned = /(mid-pack|near the top) now/;
   for (const [label, rank] of [["mid-pack value", 6], ["top-3 value", 2], ["top-half value", 5]] as const) {
     const out = classifyRosterPosture({ snap: midSnap, myRosterId: 1, myCurrentValueRank: rank, totalTeams: 12, season: { title_pct: 0.001, teams: 12, playoff_pct: 0.004 } });
-    check(`out of the playoff race (${label}): never "${banned.source}"`, !banned.test(out.headline) && /out of the playoff race now/.test(out.headline), out.headline);
-    check(`out of the playoff race (${label}): the signal says the season is decided, with the printed odds`, out.signals.some((x) => /season is decided: under 2% to make the playoffs/.test(x)), out.signals.join(" | "));
     const before = classifyRosterPosture({ snap: midSnap, myRosterId: 1, myCurrentValueRank: rank, totalTeams: 12 });
-    check(`out of the playoff race (${label}): the plan (category) stays the multi-year read`, out.category === before.category, `${before.category} -> ${out.category}`);
+    // Middle with top-half picks reads Patient build once the season is
+    // decided (Dec 16 customer seats: a 0-14 team holding the 1.01 read
+    // "Middle ... no plan to be on or off"); every other plan keeps the
+    // multi-year read and says the season is decided in its headline.
+    const toBuild = before.category === "balanced" && (before.future_capital.league_rank ?? 99) <= 6;
+    check(`out of the playoff race (${label}): never "${banned.source}"`, !banned.test(out.headline) && (toBuild || /out of the playoff race now/.test(out.headline)), out.headline);
+    check(`out of the playoff race (${label}): the signal says the season is decided, with the printed odds`, out.signals.some((x) => /season is decided: under 2% to make the playoffs/.test(x)), out.signals.join(" | "));
+    check(`out of the playoff race (${label}): ${toBuild ? "Middle with top-half picks reads Patient build, with the season as the reason" : "the plan (category) stays the multi-year read"}`, toBuild ? out.category === "rebuilder" && /^this season is decided \(under 2% to make the playoffs\) and you are \d+(st|nd|rd|th) in future picks, so the plan is next season$/.test(out.season_reason ?? "") : out.category === before.category, `${before.category} -> ${out.category} (${out.season_reason})`);
+  }
+  // Middle with bottom-half picks stays Middle when out of the race: a
+  // top-half roster with thin picks has no case for a sell-off.
+  {
+    const thinPicks = s12;
+    const before = classifyRosterPosture({ snap: thinPicks, myRosterId: 1, myCurrentValueRank: 5, totalTeams: 12 });
+    const out = classifyRosterPosture({ snap: thinPicks, myRosterId: 1, myCurrentValueRank: 5, totalTeams: 12, season: { bracket: "eliminated" } });
+    check("out of the race, Middle with bottom-half picks stays Middle", before.category === "balanced" && out.category === "balanced", `${before.category} (picks rank ${before.future_capital.league_rank}) -> ${out.category}`);
   }
   const bubble = classifyRosterPosture({ snap: midSnap, myRosterId: 1, myCurrentValueRank: 6, totalTeams: 12, season: { title_pct: 0.03, teams: 12, playoff_pct: 0.3 } });
   check("still in the playoff race (30%): keeps the roster value read", /mid-pack now/.test(bubble.headline) && !bubble.signals.some((x) => /decided/.test(x)), bubble.headline);
@@ -169,7 +182,7 @@ console.log("\n6. Season results outrank roster value (ad funnel audit 2026-12-0
   check("playoff odds printed as under 5%: not called out of the race", !/out of the playoff race/.test(edge.headline), edge.headline);
   for (const kind of ["eliminated", "consolation"] as const) {
     const p = classifyRosterPosture({ snap: midSnap, myRosterId: 1, myCurrentValueRank: 6, totalTeams: 12, season: { bracket: kind } });
-    check(`playoffs, ${kind}, mid-pack value: "out of the title race now"`, !banned.test(p.headline) && /out of the title race now/.test(p.headline), p.headline);
+    check(`playoffs, ${kind}, mid-pack value: never mid-pack now`, !banned.test(p.headline) && (p.category === "rebuilder" ? /^this season is decided \(out of the title bracket\) and you are \d+(st|nd|rd|th) in future picks, so the plan is next season$/.test(p.season_reason ?? "") && p.season_decided === true : /out of the title race now/.test(p.headline)), `${p.category}: ${p.headline}`);
   }
   check("postureSeason carries the verdict's playoff odds", (postureSeason({ verdict: { odds: { title_pct: 0.01, playoff_pct: 0.003 } } as never, teams: 12 }) as { playoff_pct?: number } | null)?.playoff_pct === 0.003);
 
@@ -178,5 +191,60 @@ console.log("\n6. Season results outrank roster value (ad funnel audit 2026-12-0
   check("postureSeason: unknown bracket gives nothing", postureSeason({ verdict: null, teams: 12, bracket: { kind: "unknown", round: 1, opponentRosterId: null, final: false } }) === null);
 }
 
-console.log(`\n${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);
+// Every sentence of every tile line starts with a capital, on the real-league snapshot (design-qa on #692:
+// 12 Man. printed "Title window opens 2028. thin at RB ..." when the weakest room led the sentence).
+// Synthetic shapes first (each phrase that can lead), then every real league through the welcome path.
+console.log("\n7. Capitalization: whatever phrase leads");
+{
+  const base: LeagueCharacter = { ...red, strongest: null, weakest: null };
+  const shapes: Array<[string, LeagueCharacter]> = [
+    ["weakest room only", { ...base, weakest: { position: "RB", rank: 10, total: 12 } }],
+    ["strongest room only", { ...base, strongest: { position: "WR", rank: 2, total: 10 } }],
+    ["standing only", base],
+    ["both rooms", red],
+  ];
+  const startsEachSentence = (t: string) => t.split(/(?<=\.) /).every((x) => /^[A-Z0-9]/.test(x));
+  for (const [name, c] of shapes) {
+    const line = characterLine(c) ?? "";
+    check(`${name}: every sentence starts with a capital`, startsEachSentence(line), line);
+    check(`${name}: dynasty headline then sentence`, startsEachSentence(characterLine({ ...c, kind: "dynasty", posture: dyn.posture }) ?? ""), characterLine({ ...c, kind: "dynasty", posture: dyn.posture }) ?? "");
+  }
+}
+
+async function realSnapshotCaps() {
+  const { listRealLeagueSnapshots, loadRealLeagueSnapshot } = await import("./fixtures/real-leagues/load");
+  const { installSnapshotFetch } = await import("../scripts/lib/snapshot-replay");
+  const { buildWelcomeBrief } = await import("../src/lib/email/welcome-send");
+  const origError = console.error;
+  const origWarn = console.warn;
+  console.error = () => {};
+  console.warn = () => {};
+  const rows: Array<[string, string]> = [];
+  for (const username of listRealLeagueSnapshots()) {
+    const snapshot = loadRealLeagueSnapshot(username, { allowStale: true });
+    const restore = installSnapshotFetch(snapshot);
+    try {
+      const b = await buildWelcomeBrief({
+        username, displayName: snapshot.user.display_name, tier: "pro", appUrl: "https://dynastygeneral.app",
+        unsubscribeUrl: "https://dynastygeneral.app/api/email/unsubscribe?u=x", mailingAddress: "1 Sample Street, Chicago, IL",
+        logTag: "eval", now: new Date(snapshot.captured_at),
+      });
+      if ("error" in b) continue;
+      for (const t of b.tiles) if (t.note) rows.push([`${username} / ${t.leagueName}`, t.note]);
+    } finally {
+      restore();
+    }
+  }
+  console.error = origError;
+  console.warn = origWarn;
+  check("real leagues: at least one tile line read", rows.length > 0, `${rows.length}`);
+  for (const [who, note] of rows) {
+    const bad = note.split(/(?<=\.) /).filter((x) => !/^[A-Z0-9]/.test(x));
+    check(`real ${who}: every tile sentence starts with a capital`, bad.length === 0, bad.join(" | "));
+  }
+}
+
+realSnapshotCaps().then(() => {
+  console.log(`\n${passed} passed, ${failed} failed`);
+  if (failed > 0) process.exit(1);
+});
