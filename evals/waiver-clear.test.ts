@@ -45,7 +45,9 @@ async function main() {
   check("dropped inside the clear period: still a claim after the run", held.addNow === false, String(held.addNow));
   check("the chip says when he clears", claimActionChip(held) === "On waivers until Fri Dec 25: claim him", claimActionChip(held) ?? "");
   const late = { ...held, addKickoff: { at: "2026-12-24T23:15:00Z", label: "Thu 5:15 PM CT" } };
-  check("clears after his game: the chip says he cannot start this week", /after his game: no start this week/.test(claimActionChip(late) ?? ""), claimActionChip(late) ?? "");
+  check("clears after his game: only a stash keeps him, and the chip says so with a verb", claimActionChip(late) === "On waivers until Fri Dec 25, after his game: claim him as a stash", claimActionChip(late) ?? "");
+  check("FAAB keeps the clear day (never only 'Bid: your call')", claimActionChip({ ...held, faab: true }) === "On waivers until Fri Dec 25: bid on him", claimActionChip({ ...held, faab: true }) ?? "");
+  check("FAAB late stash: bid verb with the clear day", claimActionChip({ ...late, faab: true }) === "On waivers until Fri Dec 25, after his game: bid on him as a stash", claimActionChip({ ...late, faab: true }) ?? "");
   check("once he has cleared, the claim is an add again", claimTiming({ ...base, onWaiversUntil: { at: "2026-12-24T13:00:00Z", label: "Thu Dec 24" } }, afterRun).addNow === true);
 
   console.log("\n3. The brief on the real-league snapshot");
@@ -121,6 +123,20 @@ async function main() {
     check(`${target}: ${lc.add.name} fills the emptied TE spot before the drop is read`, lc.reasonKind === "empty_slot");
     check(`${target}: ${lc.add.name} clears after his game, so no claim names him`, !(l2?.waivers ?? []).some((c) => c.add.id === lc.add.id), (l2?.waivers ?? []).map((c) => c.add.name).join(", "));
     check(`${target}: the empty spot still gets another free agent or a checked hold`, (l2?.waivers ?? []).some((c) => c.reasonKind === "empty_slot") || (l2?.waiverHolds?.length ?? 0) > 0, (l2?.waivers ?? []).map((c) => `${c.add.name} ${c.reasonKind}`).join(", "));
+    // Two late drops at the emptied position (design-qa on #956): the replacement clears after his game too, so
+    // the brief re-runs until no lineup claim names a late-clearing player.
+    const r2 = (l2?.waivers ?? []).find((c) => c.reasonKind === "empty_slot" && c.addKickoff);
+    if (r2) {
+      const s3 = JSON.parse(JSON.stringify(s1)) as typeof s1;
+      const e3 = s3.leagues.find((e) => e.league.league_id === lc.leagueId)! as unknown as { transactions: Record<string, unknown[]> };
+      const lateDrop = (k: { at: string }) => Date.parse(k.at) - clearOf(lc.leagueId) * 24 * H + H;
+      e3.transactions = { [String(ns.week)]: [tx(lc.add.id, dropAt, "drops"), tx(r2.add.id, lateDrop(r2.addKickoff!), "drops")] };
+      const l3 = (await run(s3)).find((l) => l.leagueId === lc.leagueId);
+      const isLate = (c: WaiverClaim) => !!c.onWaiversUntil && !!c.addKickoff && Date.parse(c.onWaiversUntil.at) > Date.parse(c.addKickoff.at);
+      const lineup = (c: WaiverClaim) => c.reasonKind === "empty_slot" || (c.reasonKind === "thin" && c.startsThisWeek === true);
+      check(`${target}: with ${lc.add.name} and ${r2.add.name} both late, neither is named`, !(l3?.waivers ?? []).some((c) => c.add.id === lc.add.id || c.add.id === r2.add.id), (l3?.waivers ?? []).map((c) => c.add.name).join(", "));
+      check(`${target}: no lineup claim clears after his game`, !(l3?.waivers ?? []).some((c) => lineup(c) && isLate(c)), (l3?.waivers ?? []).map((c) => `${c.add.name} ${c.reasonKind}`).join(", "));
+    } else check(`${target}: a replacement lineup claim exists to test two late drops`, false, (l2?.waivers ?? []).map((c) => `${c.add.name} ${c.reasonKind}`).join(", "));
   }
   check("a league in the snapshot replays the late lineup case", replayed);
   finish();

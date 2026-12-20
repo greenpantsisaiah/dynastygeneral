@@ -333,8 +333,11 @@ export function claimTiming<C extends Pick<WaiverClaim, "waiverDay" | "runsLabel
  */
 export function claimActionChip(c: Pick<WaiverClaim, "faab" | "addNow"> & Partial<Pick<WaiverClaim, "add" | "addKickoff" | "onWaiversUntil">>): string | null {
   if (!c.addNow && c.onWaiversUntil) {
-    if (c.addKickoff && Date.parse(c.onWaiversUntil.at) > Date.parse(c.addKickoff.at)) return `On waivers until ${c.onWaiversUntil.label}, after his game: no start this week`;
-    if (!c.faab) return `On waivers until ${c.onWaiversUntil.label}: claim him`;
+    // FAAB leagues keep the clear day too (design-qa on #956: 12 Man. read only "Bid: your call").
+    const verb = c.faab ? "bid on him" : "claim him";
+    // Clears after his game: only a stash keeps such a player (a lineup claim moves to the next free agent in build-brief).
+    if (c.addKickoff && Date.parse(c.onWaiversUntil.at) > Date.parse(c.addKickoff.at)) return `On waivers until ${c.onWaiversUntil.label}, after his game: ${verb} as a stash`;
+    return `On waivers until ${c.onWaiversUntil.label}: ${verb}`;
   }
   if (c.addNow) {
     return c.addKickoff && c.add?.team ? `Add by ${c.addKickoff.label}, ${c.add.team} kickoff` : "Free agent: add now";

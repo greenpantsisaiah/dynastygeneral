@@ -292,9 +292,15 @@ export async function buildBriefLeagues(args: {
           const lateForLineup = (c: WaiverClaim) =>
             !!c.onWaiversUntil && !!c.addKickoff && Date.parse(c.onWaiversUntil.at) > Date.parse(c.addKickoff.at) && (c.reasonKind === "empty_slot" || (c.reasonKind === "thin" && c.startsThisWeek === true));
           let holds: ClaimHold[] = [];
+          // Re-run until no lineup claim names a player who clears after his game: the next free agent at the
+          // emptied position can clear late too (design-qa on #956, Dynasty Disasters TE). Each pass blocks at
+          // least one more player, so the loop ends; the cap is the pool size.
+          const blocked = new Set<string>();
           waivers = mark(claimsFrom(pool, holds));
-          const blocked = new Set(waivers.filter(lateForLineup).map((c) => c.add.id));
-          if (blocked.size) {
+          for (let pass = 0; pass < pool.length; pass++) {
+            const late = waivers.filter(lateForLineup).map((c) => c.add.id).filter((id) => !blocked.has(id));
+            if (!late.length) break;
+            for (const id of late) blocked.add(id);
             holds = [];
             waivers = mark(claimsFrom(pool.filter((p) => !blocked.has(p.id)), holds));
           }
