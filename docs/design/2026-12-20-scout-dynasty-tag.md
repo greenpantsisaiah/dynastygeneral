@@ -1,6 +1,6 @@
 # Scout ad read counts real dynasty players
 
-Pillar: grow (signup funnel). Serves: the Dec 21 to 27 team-type message test is judged on real dynasty players, not every username typed (Isaiah, 2026-12-20: "use it to qualify if they even do dynasty fantasy").
+Pillar: signup-onboarding. Serves: the Dec 21 to 27 team-type message test is judged on real dynasty players, not every username typed (Isaiah, 2026-12-20: "use it to qualify if they even do dynasty fantasy").
 
 ## Change
 - `scout_result_view` carries one yes/no, `dynasty`: the scouted Sleeper username has at least one dynasty or keeper league (`res.leagues[].kind` from `loadLeagueScout`, already loaded for the page). No username, league id or name is sent or stored.
