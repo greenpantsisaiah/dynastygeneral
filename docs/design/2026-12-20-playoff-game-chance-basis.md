@@ -1,6 +1,6 @@
 # Design note: playoff game chance basis and the lineup read
 
-Pillars: game-day, weekly-brief, home, league-page, title-odds. Issue #861 (slice 3).
+Pillars: decision-engine, lineup-waivers, game-day-email, league-page. Issue #861 (slice 3).
 
 Purpose: a manager in a playoff week reads "55% to win this game" and decides whether to chase a lineup edge. That chance comes from season scoring strength, not from the lineups set this week. When the opponent starts a player Sleeper projects for 0 points, the printed chance overstates his side and nothing said so.
 
