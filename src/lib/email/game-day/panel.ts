@@ -173,13 +173,28 @@ function closeCallReason(c: CloseCall, l: LeagueLineup, opts: { chance?: boolean
 }
 /** The slot as a reader says it ("FLEX", "Superflex", "RB"). */
 export const slotName = (slot: string) => slotLabel(slot);
-/** The one-line close call on /home and in Coach: "Close call at FLEX: Cameron starts, Barkley on your bench is ahead 10.3 points expected to 8.5 (60%), your call." */
+/**
+ * The one-line close call on /home and in Coach: "Close call at FLEX: Cameron starts, Barkley on your bench is ahead 10.3 points expected to 8.5 (60%), your call."
+ * A tagged bench player prints the counted number the engine compared and closeCallReason's verdict: "Close call at FLEX: Cameron starts at 8.4 points
+ * expected, Barkley on your bench is Questionable: 10.8 if he plays, 7.6 counting a 7 in 10 chance he plays, so Cameron stays in."
+ */
 export function closeCallShort(c: CloseCall, l: LeagueLineup, nm: (n: string) => string = namerFor(l)): string {
   const slot = slotLabel(c.slot);
   const S = nm(c.starter.name), B = nm(c.bench.name);
   if (isCoinFlip(c) && c.playRate === 1) return `Close call at ${slot}: ${S} starts, ${B} on your bench, a coin flip (${fmt1(c.benchExp)} to ${fmt1(c.starterExp)} points expected), either is fine.`;
-  const ifPlays = c.playRate < 1 ? ` if he plays (${c.bench.injury})` : "";
-  return `Close call at ${slot}: ${S} starts, ${B} on your bench is ahead ${fmt1(c.benchExp)} points expected${ifPlays} to ${fmt1(c.starterExp)} (${closeCallPct(c)}), your call.`;
+  if (c.playRate < 1) {
+    // A tagged bench player: print the number the engine compared (benchCounted), and the same verdict as
+    // closeCallReason. "Ahead 10.2 if he plays to 5.5 (60%)" read the 60% as his play chance and hid the 7.1 the
+    // engine weighed; with a counted number under the starter's it called the bench player "ahead" while the
+    // email said the starter stays in (QA 2026-12-20, 12 Man. Gordon II vs Cameron).
+    const tens = Math.max(1, Math.round(c.playRate * 10));
+    const counted = `${B} on your bench is ${c.bench.injury}: ${fmt1(c.benchExp)} if he plays, ${fmt1(c.benchCounted)} counting a ${tens} in 10 chance he plays`;
+    const verdict = c.benchCounted < c.starterExp
+      ? `so ${S} stays in`
+      : isCoinFlip(c) ? "a coin flip, either is fine" : `${B} ahead ${closeCallPct(c)} of the time, your call`;
+    return `Close call at ${slot}: ${S} starts at ${fmt1(c.starterExp)} points expected, ${counted}, ${verdict}.`;
+  }
+  return `Close call at ${slot}: ${S} starts, ${B} on your bench is ahead ${fmt1(c.benchExp)} points expected to ${fmt1(c.starterExp)} (${closeCallPct(c)}), your call.`;
 }
 
 /** "at 3:25 PM" today, "Sun at 12:00 PM" on another day. */
