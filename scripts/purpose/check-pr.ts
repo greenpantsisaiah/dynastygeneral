@@ -88,9 +88,44 @@ export function wipExemption(body: string): string | null {
   return null;
 }
 
+/** Render paths nobody outside the authoring session can open (#803). */
+const LOCAL_RENDER = /^(?:file:\/\/)?\/(?:mnt|tmp)\//i;
+
+/**
+ * Image references in the PR body's "User-facing" section: markdown images,
+ * <img src>, and bare image paths or URLs. Returns [] when there is no such
+ * section.
+ */
+export function userFacingRenderRefs(body: string): string[] {
+  const lines = body.split(/\r?\n/);
+  const start = lines.findIndex((l) => /^#{1,6}\s*user-facing\b/i.test(l.trim()));
+  if (start < 0) return [];
+  const rest = lines.slice(start + 1);
+  const end = rest.findIndex((l) => /^#{1,6}\s/.test(l.trim()));
+  const section = (end < 0 ? rest : rest.slice(0, end)).join("\n");
+  const refs = new Set<string>();
+  for (const m of section.matchAll(/!\[[^\]]*\]\(\s*<?([^)\s>]+)>?[^)]*\)/g)) refs.add(m[1]);
+  for (const m of section.matchAll(/<img[^>]*\ssrc=["']([^"']+)["']/gi)) refs.add(m[1]);
+  for (const m of section.matchAll(/(?:https?:\/\/|file:\/\/|\/)[^\s)"'<>`]+\.(?:png|jpe?g|webp|gif)\b/gi)) refs.add(m[0]);
+  return [...refs];
+}
+
+/**
+ * A user-facing PR whose renders are only local paths reaches review unseen:
+ * the judge and the reviewer cannot open another session's /mnt or /tmp
+ * (#803: #794, #800, #801 were scored from the diff). Null when fine.
+ */
+export function localRenderError(body: string): string | null {
+  const refs = userFacingRenderRefs(body);
+  if (!refs.length || !refs.every((r) => LOCAL_RENDER.test(r))) return null;
+  return `The User-facing section cites renders only by local paths (${refs.slice(0, 3).join(", ")}${refs.length > 3 ? ", ..." : ""}), which no reviewer can open. Commit them under baseline/<issue>/ in this branch and link the GitHub URL, or upload them to a PR comment.`;
+}
+
 export function checkPr(input: PrCheckInput): PrCheckResult {
   const errors: string[] = [];
   const notes: string[] = [];
+  const renderErr = localRenderError(input.body);
+  if (renderErr) errors.push(renderErr);
   const touchedIds = new Set<string>();
   for (const f of input.changedFiles) for (const p of pillarsForFile(f)) touchedIds.add(p.id);
   const touched = PILLARS.filter((p) => touchedIds.has(p.id));

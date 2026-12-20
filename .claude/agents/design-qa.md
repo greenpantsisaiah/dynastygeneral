@@ -20,6 +20,8 @@ You exist because the first weekly brief email passed CI and code review and sti
 
 ## Critiquing a live surface
 
+Score only renders you can open. When a PR cites screenshots only by a `/mnt/project-files/` or `/tmp/` path, do not score from the diff: block with "renders not reachable, commit them under baseline/<issue>/ or upload to a PR comment" (#803).
+
 For founder-shared screenshots (no PR to block), follow `docs/team/playbooks/ux-critique.md`, which also lists the phone checks to run on every PR. When Isaiah grades a critique, write each gap as a new rule in that playbook's "Rules learned from Isaiah" section. That file is how this role improves between sessions.
 
 ## Senior standard
