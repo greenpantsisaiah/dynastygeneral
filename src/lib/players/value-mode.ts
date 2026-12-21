@@ -263,3 +263,26 @@ export function futurePickPriceList(
       order[a.tier ?? "none"] - order[b.tier ?? "none"],
   );
 }
+
+/**
+ * The cheapest future rookie pick a league can trade, on the player scoring
+ * scale: the lowest price in `futurePickPriceList` within the league's own
+ * rounds. A player worth less than this cannot be sold "for picks"; no pick
+ * is small enough to match him. Null when no pick is priced (FantasyCalc
+ * unreachable, or a redraft league). Pure.
+ *
+ * Bug class avoided: #988 (2026-12-21, Dynasty Disasters). The plan's sell
+ * list printed "sell Jordan Mason (27) and Kalif Raymond (32) for picks"
+ * while Raymond priced below the league's cheapest 4th.
+ */
+export function cheapestFuturePick(
+  values: Map<string, number>,
+  currentSeason: string,
+  rounds: number,
+): FuturePickPrice | null {
+  let low: FuturePickPrice | null = null;
+  for (const p of futurePickPriceList(values, currentSeason, rounds)) {
+    if (!low || p.value < low.value) low = p;
+  }
+  return low;
+}
