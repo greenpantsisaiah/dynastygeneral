@@ -52,6 +52,53 @@
               "Tiles crop well; the NEW and FEEDBACK pills covered content (fixed in PR #375)."
             ]
           }
+        },
+        {
+          "date": "2026-12-21",
+          "scorer": "weekly judge (sonnet, blind)",
+          "source": "scripts/render-home-week-from-snapshot.tsx izzydabomb (week 15 playoff snapshot), 390px full page and first screen, 1280px first screen",
+          "value": [
+            7,
+            "4 decisions: 2 lineup changes today and 2 waiver claims."
+          ],
+          "delight": [
+            4,
+            "Deep WR room (2nd of 10): a 9-5 playoff team, still in the title race."
+          ],
+          "scores": {
+            "P1": [
+              2,
+              "First: Start Rico Dowdle for Sione Vaki in Europa by 12:00 PM CT."
+            ],
+            "P2": [
+              2,
+              "Imaginary Football Redraft 30% WIN IT ALL"
+            ],
+            "P3": [
+              0,
+              "WEEK 15 IN PROGRESS · WEEK 14 FINAL"
+            ],
+            "P4": [
+              1,
+              "30% WIN IT ALL"
+            ],
+            "P5": [
+              2,
+              "Deep RB room (2nd of 12): a 12-2 playoff team, still in the title race."
+            ],
+            "P6": [
+              1,
+              "All three analysts agree."
+            ],
+            "P7": [
+              1,
+              "Make 1 change: start Rico Dowdle for Sione Vaki by 12:00 PM CT."
+            ],
+            "P8": [
+              1,
+              "30% WIN IT ALL"
+            ]
+          }
         }
       ]
     },
@@ -94,6 +141,53 @@
             "P8": [
               0,
               "The NEW and FEEDBACK pills covered the season card (fixed in PR #375)."
+            ]
+          }
+        },
+        {
+          "date": "2026-12-21",
+          "scorer": "weekly judge (sonnet, blind)",
+          "source": "scripts/render-league-week-from-snapshot.tsx izzydabomb, this-week section of Dynasty Disasters and 12 Man., 390px and 1280px",
+          "value": [
+            6,
+            "Make 1 change: start Adonai Mitchell over Mike Washington Jr. by Sun 3:05 PM CT."
+          ],
+          "delight": [
+            3,
+            "Add Reggie Virgil, drop Isaiah Williams."
+          ],
+          "scores": {
+            "P1": [
+              2,
+              "Make 1 change: start Adonai Mitchell over Mike Washington Jr. by Sun 3:05 PM CT."
+            ],
+            "P2": [
+              1,
+              "\"Waivers run daily\": the lineup and claim cards carry the data, but the section has no table or chart of the league itself."
+            ],
+            "P3": [
+              0,
+              "WEEK 15 LINEUP · LOCKS SUN 3:05 PM"
+            ],
+            "P4": [
+              0,
+              "Reggie Virgil is worth 6 value points on the 0-100 value scale to Isaiah Williams's under 1."
+            ],
+            "P5": [
+              0,
+              "Jayden Higgins is on IR, but you still have 9 healthy WRs for 3 starting spots, so Reggie Virgil is a value stash, not a lineup fix."
+            ],
+            "P6": [
+              1,
+              "All three analysts agree."
+            ],
+            "P7": [
+              1,
+              "Colston Loveland is Out, but you still have 2 healthy TEs for 1 starting spot, so Mark Andrews is a value stash, not a lineup fix."
+            ],
+            "P8": [
+              1,
+              "Add Reggie Virgil, drop Isaiah Williams."
             ]
           }
         }
@@ -140,6 +234,53 @@
               "No card crops into a shareable image."
             ]
           }
+        },
+        {
+          "date": "2026-12-21",
+          "scorer": "weekly judge (sonnet, blind)",
+          "source": "scripts/render-brief-from-snapshot.ts izzydabomb (week 15 playoff snapshot), 390px full page and first screen, 1280px first screen",
+          "value": [
+            5,
+            "Title still in reach in 3 of your 8 leagues."
+          ],
+          "delight": [
+            3,
+            "Week 15 is a playoff week in all 8 leagues. The table shows each bracket game."
+          ],
+          "scores": {
+            "P1": [
+              1,
+              "Title still in reach in 3 of your 8 leagues."
+            ],
+            "P2": [
+              2,
+              "Week 15: alive in 2 leagues, on a bye in 1, a consolation game in 4."
+            ],
+            "P3": [
+              0,
+              "Week 14 had no game-day calls to grade. Grading starts with Saturday's game-day email (Dec 19) and shows here the Tuesday after."
+            ],
+            "P4": [
+              1,
+              "Of the 4 teams still alive, you have the 2nd-best title chance; yardmaster9000 has the best."
+            ],
+            "P5": [
+              2,
+              "Strongest room: WR, 2nd of 10. Thinnest: QB, 8th of 10."
+            ],
+            "P6": [
+              1,
+              "All three analysts agree."
+            ],
+            "P7": [
+              0,
+              "Tank means bottom 3 in roster value with future picks in the bottom half, or the bottom third in both roster value and future picks, and you are 8th of 10 in roster value and 9th in picks."
+            ],
+            "P8": [
+              1,
+              "Youngest core: 12 Man. (24.0 years). Oldest: The Final Countdown (25.9 years)."
+            ]
+          }
         }
       ]
     },
@@ -182,6 +323,53 @@
             "P8": [
               0,
               "The pills covered the answer (fixed in PR #375); a long reply in a scroll box does not crop into an image."
+            ]
+          }
+        },
+        {
+          "date": "2026-12-21",
+          "scorer": "weekly judge (sonnet, blind)",
+          "source": "docs/team/coach-quality/runs/2026-12-15.jsonl, 8 Coach replies (r015 to r024 trade rows, prompt a1c1e7bf71c3)",
+          "value": [
+            4,
+            "Throw in a 2027 3rd first. Lock."
+          ],
+          "delight": [
+            2,
+            "Fix the gap, not his mood."
+          ],
+          "scores": {
+            "P1": [
+              1,
+              "Do it this week. Trades close after week 14, and you are 0-13 on a Patient build with the window opening 2028."
+            ],
+            "P2": [
+              1,
+              "1. Dream ask: Stroud (46.6) plus Mac Jones (14.0) for the 1st. That is 60.6 against 51.9, so Chris would be giving up 17% more than he gets."
+            ],
+            "P3": [
+              0,
+              "Correction from Sleeper's injury report: Colston Loveland is Out, so he does not play this week; any value above is for when he returns."
+            ],
+            "P4": [
+              1,
+              "Chris is paying for a result you already own."
+            ],
+            "P5": [
+              1,
+              "he is a pick hoarder (net +4 picks)"
+            ],
+            "P6": [
+              0,
+              "Active plays: none to break."
+            ],
+            "P7": [
+              1,
+              "Dream ask: add a 2027 3rd (11.0). You send 39.0, get 42.6, about 9% in your favor. Open here."
+            ],
+            "P8": [
+              0,
+              "Pass on three for Loveland. Chris says yes to it in a heartbeat because it is lopsided in his favor. Price check: LeQuint Allen Jr. 3.9, Strange 21.1, Washington 2.9 = 28.0. Loveland is 42.6, so you would ask for 52% more than you send. Fair band is 23.8 to 32.2. Fantasy."
             ]
           }
         }
