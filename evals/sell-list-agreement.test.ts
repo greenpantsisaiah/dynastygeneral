@@ -10,7 +10,7 @@
  *
  *   npx tsx --tsconfig tsconfig.json evals/sell-list-agreement.test.ts
  */
-import { loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
+import { loadOr39Snapshot } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
 
 let passed = 0;
@@ -25,7 +25,7 @@ function check(name: string, ok: boolean, detail?: string) {
 const soldIn = (text: string): string | null => text.match(/\b[Ss]ell ([A-Z][^(]*?) \(\d/)?.[1] ?? null;
 
 async function main() {
-  const snap = loadRealLeagueSnapshot("izzydabomb", { allowStale: true });
+  const snap = loadOr39Snapshot();
   installSnapshotFetch(snap);
   const quiet = { warn: console.warn, error: console.error, info: console.info, log: console.log };
   const errors: string[] = [];
