@@ -36,9 +36,13 @@ import {
   buildPricedPool,
   type PricedPool,
 } from "@/lib/strategy/decision-synthesis/priced-pool";
-import type { LeagueSnapshot } from "@/lib/strategy/league-state/snapshot";
+import { detectFormat, detectScoring, type LeagueSnapshot } from "@/lib/strategy/league-state/snapshot";
 import type { RankedArchetype } from "@/lib/strategy/archetypes/schema";
 import { prewarmSignalTables } from "@/lib/players/enriched-player";
+import { prewarmPlayers } from "@/lib/players/cache";
+import { getSeasonStats } from "@/lib/players/season-stats";
+import { getProjections } from "@/lib/players/projections";
+import { getPlayerValues } from "@/lib/players/values";
 
 /**
  * Inputs to the builder. Identical to `buildStrategySnapshot`'s args
@@ -57,6 +61,51 @@ export interface LeagueContext {
   pricedPool: PricedPool;
 }
 
+/** How long each shared read took, in ms, for the slow-scout line (#821). */
+export type ContextReadTimings = Partial<Record<"blob" | "stats" | "adp" | "values" | "signals", number>>;
+
+/**
+ * Start every read the context needs that depends only on the league's own
+ * settings, without waiting (#821). On a cold instance the build otherwise
+ * runs them in a chain: last season's stats and ADP, then the ~5MB players
+ * blob, then FantasyCalc. Each reader caches and shares its in-flight request,
+ * so the build joins these instead of fetching again. A failed read is left
+ * for the build's own read, which already logs and degrades.
+ *
+ * `buildLeagueContext` calls this itself. A caller that first has to fetch
+ * rosters and users calls it before that fetch, so the reads run beside it.
+ */
+export function prewarmLeagueContext(
+  league: LeagueContextInputs["league"],
+  timings: ContextReadTimings = {},
+): void {
+  const start = Date.now();
+  const time = (name: keyof ContextReadTimings, read: Promise<unknown>) => {
+    const done = () => {
+      timings[name] = Date.now() - start;
+    };
+    read.then(done, done);
+  };
+  time("signals", prewarmSignalTables());
+  time("blob", prewarmPlayers());
+  time("stats", getSeasonStats(String(Number(league.season) - 1)));
+  time("adp", getProjections(league.season));
+  // Dynasty and keeper only: a one-season league moves to the this-season
+  // market (#965), and this must never fetch a value set the pool won't read.
+  const s = (league.settings ?? {}) as Record<string, unknown>;
+  if ((s.type === 1 || s.type === 2) && s.best_ball !== 1) {
+    // The same format and scoring reads the snapshot hands the priced pool.
+    const scoring = detectScoring(league);
+    time(
+      "values",
+      getPlayerValues({
+        numQbs: detectFormat(league) === "1qb" ? 1 : 2,
+        ppr: scoring.includes("PPR") ? 1 : scoring.includes("half-PPR") ? 0.5 : 0,
+      }),
+    );
+  }
+}
+
 /**
  * Build the one canonical context for a request. `buildPricedPool`
  * MUTATES the returned `snapshot` in place with startable / stable depth,
@@ -65,9 +114,8 @@ export interface LeagueContext {
 export async function buildLeagueContext(
   args: LeagueContextInputs,
 ): Promise<LeagueContext> {
-  // The priced pool's rubric reads four signal tables that need nothing from
-  // the snapshot; start them now so they run beside it (#821).
-  prewarmSignalTables();
+  // Every read below that needs nothing from the snapshot starts now (#821).
+  prewarmLeagueContext(args.league);
   const snapshot = await buildStrategySnapshot(args);
   const ranked = rankArchetypes(snapshot);
   const windows = computeWindows(snapshot);
