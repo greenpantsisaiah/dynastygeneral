@@ -109,7 +109,9 @@ async function main() {
     ["The Final Countdown", "Prime, RB-led, deep"],
     ["Dynasty Disasters", "Young, even, no Elite room, light at WR"],
     ["Finders Keepers", "Prime, WR-led, even"],
-    ["777.", "Prime, deep, no Elite room"],
+    // 2026-12-20 (#965): one-season leagues score on the market with no dynasty rubric. The pin predates the
+    // redraft value set, so 777. replays the dynasty market unblended and its older players weigh more.
+    ["777.", "Veteran, deep, no Elite room"],
   ];
   for (const [name, line] of want) {
     const l = leagues.find((x) => x.leagueName.startsWith(name));

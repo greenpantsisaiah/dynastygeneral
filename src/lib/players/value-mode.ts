@@ -28,6 +28,7 @@ import {
   resolvePlayerValues,
   type PickTier,
   type PlayerValue,
+  type ValueSet,
 } from "@/lib/players/values";
 import { resolveEnrichedPlayers } from "@/lib/players/enriched-player";
 import {
@@ -49,6 +50,17 @@ export type ValueMode = "market" | "rubric";
 // "market": the seam returns `v.value` byte-identically (the shadow path
 // is still wired and tested).
 export const VALUE_MODE: ValueMode = "rubric";
+
+/**
+ * The scoring mode for a league's value set. The rubric is a career read (age
+ * curves, multi-year role signals blended with the dynasty market prior), so
+ * it answers a dynasty question. A redraft or best ball league prices on the
+ * this-season market directly ("market"): the number is FantasyCalc's redraft
+ * value, byte-identical, with no dynasty rubric on top (incident #965).
+ */
+export function valueModeFor(set: ValueSet): ValueMode {
+  return set === "redraft" ? "market" : VALUE_MODE;
+}
 
 /**
  * Select the scoring value for one player through the seam. The market
@@ -90,6 +102,8 @@ export async function scoringValueByIds(args: {
   isPpr: boolean;
   isHalfPpr: boolean;
   isTePremium?: boolean;
+  /** The league's market (`valueSetFor`); defaults to dynasty. */
+  valueSet?: ValueSet;
 }): Promise<{
   valueById: Record<string, number>;
   valueMap: Map<string, PlayerValue>;
@@ -109,7 +123,18 @@ export async function scoringValueByIds(args: {
       isPpr: args.isPpr,
       isHalfPpr: args.isHalfPpr,
       isTePremium: args.isTePremium,
+      valueSet: args.valueSet,
     }));
+
+  // A this-season league reads the redraft market directly: no rubric pass.
+  const mode = valueModeFor(args.valueSet ?? "dynasty");
+  if (mode === "market") {
+    for (const id of ids) {
+      const v = valueMap.get(id);
+      if (v) valueById[id] = v.value;
+    }
+    return { valueById, valueMap, evaluationById, priorDrivenById };
+  }
 
   // Resolve rubric inputs only for the requested ids (a supplied valueMap
   // may be a superset; do not over-resolve the whole pool). Best-effort: an
