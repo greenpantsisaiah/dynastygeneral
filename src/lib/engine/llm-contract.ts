@@ -30,6 +30,7 @@ import {
   scoringValueByIds,
   type FuturePickPrice,
 } from "@/lib/players/value-mode";
+import { valueSetFor } from "@/lib/players/values";
 
 /**
  * Operational rules the LLM consults before making any
@@ -437,6 +438,7 @@ export async function buildTradePricing(args: {
       isPpr: snap.scoring.includes("PPR"),
       isHalfPpr: snap.scoring.includes("half-PPR"),
       isTePremium: snap.scoring.includes("TE-premium"),
+      valueSet: valueSetFor(snap),
     });
   const player_values: TradePricing["player_values"] = {};
   for (const [id, v] of playerValueMap.entries()) {

@@ -372,8 +372,12 @@ export function analyzeTeamIdentity(args: {
   const myTalentEntry = rankedTalent.findIndex(
     ([rid]) => rid === myRoster.roster_id,
   );
+  // No priced starter (the league's value set did not load): there is no rank to
+  // state, so 0 tells the headline and the panel to say nothing (incident #965).
   const lineupTalentRank =
-    myTalentEntry >= 0 ? myTalentEntry + 1 : snap.total_teams;
+    (lineupTalentByRoster.get(myRoster.roster_id) ?? 0) <= 0
+      ? 0
+      : myTalentEntry >= 0 ? myTalentEntry + 1 : snap.total_teams;
   const lineupTalentValue = lineupTalentByRoster.get(myRoster.roster_id) ?? 0;
 
   // Keeper slate: only when the league is a keeper format.

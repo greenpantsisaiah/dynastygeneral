@@ -67,7 +67,7 @@ async function captureUser(username: string, nflState: Json, players: Record<str
   const leagues = await get<Json[]>(`${SLEEPER}/user/${user.user_id}/leagues/nfl/${season}`);
 
   const playerIds = new Set<string>();
-  const formats = new Map<string, { numQbs: number; ppr: number; numTeams: number }>();
+  const formats = new Map<string, { numQbs: number; ppr: number; numTeams: number; isDynasty: boolean }>();
   const out: Json[] = [];
   for (const league of leagues) {
     const id = String(league.league_id);
@@ -100,7 +100,10 @@ async function captureUser(username: string, nflState: Json, players: Record<str
     const scoring = (league.scoring_settings ?? {}) as Json;
     const ppr = typeof scoring.rec === "number" ? scoring.rec : 1;
     // The app always prices with numTeams=12 (src/lib/players/values.ts); mirror it.
-    formats.set(`${numQbs}:${ppr}`, { numQbs, ppr, numTeams: 12 });
+    formats.set(`${numQbs}:${ppr}`, { numQbs, ppr, numTeams: 12, isDynasty: true });
+    // Redraft and best ball leagues price on this season's market (valueSetFor in src/lib/players/values.ts, #965).
+    const settings = (league.settings ?? {}) as Json;
+    if (settings.best_ball === 1 || settings.type === 0) formats.set(`redraft:${numQbs}:${ppr}`, { numQbs, ppr, numTeams: 12, isDynasty: false });
 
     // Playoff brackets (empty before the playoffs), so playoff-week renders replay real brackets.
     const [winners_bracket, losers_bracket] = await Promise.all([
@@ -113,7 +116,7 @@ async function captureUser(username: string, nflState: Json, players: Record<str
 
   const fantasycalc: Record<string, unknown> = {};
   for (const [key, f] of formats) {
-    fantasycalc[key] = await get(`${FANTASYCALC}?isDynasty=true&numQbs=${f.numQbs}&numTeams=${f.numTeams}&ppr=${f.ppr}`);
+    fantasycalc[key] = await get(`${FANTASYCALC}?isDynasty=${f.isDynasty}&numQbs=${f.numQbs}&numTeams=${f.numTeams}&ppr=${f.ppr}`);
   }
 
   const trimmed: Record<string, Json> = {};

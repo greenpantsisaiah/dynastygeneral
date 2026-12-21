@@ -33,8 +33,37 @@ const TTL_MS = 24 * 60 * 60 * 1000;
 const FANTASYCALC_BASE = "https://api.fantasycalc.com";
 
 // Format variants we'll cache. Keyed by `${numQbs}:${ppr}` so that a
-// 1QB-PPR league and a SF-half-PPR league have separate caches.
-type FormatKey = string; // e.g. "1:1", "2:1", "1:0.5"
+// 1QB-PPR league and a SF-half-PPR league have separate caches; the
+// this-season (redraft) set is prefixed `redraft:` (see `valueSetKey`).
+type FormatKey = string; // e.g. "1:1", "2:1", "1:0.5", "redraft:1:0.5"
+
+/**
+ * Which market a league is priced on (CANONICAL, CANONICAL_SOURCES.md
+ * "Value set by league type"). A dynasty or keeper roster carries over, so
+ * it reads the dynasty market (FantasyCalc `isDynasty=true`). A redraft or
+ * best ball roster resets after this season, so it reads the this-season
+ * market (`isDynasty=false`, same endpoint). Every value-ranked read (room
+ * ranks, startable counts, lineup rank, trade pricing) follows from the one
+ * value map priced on this set, so a surface never re-decides it.
+ *
+ * Bug class avoided: incident #965 (2026-12-20). Imaginary Football (redraft,
+ * 1 seed) read "0 startable QBs" and "Lineup rank 7/10" because the dynasty
+ * market put rookies above his starting QB, while the same page said his QB
+ * beat every free agent.
+ */
+export type ValueSet = "dynasty" | "redraft";
+
+export function valueSetFor(league: {
+  league_type: "redraft" | "keeper" | "dynasty";
+  league_settings?: { best_ball: boolean };
+}): ValueSet {
+  return league.league_settings?.best_ball || league.league_type === "redraft" ? "redraft" : "dynasty";
+}
+
+/** Cache and snapshot key for one FantasyCalc value set. */
+export function valueSetKey(numQbs: number, ppr: number, set: ValueSet = "dynasty"): string {
+  return set === "redraft" ? `redraft:${numQbs}:${ppr}` : `${numQbs}:${ppr}`;
+}
 
 const fantasyCalcEntrySchema = z
   .object({
@@ -82,8 +111,8 @@ type CacheEntry = {
 const cache = new Map<FormatKey, CacheEntry>();
 const inflight = new Map<FormatKey, Promise<CacheEntry>>();
 
-function formatKey(numQbs: 1 | 2, ppr: number): FormatKey {
-  return `${numQbs}:${ppr}`;
+function formatKey(numQbs: 1 | 2, ppr: number, set: ValueSet): FormatKey {
+  return valueSetKey(numQbs, ppr, set);
 }
 
 /**
@@ -105,8 +134,9 @@ function nameKey(name: string, position: string | null): string {
 async function fetchValues(
   numQbs: 1 | 2,
   ppr: number,
+  set: ValueSet,
 ): Promise<CacheEntry> {
-  const url = `${FANTASYCALC_BASE}/values/current?isDynasty=true&numQbs=${numQbs}&numTeams=12&ppr=${ppr}`;
+  const url = `${FANTASYCALC_BASE}/values/current?isDynasty=${set === "dynasty"}&numQbs=${numQbs}&numTeams=12&ppr=${ppr}`;
   // 15s timeout per SECURITY.md. A hanging FantasyCalc otherwise ties
   // up the Vercel function for the full maxDuration of any caller
   // (Coach / briefings / hub), so a slow upstream becomes an
@@ -118,7 +148,7 @@ async function fetchValues(
   });
   if (!res.ok) {
     throw new Error(
-      `FantasyCalc values (${numQbs}QB, ppr=${ppr}) failed: ${res.status}`,
+      `FantasyCalc ${set} values (${numQbs}QB, ppr=${ppr}) failed: ${res.status}`,
     );
   }
   const json = (await res.json()) as unknown;
@@ -257,7 +287,8 @@ export async function resolveFuturePickValues(args: {
   const numQbs = args.isSuperflex ? 2 : 1;
   const ppr = args.isPpr ? 1 : args.isHalfPpr ? 0.5 : 0;
   try {
-    const entry = await getPlayerValues({ numQbs, ppr });
+    // Future rookie picks exist only in leagues that carry over: always the dynasty set.
+    const entry = await getPlayerValues({ numQbs, ppr, valueSet: "dynasty" });
     return { picks: entry.pickValues, marketById: new Map([...entry.byPlayerId].map(([id, v]) => [id, v.value])) };
   } catch {
     return { picks: new Map(), marketById: new Map() };
@@ -267,13 +298,16 @@ export async function resolveFuturePickValues(args: {
 export async function getPlayerValues(args: {
   numQbs: 1 | 2;
   ppr: number;
+  /** Defaults to the dynasty set; a league caller passes `valueSetFor(snap)`. */
+  valueSet?: ValueSet;
 }): Promise<CacheEntry> {
-  const key = formatKey(args.numQbs, args.ppr);
+  const set = args.valueSet ?? "dynasty";
+  const key = formatKey(args.numQbs, args.ppr, set);
   const cached = cache.get(key);
   if (cached && Date.now() - cached.fetchedAt < TTL_MS) return cached;
   const existing = inflight.get(key);
   if (existing) return existing;
-  const promise = fetchValues(args.numQbs, args.ppr)
+  const promise = fetchValues(args.numQbs, args.ppr, set)
     .then((entry) => {
       cache.set(key, entry);
       return entry;
@@ -318,13 +352,15 @@ export async function resolvePlayerValues(args: {
   isPpr: boolean;
   isHalfPpr: boolean;
   isTePremium?: boolean;
+  /** Which market to price on (`valueSetFor`); defaults to dynasty. */
+  valueSet?: ValueSet;
 }): Promise<Map<string, PlayerValue>> {
   const numQbs = args.isSuperflex ? 2 : 1;
   const ppr = args.isPpr ? 1 : args.isHalfPpr ? 0.5 : 0;
   const out = new Map<string, PlayerValue>();
   if (args.ids.length === 0) return out;
   try {
-    const entry = await getPlayerValues({ numQbs, ppr });
+    const entry = await getPlayerValues({ numQbs, ppr, valueSet: args.valueSet });
     for (const id of args.ids) {
       const v = entry.byPlayerId.get(id);
       if (!v) continue;
@@ -342,8 +378,9 @@ export async function resolvePlayerValues(args: {
         out.set(id, v);
       }
     }
-  } catch {
+  } catch (err) {
     // Non-fatal: callers degrade gracefully if values aren't available.
+    console.error("[player-values:fetch]", err instanceof Error ? err.message : err);
   }
   return out;
 }

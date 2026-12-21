@@ -267,11 +267,16 @@ The bug class this prevents: two parallel implementations of the same concept, d
 
 - **Canonical**: `buildPositionDepth({ snap, valueOf, positionOf })` and the applier `annotateStartableDepth(...)` in `src/lib/engine/roster-fit.ts`
 - **Returns**: per roster, per position `{ body, startable, stable }`. `body` = raw rostered count. `startable` = players whose value places them in the leaguewide STARTABLE TIER (top `total_teams × realistic starters at the position` by value, the jobs that actually start somewhere). `stable` = the tier one starter deeper (`× (realistic + 1)`, bench insurance above replacement). `annotateStartableDepth` writes `startable_counts` + `stable_depth_counts` onto `snapshot.rosters[]`.
-- **Inputs**: snapshot, a value lookup (FantasyCalc-normalized, same map trade pricing uses), a position lookup (Sleeper players blob). Annotated at the entry points that have both: the hub (`page.tsx`) and Coach (`route.ts`).
+- **Inputs**: snapshot, the priced pool's values (per `valueSet`), a position lookup. Annotated once in `buildPricedPool`.
 - **Rule**: depth is STARTABLE QUALITY, not headcount. "Do I have enough at X / am I deep at X / is the room saturated" must read `startable_counts[pos]` (with body fallback when unannotated), never raw `position_counts[pos]`. Rank-based, not an absolute KTC cutoff (the only constants are structural: starters × teams, +1 for depth). K / DST carry no value scale, so their startable == stable == body. Per-position fallback: a position with bodies but no resolved values keeps its body count rather than reading 0.
-- **Consumers**: `buildPositionRoomHealth` (room + surplus, drives the Decision card saturation penalty); the `fill_starter` / `push_path` / counter-view gates in `decision-synthesis/synthesize.ts` (via `startableHaveFor`); the SWOT statistician count-ranks + surplus/deficit opportunities + dominator threats in `swot/compute.ts` (via `cnt`). The SWOT coach "bench depth" reads intentionally stay body-based (injury insurance is about warm bodies, a different question).
+- **Consumers**: `buildPositionRoomHealth`, the `fill_starter` / `push_path` gates in `synthesize.ts` (`startableHaveFor`), SWOT counts in `swot/compute.ts` (`cnt`). SWOT "bench depth" stays body-based on purpose.
 - **Anti-pattern**: reading `me.position_counts[pos] >= reqs[pos]` to decide "starter hole filled," or ranking teams by `position_counts[pos]` for a "deep / thin at X" claim. Six replacement-level WRs are not "deep at WR."
-- **Bug class avoided**: 2026-05-16 founder report: "strategy advice over-weights total RB/WR counts instead of startable quality and stable depth." A roster stacked with low-value bench bodies read as saturated / deep, suppressing real starter recommendations and producing body-count SWOT reads. Locked by `evals/startable-depth.test.ts`.
+- **Bug class avoided**: 2026-05-16 founder report: "strategy advice over-weights total RB/WR counts instead of startable quality and stable depth." Bench bodies read as depth. Locked by `evals/startable-depth.test.ts`.
+
+### Value set by league type
+
+- **Canonical**: `valueSetFor(snap)` (`players/values.ts`), `valueModeFor(set)` (`players/value-mode.ts`), applied in `buildPricedPool`. Redraft and best ball price on the this-season market, no rubric; dynasty and keeper on the dynasty market.
+- **Anti-pattern**: a league caller of `resolvePlayerValues` / `scoringValueByIds` without its `valueSet`. Incident #965; `evals/redraft-value-set.test.ts`.
 
 ### Opportunity profile (earned-role usage read)
 
@@ -890,12 +895,12 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Anti-pattern**: a card that prints `v.panel.headline` or the raw voice stances beside a plan card that holds.
 - **Bug class avoided**: issue #564 (2026-12-08, Dynasty Disasters): "Lean sell ... cash the chips" over "Hold. No sale clears the bar." Locked by `evals/league-page-parity.test.ts` (real-league snapshot).
 
-### /home move count (the headline when lineups lead)
+### /home move count and the lead item (headline, brief subject)
 
-- **Canonical**: `lineupLeadHeadline({ lineupMoves, when, claims })` in `src/lib/decisions/home-headline.ts`
-- **Returns**: the /home headline when this week's lineups lead the page (no trade card): one count of every move rendered under it, named lineup moves (`LineupDesk.count`) plus the waiver claims on the page ("4 decisions: 2 lineup changes today and 2 waiver claims."), or null when there is nothing to count (the lineup desk's own headline leads).
-- **Anti-pattern**: a headline count built from one kind of move while another kind renders under it.
-- **Bug class avoided**: issue #221 (AI3). On game day /home read "2 lineup decisions today." with 2 claims rendered below (izzydabomb, Dec 6). Locked by `evals/home-move-count.test.tsx` (real-league snapshot).
+- **Canonical**: count: `lineupLeadHeadline({ lineupMoves, when, claims })` in `src/lib/decisions/home-headline.ts`. Lead item: `stakesTier`, `rankLead`, `playoffGameLeads` in `src/lib/decisions/lead-stakes.ts`.
+- **Returns**: every move rendered below (`LineupDesk.count` plus claims), or null. The lead: title game > live playoff game > consolation with stakes > none, then move > hold > contingency.
+- **Anti-pattern**: a count of one kind of move with another rendered under it; a surface with its own stakes order.
+- **Bug class avoided**: #221 (count missed claims); #977 (0-14 consolation led over two playoff games). Locked by `evals/home-move-count.test.tsx`, `evals/lead-item-stakes.test.ts`.
 
 ### Roster room + drop candidates (add/drop advice)
 
