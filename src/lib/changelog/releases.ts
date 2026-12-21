@@ -36,6 +36,34 @@ export interface Release {
 /** Newest first. */
 export const RELEASES: Release[] = [
   {
+    version: "2026-12-20",
+    title: "Name your team type, and numbers on your league's own scoring",
+    summary:
+      "/team-type names the build and plan of each of your dynasty teams from a Sleeper username. Start/sit and the trade check now score Sleeper's projections and stats the way your league does, and /home opens on what moved last week.",
+    changes: [
+      {
+        tag: "TEAM TYPE",
+        text: "Type your Sleeper username at /team-type and see which of 9 builds and 6 plans each of your dynasty teams is on, next to every team in your league.",
+      },
+      {
+        tag: "SCORING",
+        text: "Start/sit calls and the trade check score Sleeper's projections and recent stats with your league's own scoring, so a player you just added is measured on the same scale as your starters.",
+      },
+      {
+        tag: "LAST WEEK",
+        text: "In the regular season, when a playoff chance moved 5 points or more last week, /home opens on that league and the change, and each team tile prints how far its playoff chance moved.",
+      },
+      {
+        tag: "CLOSE CALLS",
+        text: "A close start/sit call on /home and in Coach prints the number the engine compared: a questionable player's points counted at his chance to play, and how often he comes out ahead.",
+      },
+      {
+        tag: "COACH",
+        text: "Coach reads only the current conversation. A pause of 6 hours or a New conversation tap starts fresh, and Coach corrects itself when it calls a player yours who is no longer on your roster.",
+      },
+    ],
+  },
+  {
     version: "2026-12-15",
     title: "A season plan for redraft and best ball, and title odds through the playoffs",
     summary:
