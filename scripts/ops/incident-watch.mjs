@@ -23,6 +23,7 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, readdirSync, readFileSync } from "node:fs";
 import { advertisedUrls, redirectFault } from "./redirect-check.mjs";
 import { failedRefreshes, snapshotAgeFault } from "./snapshot-watch.mjs";
+import { skipFreshRun } from "./watch-cadence.mjs";
 
 const env = process.env;
 // The apex domain 307-redirects to www. fetch drops the Authorization header
@@ -259,6 +260,13 @@ function kickLoggedGap(lastWatchMs, lastKickMs, maxH) {
 async function main() {
   const log = await readLog();
   console.log(`incident log: ${log.note}`);
+  // Piggyback runs (after ci, on push to main) cover the hours GitHub drops
+  // the schedule; when the watch ran recently they exit (watch-cadence.mjs).
+  const event = env.GITHUB_EVENT_NAME || "";
+  if (skipFreshRun({ event, lastRunMs: log.cron["incident-watch"], nowMs: Date.now() })) {
+    console.log(`skip: ${event} run, the watch last ran ${fmtTime(log.cron["incident-watch"])}`);
+    return;
+  }
   const incidents = [...log.incidents];
 
   // Probes, signed out. One retry so a single network blip is not an incident.

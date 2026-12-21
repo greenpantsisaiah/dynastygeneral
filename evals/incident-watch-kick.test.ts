@@ -14,6 +14,7 @@
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { CRON_NAMES, incidentFromConsoleArgs } from "../src/lib/ops/incidents";
+import { FRESH_MINUTES, skipFreshRun } from "../scripts/ops/watch-cadence.mjs";
 import { WATCH_HEARTBEAT, WATCH_KICK_HEARTBEAT, checkWatchGap, dispatchWatch, runWatchKick, shouldKick, watchGap } from "../src/lib/ops/watch-kick";
 
 let passed = 0;
@@ -145,6 +146,34 @@ async function main() {
   check("kick ran at 13:37 after a 07:55 watch: the kick already filed it, no second issue", kickLoggedGap(WATCH_LAST, KICK_AT, 2));
   check("kick last ran before the gap passed 2 hours: the watch still files it", !kickLoggedGap(WATCH_LAST, WATCH_LAST + 1.5 * H, 2));
   check("kick never stamped (Vercel cron down): the watch still files it", !kickLoggedGap(WATCH_LAST, null, 2));
+
+  console.log("7. Dec 20 (#944, #973): the watch does not lean on GitHub's dropped schedule");
+  // Real Dec 20 times (UTC): GitHub ran the hourly schedule 5 times; ci
+  // finished about 300 times. Every ci completion now triggers the watch.
+  const SCHED = ["01:46", "07:53", "14:19", "19:14", "23:20"];
+  const CI = "00:48 01:35 02:16 02:56 03:40 04:22 04:58 05:22 05:56 06:29 07:02 07:39 08:11 08:42 09:13 09:42 10:13 10:47 11:16 11:53 12:21 12:37 13:11 13:41 14:12 14:46 15:10 15:44 16:16 16:53 17:25 17:56 18:22 18:33 21:42 22:13 22:42 23:37".split(" ");
+  const at = (hhmm: string) => Date.parse(`2026-12-20T${hhmm}:00Z`);
+  const events = [...SCHED.map((t) => ({ t: at(t), event: "schedule" })), ...CI.map((t) => ({ t: at(t), event: "workflow_run" }))].sort((a, b) => a.t - b.t);
+  const maxGapH = (runs: number[]) => Math.max(...runs.slice(1).map((t, i) => (t - runs[i]) / H));
+  const schedOnly = SCHED.map(at);
+  let last: number | null = null;
+  const full: number[] = [];
+  for (const e of events) {
+    if (skipFreshRun({ event: e.event, lastRunMs: last, nowMs: e.t })) continue;
+    full.push(e.t);
+    last = e.t;
+  }
+  check("schedule alone left a gap over 6 hours (the bug)", maxGapH(schedOnly) > 6, `${maxGapH(schedOnly).toFixed(1)}h`);
+  check("with ci runs as triggers, the longest gap is under 3 hours", maxGapH(full) < 3, `${maxGapH(full).toFixed(1)}h`);
+  check("piggyback runs stay near hourly, not one per ci run", full.length <= 30, `${full.length} full runs`);
+  check("a schedule run never skips", !skipFreshRun({ event: "schedule", lastRunMs: at("12:00"), nowMs: at("12:01") }));
+  check("a manual dispatch never skips", !skipFreshRun({ event: "workflow_dispatch", lastRunMs: at("12:00"), nowMs: at("12:01") }));
+  check("a ci-triggered run skips when the watch ran 10 minutes ago", skipFreshRun({ event: "workflow_run", lastRunMs: at("12:00"), nowMs: at("12:10") }));
+  check(`a ci-triggered run goes ahead after ${FRESH_MINUTES} minutes`, !skipFreshRun({ event: "workflow_run", lastRunMs: at("12:00"), nowMs: at("12:00") + FRESH_MINUTES * 60_000 }));
+  check("an unknown last run (log unreachable) runs the watch", !skipFreshRun({ event: "push", lastRunMs: undefined, nowMs: at("12:00") }));
+  check("the workflow runs after every ci run", /workflow_run:\s*\n\s*workflows: \[ci\]\s*\n\s*types: \[completed\]/.test(wf));
+  check("the workflow runs on push to main", /push:\s*\n\s*branches: \[main\]/.test(wf));
+  check("the watch checks freshness before probing", /skipFreshRun\(\{ event, lastRunMs: log\.cron\["incident-watch"\]/.test(watch) && watch.indexOf("skipFreshRun({") < watch.indexOf("for (const path of PROBES)"));
 
   console.log(`\n${passed} passed, ${failed} failed`);
   if (failed > 0) process.exit(1);
