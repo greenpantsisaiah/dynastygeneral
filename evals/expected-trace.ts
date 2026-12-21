@@ -17,7 +17,7 @@ export function traceInputs(sentence: string, expected: Map<string, number>, sle
   const projOk = (name: string, p: number) => { const r = sleeper(name); return Number.isNaN(r) || close(r, p); };
   // A number printed as "Sleeper's alone" is the expected number itself: it must print as the same string.
   const same = (name: string, shown: string) => expected.has(name) && expected.get(name)!.toFixed(1) === shown;
-  const strip = (name: string) => name.replace(/ \(\d+ games? for you earlier this season\)$/, "");
+  const strip = (name: string) => name.replace(/ \(\d+ games? on your roster earlier this season\)$/, "");
   let m = sentence.match(/^It blends each player's Sleeper projection with his season rate: (.+?) ([\d.]+) and ([\d.]+), (.+?) ([\d.]+) and ([\d.]+)\./);
   if (m) {
     const a = strip(m[1]), b = strip(m[4]);

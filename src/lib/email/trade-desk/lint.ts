@@ -6,6 +6,7 @@
  * Lines a machine can check live here; judgment lines are design-qa's.
  */
 
+import { waiverWordingFindings } from "@/lib/roster/stash-word";
 import { withoutHiddenPreheader } from "@/lib/email/lint-policy";
 import { cardTitle, deskSubject, hasLookBack, heroHeadline } from "./render";
 import { AMBIGUOUS_STATUS_RULES } from "@/lib/copy/owner-rules";
@@ -388,6 +389,9 @@ export function lintTradeDesk(args: {
   if (BANNED_SUBJECT_LEAD.test(args.subject.trim())) f.push("subject leads with the product name instead of the decision");
   const lead = subjectLeadStakesFinding(m, args.subject);
   if (lead) f.push(lead);
+  // #983: a free agent counted as the reader's player, or a veteran called a stash, holds the send.
+  for (const c of m.claims ?? []) f.push(...waiverWordingFindings(c.reason, [c.add]));
+  for (const h of m.claimHolds ?? []) f.push(...waiverWordingFindings(h.line, [h.add, ...(h.alsoAdds ?? [])]));
   return f;
 }
 
