@@ -7,6 +7,7 @@
  * capture, pin that capture, update the constants in bands.ts and this pointer in the same PR.
  * A change to the value scale moves rosters across the same cutoffs, so it recounts here too: #917 (young
  * players no longer marked down for age) moved age 30/33/29 to 31/32/29 and star 30/34/28 to 30/33/29.
+ * #965 (no dynasty rubric on one-season rosters) moved age 31/32/29 to 29/34/29; star unchanged.
  *
  *   npx tsx --tsconfig tsconfig.json evals/team-build-measured.test.ts
  */
