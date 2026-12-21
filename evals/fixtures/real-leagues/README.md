@@ -30,3 +30,7 @@ A check that would need "update on each refresh" belongs on the pin. `evals/snap
 ## The playoff-week pin
 
 - **Playoff-week pin** (`loadPlayoffWeekSnapshot`, `PLAYOFF_WEEK_PIN` in `load.ts`): `evals/fixtures/pinned/izzydabomb-2026-12-15-week15.json` plus the Sleeper weeks file captured the same day (NFL week 15, the first fantasy playoff week). Use it for playoff-week cases that name a player, projection or hold line (the #798 hold lines, the #805 hurt-starter claim). Incident #854 (Dec 19): the refresh moved Jake Ferguson from hurt to Questionable and four suites failed on facts, not code.
+
+## The Dec 19 pin
+
+- **Dec 19 pin** (`loadOr39Snapshot`, `OR39_PIN` in `load.ts`): `evals/fixtures/pinned/izzydabomb-2026-12-19-week15.json` plus its Sleeper weeks file. The OR39 blind-spot checks read it, and so do the week-15 checks that name a projection, lineup, snap share or late game (#971). The Dec 20 capture moved those facts, and six suites failed against it. A check that reads a Sleeper weeks file by path reads `OR39_PIN.weeksFile`, not the live file.

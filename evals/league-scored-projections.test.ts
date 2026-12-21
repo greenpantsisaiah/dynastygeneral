@@ -15,7 +15,7 @@
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
+import { loadOr39Snapshot, OR39_PIN } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
 import { leagueStatPoints, pointsField } from "../src/lib/players/league-scoring";
 
@@ -36,10 +36,10 @@ const lines: Record<string, Record<string, number>> = {
 const round = (x: number) => Math.round(x * 100) / 100;
 
 async function main() {
-  const snap = loadRealLeagueSnapshot("izzydabomb");
+  const snap = loadOr39Snapshot();
   const league = (snap.leagues as unknown as Array<{ league: { name: string; league_id: string; scoring_settings: Record<string, number> } }>).find((l) => l.league.name === "777.")!;
   const scoring = league.league.scoring_settings;
-  const weeks = JSON.parse(readFileSync(join(__dirname, "fixtures/real-leagues/sleeper-weeks-2026.json"), "utf8"));
+  const weeks = JSON.parse(readFileSync(OR39_PIN.weeksFile, "utf8"));
   const projOf = (id: string) => (weeks.projections["15"] as Array<{ player_id: string; stats: Record<string, number> }>).find((e) => e.player_id === id)!.stats;
 
   console.log("777.'s scoring is not Sleeper's default");

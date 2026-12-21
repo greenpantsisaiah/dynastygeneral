@@ -20,7 +20,7 @@
  *
  *   npx tsx --tsconfig tsconfig.json evals/welcome-first-read.test.ts
  */
-import { loadRealLeagueSnapshot, loadRegularSeasonSnapshot } from "./fixtures/real-leagues/load";
+import { loadOr39Snapshot, loadRegularSeasonSnapshot } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
 import { FOUNDER_REPLY, SOFT_ASK_BANNED } from "../src/lib/voice/reply-ask";
 
@@ -40,7 +40,7 @@ async function main() {
 
   for (const [label, snap] of [
     ["regular season (week 14 pin)", loadRegularSeasonSnapshot()],
-    ["playoff week (latest capture)", loadRealLeagueSnapshot("izzydabomb", { allowStale: true })],
+    ["playoff week (Dec 19 pin)", loadOr39Snapshot()],
   ] as const) {
     console.log(label);
     installSnapshotFetch(snap);
