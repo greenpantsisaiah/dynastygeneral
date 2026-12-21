@@ -760,6 +760,11 @@ const LEAGUE_CONTEXT = resolve(SRC, "lib", "engine", "league-context.ts");
       note: "the three analysts' drop split comes from one engine path, the same line the brief prints",
     },
     {
+      field: "playoff_odds",
+      derivedFrom: "loadCoachPlayoffOdds(",
+      note: "live-bracket title and game odds are the loadPlayoffOdds read the brief, Game Day and /home print (#324), never Coach's own estimate",
+    },
+    {
       field: "lineup_call",
       derivedFrom: "loadCoachLineupCall(",
       note: "this week's lineup call is the same game-day read /home's lineup card and the Game Day email print (launch gate 2026-12-04)",
