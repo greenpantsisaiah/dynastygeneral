@@ -23,6 +23,7 @@
 import { audienceConfigFromEnv, audienceFor, markForAudience } from "@/lib/email/audience";
 import { loadLeagueScout, type LeagueScout } from "@/lib/scout/league-scout";
 import { buildWelcomeReads, type WelcomeRead } from "@/lib/email/welcome-read";
+import { planSells } from "@/lib/strategy/posture/plan-read";
 import { MAX_HTML_BYTES } from "@/lib/email/trade-desk/lint";
 import { classifyLint } from "@/lib/email/lint-policy";
 import { getAdminClient } from "@/lib/supabase/admin";
@@ -240,6 +241,7 @@ export function composeWelcomeFromLeagues(args: {
     season: args.season,
   });
   const reads = args.scouts ? buildWelcomeReads(args.leagues, args.scouts, args.mapKey, { pendingResearch: args.pendingResearch }) : undefined;
+  for (const m of sellMismatches(args.leagues, reads ?? [], args.scouts ?? new Map())) console.error("[welcome:sell-mismatch]", m);
   // Size fallback (Gmail clips past ~102 KB; the lint holds anything over
   // MAX_HTML_BYTES): an account with many dynasty leagues drops each card's
   // second finding, then all findings. A typical account sends unchanged.
@@ -251,6 +253,30 @@ export function composeWelcomeFromLeagues(args: {
   // Still over: full cards for the first teams only (buyers first), the rest stay rows in the list.
   const last = reads ? WELCOME_COMPACT_STEPS.reduce((rs, step) => rs.map(step), reads) : undefined;
   for (let n = (last?.length ?? 0) - 1; last && n >= 1 && Buffer.byteLength(out.html, "utf8") > MAX_HTML_BYTES; n--) out = compose(last, n);
+  return out;
+}
+
+/**
+ * Leagues where the welcome's move, the scout card and the plan the brief and
+ * league page print name a different first sale (#995). Logged as
+ * `[welcome:sell-mismatch]`, so a future split opens an incident; the send
+ * goes on, because each line still follows its own plan read.
+ */
+export function sellMismatches(
+  leagues: Awaited<ReturnType<typeof buildBriefLeagues>>["leagues"],
+  reads: WelcomeRead[],
+  scouts: Map<string, LeagueScout | null>,
+): string[] {
+  const out: string[] = [];
+  for (const r of reads) {
+    const l = leagues.find((x) => x.leagueId === r.leagueId);
+    if (!l?.plan) continue;
+    const plan = planSells(l.plan)[0]?.name ?? null;
+    const scoutMove = scouts.get(r.leagueId)?.offseason?.move ?? null;
+    const scout = scoutMove ? (scoutMove.sells[0]?.name ?? null) : plan;
+    const welcome = r.move ? r.move.sell : plan;
+    if (welcome !== plan || scout !== plan) out.push(`${r.leagueId} plan=${plan ?? "hold"} welcome=${welcome ?? "hold"} scout=${scout ?? "hold"}`);
+  }
   return out;
 }
 

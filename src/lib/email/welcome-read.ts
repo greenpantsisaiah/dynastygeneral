@@ -19,14 +19,16 @@ import type { LeagueScout } from "@/lib/scout/league-scout";
 import type { ScoutPiece } from "@/lib/scout/angles";
 import { BUILD_DOTS } from "@/lib/strategy/build/geometry";
 import { mapPayload, signedMapQuery } from "@/lib/strategy/build/map-image";
-import { packRooms, type RoomLevel } from "@/lib/strategy/build/bands";
+import { BUILD_POSITIONS, packRooms, type BuildPos, type RoomLevel } from "@/lib/strategy/build/bands";
 import { isBuildPlan, planName } from "@/lib/strategy/posture/plan";
+import { noSaleReason, planSells } from "@/lib/strategy/posture/plan-read";
+import { pickSlotsLine } from "@/lib/strategy/posture/plan-card";
+import { buyersLine, shortAt } from "@/lib/scout/offseason";
 import type { PostureCategory } from "@/lib/strategy/posture/types";
 import { peakWindow } from "@/lib/players/age-curve";
 import { joinList } from "@/lib/voice/count-noun";
 import { ordinal } from "@/lib/email/trade-desk/render";
 import { slotBasisWords, slotLabel, type DraftSlotBasis } from "@/lib/players/future-picks";
-import { MIN_CARD_VALUE_KEPT } from "@/lib/email/trade-desk/model";
 
 /** Card order in the welcome (the approved mockup): buyers, builders, sellers, then the team between plans. */
 export const CARD_ORDER: readonly PostureCategory[] = ["contender", "win_now", "rebuilder", "teardown", "tank", "balanced"];
@@ -98,7 +100,8 @@ export interface WelcomeRead {
   /** The next draft's 1sts the reader holds, by slot (current standings). */
   /** `basis`: the slot words ("by current standings", "by max points so far"; slotBasisWords, #786). */
   firsts: { season: string; cells: Array<{ slot: number; mine: "yes" | "maybe" | "own" | null }>; caption: string; basis: string } | null;
-  move: { when: string | null; text: string } | null;
+  /** `sell`: the player the move sells first (planSells), null on a hold. */
+  move: { when: string | null; text: string; sell: string | null } | null;
   headline: string;
   /** The hero row's short job ("Win now, sell aging RBs after", "Holding the 1.01"). */
   job: string;
@@ -110,9 +113,8 @@ const MAX_STRIP = 4;
 
 /**
  * The card's research: the findings that fit this team, at most two.
- * A position strip prints when a veteran there is on the scout's sell list
- * (past his peak and over the brief's value bar, so the study is the reason
- * for the move), or when the whole top of the room is at or before the start of the peak.
+ * A position strip prints when the move names a veteran there (the plan's
+ * sale, or the age watch under it), so the study explains a line on the card, or when the whole top of the room is at or before the start of the peak.
  * A WR-light team holding a top-4 1st gets the NFL round rates as context.
  * A team none of these fit gets no research (design-qa on #838: a finding
  * printed on every card because it was true somewhere is noise).
@@ -123,7 +125,7 @@ export function pickResearch(args: {
   bestFirst: { lo: number; hi: number } | null;
   /** What `bestFirst` is ordered by (the plan's slotBasis); record when absent. */
   slotBasis?: DraftSlotBasis;
-  /** Positions of this team's offseason sells (scout offseason.sells). */
+  /** Positions the move names: the plan's sells (planSells) and the age watch (scout offseason.sells). */
   sellPositions?: ReadonlySet<string>;
   /** Print the findings still awaiting Isaiah's yes (PENDING_RESEARCH). Off by default. */
   pendingResearch?: boolean;
@@ -221,48 +223,77 @@ export function readHeadline(a: {
 const SELLING: readonly PostureCategory[] = ["tank", "teardown"];
 
 /**
- * The move: the scout's offseason sell (over the brief's value bar) with the
- * teams most short at his position, else hold the core, else the Middle
- * team's 1.01 choice. Never a sell below the bar (design-qa on #838:
- * "Shop Jordan Mason" while the brief and the scout said hold).
+ * The move, read from the plan's one sell list (planSells, #995): the brief's
+ * "Then sell ..." and the league page plan card name the same first player,
+ * or all of them hold. The age curve's drops print only as an "Age watch"
+ * fact after the verb, never as the reason to sell or hold.
  */
 export function readMove(l: DeskLeague, scout: LeagueScout | null): WelcomeRead["move"] {
+  const plan = l.plan;
+  if (!plan) return null;
   const trade = scout?.trade;
   // An offseason read with trades open is the NFL postseason (season-phase.ts): say so, where the
   // regular season after the deadline names the reopen date (design-qa on #907).
   const when = !trade ? null : trade.open ? (scout?.offseason ? "Trades are open" : null) : trade.reopens ? `Trades reopen about ${trade.reopens}` : null;
   const alive = l.playoff?.status.kind === "alive" || l.playoff?.status.kind === "bye";
-  const plan = l.plan;
-  const named = (ps: NonNullable<typeof plan>["keep"]) => joinList(ps.map((p) => (p.age != null ? `${p.name} (${p.age})` : p.name)), { max: 3 });
-  const sell = scout?.offseason?.sells[0];
-  if (sell) {
-    const short = sell.short.map((s, i) => `${s.label}, ${ordinal(s.rank)}${i === 0 ? ` of ${l.plan?.totalTeams ?? ""}`.trimEnd() : ""}`);
-    const facts = `${Math.round(sell.value)} value points, about ${Math.round(sell.lost)} gone by August`;
-    const keep = plan && SELLING.includes(plan.category) && plan.keep.length ? ` Keep ${named(plan.keep)}.` : "";
-    const buyers = short.length ? ` Most short at ${sell.pos}: ${short.join("; ")}.` : "";
-    return { when, text: `${alive ? "Win the title first. Then sell" : "Sell"} ${sell.name} (${facts}).${buyers}${keep}` };
+  const out = l.playoff?.status.kind === "eliminated" || l.playoff?.status.kind === "consolation" || !!plan.outOfRace;
+  const person = (p: { name: string; age: number | null }) => (p.age != null ? `${p.name} (${p.age})` : p.name);
+  const named = (ps: typeof plan.keep) => joinList(ps.map(person), { max: 3 });
+  const drops = scout?.offseason?.sells ?? [];
+  const sells = planSells(plan);
+  // Out of the race the picks are the stake (OR38): the plan card's own line, unless the strip above already prints the slots.
+  const stakes = out && plan.nextFirsts.length < 2 ? pickSlotsLine(plan) : null;
+  const say = (...xs: Array<string | null | false | undefined>) => xs.filter(Boolean).join(" ");
+  if (sells.length) {
+    const lead = sells[0];
+    const pos = lead.position && (BUILD_POSITIONS as readonly string[]).includes(lead.position) ? (lead.position as BuildPos) : null;
+    const w = pos ? peakWindow(pos) : null;
+    const worth = lead.value != null ? ` and worth ${Math.round(lead.value)} value points${plan.pickFloor != null ? ", enough to bring back a pick" : ""}` : "";
+    const why = w ? `He is past the ${pos} peak (${w.lo} to ${w.hi})${worth}.` : null;
+    const drop = drops.find((d) => d.name === lead.name);
+    const buyers = pos && scout ? shortAt(pos, scout.teams.filter((t) => !t.isMe).map((t) => ({ rosterId: t.rosterId, label: t.label, plan: t.plan, build: t.build, roster: null })), plan.totalTeams) : [];
+    return {
+      when,
+      sell: lead.name,
+      text: say(
+        `${alive ? "Win the title first. Then sell" : "Sell"} ${person(lead)} for picks.`,
+        why,
+        drop && `Age watch: the age curve expects about ${Math.round(drop.lost)} of ${lead.value != null ? "those points" : `his ${Math.round(drop.value)} value points`} gone by August.`,
+        pos && buyersLine(pos, buyers, plan.totalTeams),
+        sells.length > 1 && `Next: ${named(sells.slice(1))}.`,
+        SELLING.includes(plan.category) && plan.keep.length > 0 && `Keep ${named(plan.keep)}.`,
+        stakes,
+      ),
+    };
   }
-  if (!plan) return null;
   const own = plan.nextFirsts.find((f) => f.from == null);
   if (plan.category === "balanced" && own && own.slot.lo === 1 && own.slot.hi === 1) {
-    return { when, text: `Pick a direction. Your own 1st projects to 1.01 ${slotBasisWords(plan.slotBasis ?? "record")}: keep it and build, or sell it for a starter and chase a title.` };
+    return { when, sell: null, text: `Pick a direction. Your own 1st projects to 1.01 ${slotBasisWords(plan.slotBasis ?? "record")}: keep it and build, or sell it for a starter and chase a title.` };
   }
-  if (plan.keep.length) {
-    return { when, text: `Hold the core: ${named(plan.keep)}. No veteran here is set to lose ${MIN_CARD_VALUE_KEPT} or more value points (of 100) by August.` };
+  // A hold says why, and what flips it.
+  const watch = drops[0] ? `Age watch: the age curve expects about ${Math.round(drops[0].lost)} of ${drops[0].name}'s ${Math.round(drops[0].value)} value points gone by August.` : null;
+  if (isBuildPlan(plan.category)) {
+    if (!plan.keep.length) return null;
+    return { when, sell: null, text: say(`Hold the core: ${named(plan.keep)}.`, noSaleReason(plan.category, plan.pickFloor != null), watch, stakes) };
   }
-  return null;
+  if (plan.category === "balanced") {
+    return { when, sell: null, text: say(plan.keep.length ? `Hold the core: ${named(plan.keep)}.` : "Hold.", noSaleReason(plan.category, plan.pickFloor != null), watch, stakes) };
+  }
+  return {
+    when,
+    sell: null,
+    text: say(alive ? "Win the title first and hold your veterans." : "Hold your veterans.", noSaleReason(plan.category, plan.pickFloor != null), watch, stakes),
+  };
 }
 
 /** The hero row's job, a few words: what this team does next. */
-export function readJob(l: DeskLeague, scout: LeagueScout | null): string {
+export function readJob(l: DeskLeague): string {
   const plan = l.plan!;
-  const sell = scout?.offseason?.sells[0];
-  const alive = l.playoff?.status.kind === "alive" || l.playoff?.status.kind === "bye";
+  const sells = planSells(plan);
   const own = plan.nextFirsts.find((f) => f.from == null);
   if (plan.category === "balanced" && own && own.slot.lo === 1 && own.slot.hi === 1) return "Holding the 1.01";
-  if (SELLING.includes(plan.category)) return sell ? (scout!.offseason!.sells.length > 1 ? "Sell the veterans" : `Sell ${sell.name}`) : "Hold the young core";
+  if (SELLING.includes(plan.category)) return sells.length ? `Sell ${sells[0].name}${sells.length > 1 ? " first" : ""}` : "Hold the young core";
   if (plan.category === "rebuilder") return plan.futureRank === 1 ? "Most picks in the league" : plan.windowYear ? `Build for ${plan.windowYear}` : "Build for later";
-  if (sell) return alive ? `Win now, sell aging ${sell.pos}s after` : `Sell aging ${sell.pos}s`;
   if (plan.category === "balanced") return "Pick a direction";
   return "Win now";
 }
@@ -320,7 +351,7 @@ export function buildWelcomeReads(leagues: DeskLeague[], scouts: Map<string, Lea
     const payload = builds.length && me ? mapPayload(builds.map((b) => ({ age: b.age, topShare: b.topShare, mine: b.isMe ? { dot, label: "You", nameLine: b.nameLine, rooms: packRooms(b.rooms) } : null }))) : null;
     const bestFirst = plan.nextFirsts.length ? [...plan.nextFirsts].sort((a, b) => a.slot.lo - b.slot.lo)[0].slot : null;
     const wr = me ? me.rooms.WR : null;
-    const sellPositions = new Set((scout?.offseason?.sells ?? []).flatMap((x) => (x.pos ? [x.pos] : [])));
+    const sellPositions = new Set([...planSells(plan).map((x) => x.position), ...(scout?.offseason?.sells ?? []).map((x) => x.pos)].filter((x): x is string => !!x));
     const research = pickResearch({ roster: scout?.myRoster ?? null, wrRoom: wr ? { level: wr.level, rank: wr.rank, of: wr.of } : null, bestFirst, slotBasis: plan.slotBasis, sellPositions, pendingResearch: opts.pendingResearch });
     const seed = l.playoff?.seed;
     const rec = plan.record ? `${plan.record.wins}-${plan.record.losses}${plan.record.ties ? `-${plan.record.ties}` : ""}${seed && (l.playoff?.status.kind === "alive" || l.playoff?.status.kind === "bye") ? ` · seed ${seed}` : ""}` : null;
@@ -343,7 +374,7 @@ export function buildWelcomeReads(leagues: DeskLeague[], scouts: Map<string, Lea
       firsts: firstsStrip(l, teams),
       move: readMove(l, scout),
       headline: readHeadline({ plan: plan.category, valueRank, futureRank, teams, strongest: plan.strongest, weakest: plan.weakest, windowYear: plan.windowYear }),
-      job: readJob(l, scout),
+      job: readJob(l),
       weekNote: readWeekNote(l),
     });
   }

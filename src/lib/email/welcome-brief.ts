@@ -37,7 +37,7 @@ const PLAN_COLOR_OF = (c: PostureCategory) => PLAN_COLOR[c];
 /** Bump on ANY change to the rendered email (a new version reaches signups 12h after its Hold preview; src/lib/email/holds.ts). */
 // The Founder Pro line is part of the render, so the day the offer opens the
 // version changes and the new email gets its own Hold preview first.
-export const WELCOME_BRIEF_TEMPLATE_VERSION = `2026-12-19.welcome12${founderProOpen() ? ".fp" : ""}`;
+export const WELCOME_BRIEF_TEMPLATE_VERSION = `2026-12-21.welcome13${founderProOpen() ? ".fp" : ""}`;
 
 /** Team rows shown before "and N more on your home". */
 export const WELCOME_TEAMS_SHOWN = 6;
@@ -433,7 +433,8 @@ function readButtons(r: WelcomeRead, a: WelcomeBriefArgs): string {
   const q = new URLSearchParams({ ...(a.username ? { username: a.username } : {}) });
   const ask = new URLSearchParams({ ...(a.username ? { username: a.username } : {}), ...(a.season ? { season: a.season } : {}), ask: `What kind of team am I building in ${r.leagueName.trim().replace(/\.+$/, "")}, and what should I do next?` });
   const coach = `${app}/leagues/${encodeURIComponent(r.leagueId)}/coach?${ask}`;
-  const league = `${app}/leagues/${encodeURIComponent(r.leagueId)}${q.toString() ? `?${q}` : ""}`;
+  // The league page's plan card (#plan) prints the same move, with its sale or hold (#995).
+  const league = `${app}/leagues/${encodeURIComponent(r.leagueId)}${q.toString() ? `?${q}` : ""}#plan`;
   return `<table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:16px;"><tr><td bgcolor="${C.ink}" style="background-color:${C.ink};border-radius:6px;"><a href="${esc(coach)}" style="display:inline-block;padding:10px 14px;font-family:${SANS};font-size:13px;font-weight:600;color:#FFFFFF;background-color:${C.ink};border-radius:6px;text-decoration:none;">Ask Coach about this team</a></td><td width="8"></td><td bgcolor="#FFFFFF" style="background-color:#FFFFFF;border:1px solid #CFC8BA;border-radius:6px;"><a href="${esc(league)}" style="display:inline-block;padding:9px 14px;font-family:${SANS};font-size:13px;font-weight:600;color:${C.ink};background-color:#FFFFFF;border-radius:6px;text-decoration:none;">Full league</a></td></tr></table>`;
 }
 

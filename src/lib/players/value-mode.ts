@@ -224,6 +224,38 @@ export async function scoredFuturePickValues(args: {
   return alignPicksToScoring({ ...market, scoredById: args.scoredById });
 }
 
+/**
+ * The sell list's floor for one league: its cheapest tradable pick on the
+ * league's scoring scale. Null in redraft and when picks are unpriced (logged
+ * under `[<tag>:pick-floor]`). The brief's plan and the league scout both read
+ * it, so their sell lists are cut at the same price (#988, #995).
+ */
+export async function leaguePickFloor(args: {
+  snap: {
+    league_type: string;
+    format: string;
+    scoring: readonly string[] | string;
+    season: string;
+    rounds: number;
+  };
+  leagueId: string;
+  scoredById: Record<string, number>;
+  logTag: string;
+}): Promise<number | null> {
+  const { snap } = args;
+  if (snap.league_type === "redraft") return null;
+  const values = await scoredFuturePickValues({
+    isSuperflex: snap.format === "superflex" || snap.format === "2qb",
+    isPpr: snap.scoring.includes("PPR"),
+    isHalfPpr: snap.scoring.includes("half-PPR"),
+    scoredById: args.scoredById,
+  }).catch((err) => {
+    console.error(`[${args.logTag}:pick-floor]`, args.leagueId, err instanceof Error ? err.message : err);
+    return new Map<string, number>();
+  });
+  return cheapestFuturePick(values, snap.season, snap.rounds)?.value ?? null;
+}
+
 export interface FuturePickPrice {
   /** "2028 1st", or "2027 1st (late)" when the market prices the slot band. */
   pick: string;

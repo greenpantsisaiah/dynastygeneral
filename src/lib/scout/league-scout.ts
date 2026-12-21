@@ -54,6 +54,8 @@ import { offseasonDrops, playerFacts } from "@/lib/email/trade-desk/eliminated";
 import { MIN_CARD_VALUE_KEPT } from "@/lib/email/trade-desk/model";
 import { draftTop, offseasonRead, type OffseasonRead } from "./offseason";
 import { draftSlotBasisFor, resolveRookieRounds } from "@/lib/players/future-picks";
+import { leaguePickFloor } from "@/lib/players/value-mode";
+import { pastPeakSells, planSells } from "@/lib/strategy/posture/plan-read";
 
 export type ScoutLeagueKind = "dynasty" | "keeper" | "redraft" | "best_ball";
 
@@ -222,6 +224,10 @@ async function scoutOneLeague(args: {
   const snap = ctx.snapshot;
   const valueOf = (id: string): number | undefined => ctx.pricedPool.playerValuesById[id];
   const totalTeams = snap.total_teams;
+  // The plan's sell list is cut at the league's cheapest pick (the brief's floor, #995); read beside the sim, not after it.
+  const pickFloorP: Promise<number | null> = planKind
+    ? leaguePickFloor({ snap: { ...snap, rounds: resolveRookieRounds(snap.draft.rounds) }, leagueId: lg.league_id, scoredById: ctx.pricedPool.playerValuesById, logTag: "league-scout" })
+    : Promise.resolve(null);
   const players = await loadSimPlayers({ rosterPlayerIds: snap.rosters.flatMap((r) => r.player_ids), matchupsByWeek });
   timings.players = since(t);
 
@@ -404,8 +410,16 @@ async function scoutOneLeague(args: {
         const t = teams.find((x) => x.rosterId === r.roster_id)!;
         return { rosterId: r.roster_id, label: t.label, plan: t.plan, build: t.build, roster: rosterOf(r.player_ids) };
       };
+      const myPlan = teams.find((t) => t.isMe)?.plan ?? null;
+      const pickFloor = await pickFloorP;
+      // Who this team sells is the plan's list (planSells), the one the brief and the league page print; the drops are facts beside it.
+      const sells = myPlan
+        ? planSells({ category: myPlan, sell: pastPeakSells({ playerIds: meRoster.player_ids, playerOf: (id) => playerFacts(players.get(id)), valueOf, pickFloor }) })
+        : null;
       offseason = offseasonRead({
         kind,
+        planSells: sells,
+        pickFloor,
         trade: trade.open ? { open: true } : { open: false, reopens: trade.reopens },
         me: teamOf(meRoster),
         opponents: snap.rosters.filter((r) => !r.is_me).map(teamOf),

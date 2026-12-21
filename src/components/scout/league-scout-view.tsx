@@ -218,7 +218,7 @@ export function ScoutProblem({ text, back }: { text: string; back: string }) {
 
 /**
  * Your offseason (dynasty and keeper only; Isaiah 2026-12-14 "win your
- * offseason"): the veterans the age curve hits hardest by August with the
+ * offseason"): your plan's move, then the veterans the age curve hits hardest by August with the
  * teams most short where they play, then who is selling. Every line comes from
  * offseasonRead (lib/scout/offseason.ts). Shared by the page, the /offseason
  * landing sample and the render script.
@@ -227,8 +227,14 @@ export function OffseasonCard({ read, id = "offseason" }: { read: OffseasonRead;
   return (
     <section id={id} className="scroll-mt-4 flex flex-col gap-3 rounded-xl border border-accent/50 bg-surface p-4 sm:p-5">
       <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-accent">{OFFSEASON_HEADING}</p>
+      {read.move && (
+        <p data-testid="offseason-move" className="text-base leading-snug text-foreground">
+          <span className="mr-1.5 font-semibold">The move:</span>
+          {read.move.text}
+        </p>
+      )}
       {read.draft && (
-        <div className="flex flex-col gap-2">
+        <div className={`flex flex-col gap-2 ${read.move ? "border-t border-border-soft pt-3" : ""}`}>
           <h3 className="text-base font-semibold text-foreground">{OFFSEASON_DRAFT_TITLE}</h3>
           {read.draft.concentration && <p className="text-sm font-semibold leading-snug text-foreground">{read.draft.concentration}</p>}
           <ol className="flex flex-col gap-1">
@@ -248,7 +254,7 @@ export function OffseasonCard({ read, id = "offseason" }: { read: OffseasonRead;
       <div className={`flex flex-col gap-2 ${read.draft ? "border-t border-border-soft pt-3" : ""}`}>
         <h3 className="text-base font-semibold text-foreground">{OFFSEASON_SELL_TITLE}</h3>
         {read.hold && <p className="text-sm leading-snug text-muted">{read.hold}</p>}
-        {read.sells.length > 0 && <p className="text-sm leading-snug text-muted">Shop these {read.when}.</p>}
+        {read.sells.length > 0 && <p className="text-sm leading-snug text-muted">Check their prices {read.when}.</p>}
         {read.sellGroups.map((g) => (
           <div key={g.pos ?? "other"} className="flex flex-col gap-1">
             <ul className="flex flex-col gap-1">
