@@ -25,6 +25,7 @@ import { scoreModel, simulateSeason } from "@/lib/strategy/verdict/season-sim";
 import { isRosterOwnedBy } from "@/lib/sleeper/roster-identity";
 import type { SleeperLeague, SleeperLeagueUser, SleeperMatchup, SleeperPlayer, SleeperRoster } from "@/lib/sleeper/schemas";
 import type { PlayoffStatus } from "@/lib/sleeper/playoff-status";
+import { stakesTier } from "@/lib/decisions/lead-stakes";
 import { playoffOddsSentence } from "@/lib/strategy/verdict/format-odds";
 import { lineupGameRead, type LineupGameRead } from "@/lib/strategy/verdict/lineup-game";
 
@@ -1599,7 +1600,8 @@ export const swingSize = (s: SwingGame | null) => (s ? s.playoff_if_win - s.play
  */
 export function stakesWeight(l: LeagueLineup | undefined): number {
   const g = l?.game?.playoff;
-  if (g) return g.kind === "alive" ? (g.final ? 3 : 2) : 1;
+  // The playoff tiers are the shared lead ranking's (#977), so /home and the brief order leagues alike.
+  if (g) return stakesTier(g);
   return l?.swing ? swingSize(l.swing) : 0;
 }
 
