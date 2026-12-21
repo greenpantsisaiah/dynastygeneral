@@ -45,7 +45,7 @@ You cannot open ad accounts, enter cards, or sign in. Until Isaiah connects an a
 
 ## Report
 
-Open `[Report] growth-paid: week of <Monday date>` labelled `team-report` + `agent`:
+In your activity-log comment (no `team-report` issue):
 
 ```
 Spend this week / MTD: $X / $Y of $500
