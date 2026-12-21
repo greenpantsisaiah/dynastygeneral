@@ -344,6 +344,13 @@ async function main() {
     const { planJobFor } = await import("../src/lib/strategy/posture/plan");
     check("#258 Middle still in the race keeps 'Choose a direction'", /Choose a direction/.test(planJobFor("balanced", { outOfRace: false })));
   }
+  // #988 on the closed-window clock the council read: the hold's "Then sell ... for picks" never names a player under the cheapest pick.
+  {
+    const dd15 = wk15.leagues.find((x) => x.leagueName.startsWith("Dynasty Disasters"))!;
+    const c = planCardFor(dd15, dd15.plan!, ns.season_start_date ?? null, null, true, { now: sendDec15 });
+    const tail = `${c.move.text} ${brief15.text}`.match(/Then sell [^.]* for picks\./g) ?? [];
+    check("#988 week 15 Dynasty Disasters: the sell-for-picks line prints and names Jordan Mason, never Kalif Raymond", tail.length > 0 && tail.some((t) => t.includes("Jordan Mason")) && tail.every((t) => !t.includes("Kalif Raymond")), tail.join(" | ") || c.move.text);
+  }
   const outMid = outLeagues.filter((l) => l.plan!.category === "balanced" || l.plan!.category === "win_now" || l.plan!.category === "contender");
   check("#258 week 15: at least one out-of-race win or Middle plan is covered (Finders Keepers)", outMid.some((l) => l.leagueName.startsWith("Finders Keepers")), outMid.map((l) => l.leagueName).join(", "));
   check("#258 week 15: out-of-race plan keeps its plan name (vocabulary unchanged)", outMid.every((l) => planCardFor(l, l.plan!, ns.season_start_date ?? null, null, true, { now: sendDec15 }).name === l.plan!.name));
@@ -380,6 +387,16 @@ async function main() {
   check("the league page card prints the slot line after the hold", pageHtml.includes("By current standings, your 2027 1st projects 1.01 (your own, 3-10)."));
   check("the brief prints the slot line for a closed-window build", /By current standings in (Europa|12 Man\.|Finders Keepers)/.test(brief.text));
 
+  // #988: a sell-for-picks name is worth at least the league's cheapest tradable pick (cheapestFuturePick).
+  {
+    const { cheapestFuturePick } = await import("../src/lib/players/value-mode");
+    const prices = new Map([["2027:1:early", 40], ["2027:3:late", 11], ["2027:4:late", 9], ["2027:5:late", 4], ["2026:4:late", 1], ["2028:2", 15]]);
+    const low = cheapestFuturePick(prices, "2026", 4);
+    check("#988 cheapestFuturePick: lowest future pick inside the league's rounds (no past season, no round 5 in a 4-round draft)", low?.value === 9 && low.pick === "2027 4th (late)", JSON.stringify(low));
+    check("#988 cheapestFuturePick: null when no pick is priced", cheapestFuturePick(new Map(), "2026", 4) === null);
+    check("#988 Dynasty Disasters: Kalif Raymond is not on the sell list (priced under the cheapest pick)", !dd.plan!.sell.some((x) => x.name === "Kalif Raymond"), JSON.stringify(dd.plan!.sell.map((x) => x.name)));
+    check("#988 Dynasty Disasters: Jordan Mason, a real sell, stays on the list", dd.plan!.sell.some((x) => x.name === "Jordan Mason"), JSON.stringify(dd.plan!.sell.map((x) => x.name)));
+  }
   // Coach reads the same plan name.
   const { buildCoachPrompt } = await import("../src/lib/coach/build-prompt");
   console.warn = () => {};

@@ -22,13 +22,14 @@ import { buildFormatRulesFromSnapshot } from "@/lib/engine/llm-contract";
 import { leagueMoveSwitches } from "@/lib/strategy/verdict/trade-window";
 import type { DeskLeague, DeskOffseason, DeskPlayoff, LeagueKind } from "@/lib/email/trade-desk/model";
 import { calcStanding } from "@/lib/strategy/standings";
-import { draftSlotBasisFor, projectedDraftSlots } from "@/lib/players/future-picks";
+import { draftSlotBasisFor, projectedDraftSlots, resolveRookieRounds } from "@/lib/players/future-picks";
 import { isOffseasonType, seasonPhase } from "@/lib/strategy/verdict/season-phase";
 import { buildLeagueCharacter, type LeagueCharacter } from "@/lib/decisions/character";
 import { readChampionHistory } from "@/lib/strategy/posture/champion-history";
 import { classifyRosterPosture, rosterValueRank } from "@/lib/strategy/posture/detect";
 import { postureSeason } from "@/lib/strategy/posture/season";
 import { buildPlanRead, type PlanRead } from "@/lib/strategy/posture/plan-read";
+import { cheapestFuturePick, scoredFuturePickValues } from "@/lib/players/value-mode";
 import { isBuildPlan } from "@/lib/strategy/posture/plan";
 import { managerLabel } from "@/lib/coach/league-identity";
 import type { TradeItem } from "@/lib/decisions/items";
@@ -444,6 +445,24 @@ export async function buildBriefLeagues(args: {
             build: builds.find((b) => b.isMe) ?? null,
           });
           if (posture) {
+            // The sell list's floor: the cheapest pick this league can trade, on the same scale (#988).
+            const snapForPicks = ctx.snapshot;
+            const pickFloor =
+              snapForPicks.league_type === "redraft"
+                ? null
+                : (cheapestFuturePick(
+                    await scoredFuturePickValues({
+                      isSuperflex: snapForPicks.format === "superflex" || snapForPicks.format === "2qb",
+                      isPpr: snapForPicks.scoring.includes("PPR"),
+                      isHalfPpr: snapForPicks.scoring.includes("half-PPR"),
+                      scoredById: ctx.pricedPool.playerValuesById,
+                    }).catch((err) => {
+                      console.error(`[${args.logTag}:pick-floor]`, lg.league_id, err instanceof Error ? err.message : err);
+                      return new Map<string, number>();
+                    }),
+                    snapForPicks.season,
+                    resolveRookieRounds(snapForPicks.draft.rounds),
+                  )?.value ?? null);
             plan = buildPlanRead({
               snap: ctx.snapshot,
               posture,
@@ -459,6 +478,7 @@ export async function buildBriefLeagues(args: {
               valueOf,
               rooms: character ? { strongest: character.strongest, weakest: character.weakest } : null,
               odds: res.ok ? { me: res.verdict.odds, league: res.verdict.league_odds } : null,
+              pickFloor,
             });
           }
         } catch (err) {
