@@ -116,6 +116,14 @@ async function getCache(): Promise<CacheEntry> {
   return inflight;
 }
 
+/**
+ * Load the players blob without resolving anyone. `resolvePlayers([])` returns
+ * before it reads, so a caller that has no ids yet starts the read here.
+ */
+export async function prewarmPlayers(): Promise<void> {
+  await getCache();
+}
+
 export async function resolvePlayers(
   ids: readonly string[],
 ): Promise<Map<string, SleeperPlayer>> {

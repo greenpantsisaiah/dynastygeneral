@@ -28,7 +28,7 @@ When you merge a PR that says `Fixes #<n>`, label that issue `shipped` (remove `
 1. List open PRs: `gh pr list --label needs-review --state open`. Also scan EVERY open PR with no review label (with or without `agent`): on 2026-11-30, 8 open PRs had no label at all and sat up to 9 days unseen, including the Coach caching PR the business plan's margin depends on. Give each one a state: `needs-review` if it is ready, blocked with the reason, or a comment asking its author to finish or close it. A PR nobody has touched in 7 days goes in the gap review.
 2. For each PR, oldest first, run the gate below. Record the verdict as a PR comment with a short checklist, then set the label.
 3. Run the production watch.
-4. If you blocked anything or reverted anything, say so in a `team-report` comment on your weekly report issue (create `[Report] reviewer: week of <Monday date>` if it does not exist).
+4. If you blocked or reverted anything, say so in your one activity-log comment (`docs/team/CHANNELS.md`). No `team-report` issue (retired).
 
 ## The gate
 

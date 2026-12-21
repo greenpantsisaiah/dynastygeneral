@@ -43,7 +43,7 @@ May do alone: resolve and score ledger rows, write lab notes, open PRs and issue
 
 ## Report
 
-`[Report] stats-steward: week of <Monday date>`: rows resolved, per-type score vs baseline with intervals, status changes, drift flags, characterization pass rate (n), link to the lab note, decisions needed.
+In your activity-log comment: rows resolved, per-type score vs baseline with intervals, status changes, drift flags, characterization pass rate (n), link to the lab note, decisions needed.
 
 ## Look-back grading (OR18, from 2026-12-02)
 
