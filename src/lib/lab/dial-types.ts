@@ -254,3 +254,46 @@ export const FEEDBACK_SHAPE_LABELS: Record<FeedbackShape, string> = {
   wrong_for_format: "Wrong for my league format",
   other: "Other (free text)",
 };
+
+// Dials that affect the visible /rankings table. Seven of the eight
+// dials have a defensible additive contribution to player scoring;
+// only Trade aggression is genuinely "Coach behavior only" and never
+// moves a static ranking. The display order leads with the three
+// foundational dials (Youth, Bellcow, Continuity) before the
+// secondary set (Horizon, Rookie tilt, Risk, Consensus lean).
+export const RANKING_DIAL_IDS: DialId[] = [
+  "youth_weight",
+  "bellcow_pref",
+  "continuity_weight",
+  "horizon",
+  "rookie_tilt",
+  "risk_tolerance",
+  "consensus_lean",
+];
+export const ENGINE_DIAL_IDS: DialId[] = ["trade_aggression"];
+
+const COUNT_WORD = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
+const countWord = (n: number) => COUNT_WORD[n] ?? String(n);
+const cap = (w: string) => w.charAt(0).toUpperCase() + w.slice(1);
+
+/**
+ * Every sentence /rankings prints about how many dials move the table,
+ * built from the two id lists above so the hero, the page description and
+ * the lab can never disagree with the dials actually rendered (QA
+ * 2026-12-20: the hero said "the first three move the table" while the
+ * lab printed seven dials tagged "Affects this table").
+ */
+export const RANKINGS_DIAL_COPY = (() => {
+  const total = countWord(RANKING_DIAL_IDS.length + ENGINE_DIAL_IDS.length);
+  const table = countWord(RANKING_DIAL_IDS.length);
+  const engineNames = ENGINE_DIAL_IDS.map((id) => DIAL_SPECS.find((d) => d.id === id)?.name ?? id);
+  const engineName = engineNames.join(" and ");
+  return {
+    total,
+    table,
+    engineName,
+    hero: `${cap(total)} dials over our dynasty model. ${cap(table)} move the table on this page in real time. ${engineName} shapes when Coach proposes deals.`,
+    description: `${cap(total)} dials over our dynasty model. ${cap(table)} change the visible rankings in real time. ${engineName} shapes when Coach proposes deals for signed-in users. Plot your roster onto the cohort.`,
+    signIn: `Sign in to unlock ${engineName.toLowerCase()} →`,
+  };
+})();
