@@ -119,7 +119,7 @@ export function fullHoldLine(h: FullRosterHold, l: LeagueLineup, opts: { inL?: b
   const who = h.starter
     ? `${nm(h.starter.name)} is ${h.kind === "bye" ? "on bye" : "out"}${where} and no bench player fits`
     : `${opts.inL === false ? "Your" : `In ${inLeague(l)}, your`} empty ${slotLabel(h.slot)} has no bench fit`;
-  if (opts.tight) return `${who}, and no player you can cut is worth less than free agent ${nm(h.pass.name)}.`;
+  if (opts.tight) return h.pass.overBy ? `${who}, and your roster is ${h.pass.overBy} over the limit.` : `${who}, and no player you can cut is worth less than free agent ${nm(h.pass.name)}.`;
   return `${who}, but ${cutClause(h.pass, `free agent ${nm(h.pass.name)}`, nm)}.`;
 }
 /** The same early hold in one /home row. */
@@ -253,7 +253,8 @@ export function faShort(fa: StrategistFix["freeAgent"]): string {
 /** Why a bench fit stands over a free agent projected higher: the roster is full and no cut clears the gate (#837, OR16). */
 const val1 = (v: number) => (Math.round(v * 10) / 10).toFixed(1);
 /** "the lowest-value player you can cut, Jalen McMillan (12.4), is worth more than him (8.1) by the engine's trade values" (OR39: the measure and both numbers). */
-function cutClause(full: { name: string; addValue: number | null; cheapest: { name: string; value: number } | null }, him: string, surname: Namer): string {
+function cutClause(full: { name: string; addValue: number | null; cheapest: { name: string; value: number } | null; overBy?: number }, him: string, surname: Namer): string {
+  if (full.overBy && full.overBy > 0) return `your roster is ${full.overBy} over the limit, so adding ${him} takes ${full.overBy + 1} cuts`;
   const c = full.cheapest;
   if (!c) return `your roster is full and nobody outside this week's lineup can be cut for ${him}`;
   if (full.addValue == null) return `your roster is full and the lowest-value player you can cut, ${surname(c.name)} (${val1(c.value)}), is worth more than ${him} by the engine's trade values`;

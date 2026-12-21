@@ -215,6 +215,8 @@ export type FullRosterPass = {
   addValue: number | null;
   /** The lowest-value player you could have cut, worth more than the add (null: nobody can be cut). */
   cheapest: { name: string; value: number } | null;
+  /** Players over the roster limit already: one cut frees no spot, so no add is a move Sleeper accepts. */
+  overBy?: number;
 };
 
 /**
@@ -1159,6 +1161,13 @@ export function buildLeagueLineup(args: {
     usedFa.add(pick.c.id);
     // A full roster: the add needs a drop the brief would make, or he is not the move (#837).
     let drop: LineupDrop | null = null;
+    // Over the limit (Dynasty Disasters, 28 of 27 on the week-14 pin): one cut leaves him still over, so an add
+    // with one drop is a move Sleeper refuses. The class Isaiah hit on 2026-12-01 in 12 Man. (two drops needed).
+    if (room.over_by > 0) {
+      usedFa.delete(pick.c.id);
+      fullPass = { name: pick.c.name, points: pick.points ?? null, addValue: args.playerValue?.(pick.c.id) ?? null, cheapest: null, overBy: room.over_by };
+      return null;
+    }
     if (openSpots <= 0) {
       drop = dropFor(pick.c.id, pick.c.name, starter ?? null);
       if (!drop) {
