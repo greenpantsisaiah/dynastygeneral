@@ -1,10 +1,12 @@
 /**
- * Scoreboard integrity (G03, 2026-09-15). Locks three things:
+ * Scoreboard integrity (G03, 2026-09-15). Locks four things:
  *   1. The published CSV carries ONE row per cell key. The append-only
  *      backtest_runs table produced four rows for the 2022 v1 cell and
  *      the page rendered a stale one while the model card quoted another.
  *   2. dedupeNewest keeps the LAST row per key (the build script writes
  *      in created_at order), so a stale CSV still resolves to the newest.
+ *   4. No public page claims a win the sample cannot support, and the
+ *      /methodology chart prints the same cells as /scoreboard.
  *   3. headlineAverages derives the headline from the rows, includes a
  *      model only when it has every requested year, and rounds to 3.
  *
@@ -13,11 +15,15 @@
 
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import * as React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import {
+  backtestMargins,
   dedupeNewest,
   duplicateKeys,
   headlineAverages,
   parseScoreboardCsv,
+  spearmanMargin,
   type ScoreRow,
 } from "../src/lib/scoreboard/rows";
 
@@ -53,7 +59,10 @@ function row(p: Partial<ScoreRow>): ScoreRow {
   };
 }
 
-function run() {
+/** Public pages that print the backtest. */
+const BACKTEST_PAGES = ["scoreboard", "scoreboard/methodology", "vs-fantasypros", "methodology"];
+
+async function run() {
   console.log("\n── scoreboard integrity ──");
 
   const csv = readFileSync(
@@ -124,8 +133,43 @@ function run() {
     String(dgv1?.spearman_avg),
   );
 
+  // 4. Margins and claims (QA sweep 2026-12-21). The pages typed "0.05 to
+  // 0.10", called the average win "real", and /methodology said "We beat
+  // KeepTradeCut on every horizon" beside a stale 0.393 for the 0.4415 cell.
+  const m = backtestMargins(rows, [2022, 2023, 2024]);
+  check("one Spearman of 0.42 on 70 players carries about ±0.2", Math.abs(spearmanMargin(0.42, 70) - 0.2) < 0.02, spearmanMargin(0.42, 70).toFixed(3));
+  check("cell margins span 0.17 to 0.24, averages 0.13", m.cellMin.toFixed(2) === "0.17" && m.cellMax.toFixed(2) === "0.24" && m.average.toFixed(2) === "0.13", JSON.stringify(m));
+  const ecr = live.find((a) => a.model_version === "fantasypros_ecr@1qb");
+  const lead = (dgv1?.spearman_avg ?? 0) - (ecr?.spearman_avg ?? 0);
+  const ns = rows.filter((r) => r.loss_function.startsWith("dynasty_v0_") && r.format === "1qb" && live.some((l) => l.model_version === r.model_version) && !r.model_version.includes("top20draft")).map((r) => Number(r.n_pairs));
+  check("pages say 62 to 91 players per cell", Math.min(...ns) === 62 && Math.max(...ns) === 91, `${Math.min(...ns)} to ${Math.max(...ns)}`);
+  check("the average lead is inside its margin, so no page may call it a win", lead < m.average, `${lead.toFixed(3)} < ${m.average.toFixed(3)}`);
+
+  (globalThis as { React?: unknown }).React = React;
+  const { SpearmanChart } = await import("../src/components/methodology/spearman-chart");
+  const chart = renderToStaticMarkup(React.createElement(SpearmanChart)).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  const published = rows.filter((r) => r.loss_function.startsWith("dynasty_v0_") && r.format === "1qb" && live.some((l) => l.model_version === r.model_version) && r.model_version !== "dynasty_general_v0_nosignals@1qb");
+  for (const r of published) {
+    if (r.model_version.includes("top20draft")) continue;
+    check(`/methodology chart prints the published ${r.model_version} ${r.prediction_year} cell`, chart.includes(Number(r.spearman).toFixed(3)), Number(r.spearman).toFixed(3));
+  }
+  check("chart places v1 first, second, third", /1st of 4.*2nd of 4.*3rd of 4/.test(chart));
+
+  const BANNED: Array<[RegExp, string]> = [
+    [/\b(we|dg|dynasty general|engine v\d)\s+(beats?|wins?|dominate[sd]?|outperforms?)\b/i, "a win over a named source needs level 3 evidence (claims register)"],
+    [/win is real|win convincingly/i, "the lead is inside its margin"],
+    [/0\.05 to\s+±?0\.10/, "typed margin; use backtestMargins"],
+    [/injury-driven busts|correctly downgrading/i, "MODEL_CARD 9.7: our engine shared those misses"],
+    [/the field does not/i, "R-005: uniqueness claim"],
+  ];
+  const files = [...BACKTEST_PAGES.map((p) => `src/app/${p}/page.tsx`), "src/components/methodology/spearman-chart.tsx", "src/components/methodology/comparison-table.tsx"];
+  for (const file of files) {
+    const src = readFileSync(file, "utf8").replace(/\/\*[\s\S]*?\*\//g, " ").replace(/^\s*\/\/.*$/gm, " ").replace(/\s+/g, " ");
+    for (const [re, why] of BANNED) check(`${file} has no ${re.source}`, !re.test(src), why);
+  }
+
   console.log(`\n${passed} passed, ${failed} failed\n`);
   if (failed > 0) process.exit(1);
 }
 
-run();
+void run();

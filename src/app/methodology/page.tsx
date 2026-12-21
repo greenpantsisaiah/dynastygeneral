@@ -21,7 +21,7 @@ import type { LaneMembership } from "@/lib/strategy/lane-identity";
 export const metadata: Metadata = {
   title: "Methodology · Dynasty General",
   description:
-    "The receipts behind the model. Backtest comparison against KTC and FantasyPros, the 82-roster cohort that calibrates our lane identity thresholds, position-specific age curves drawn from the engine's own code, and the engineering rigor behind every fix.",
+    "The receipts behind the model. Backtest comparison against KTC and FantasyPros, the 82-roster cohort our lane identity thresholds are tuned against, position-specific age curves drawn from the engine's own code, and the engineering rigor behind every fix.",
   alternates: { canonical: "/methodology" },
 };
 
@@ -71,8 +71,8 @@ export default function MethodologyPage() {
             </h1>
             <p className="mt-5 max-w-2xl text-base leading-relaxed text-muted sm:text-lg">
               Every claim ships with the source data, the method, and a
-              way to reproduce. We win on some horizons. We lose on
-              others. Both numbers are published. The methodology is
+              way to reproduce. Our engine scored higher on some
+              horizons and lower on others. Both are published. The methodology is
               what stays.
             </p>
             <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-muted-2">
@@ -97,7 +97,7 @@ export default function MethodologyPage() {
           <div className="mx-auto max-w-5xl px-6 py-10">
             <div className="mb-4 max-w-2xl">
               <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-accent">
-                What we publish that the field does not
+                How we compare
               </div>
               <h2 className="mt-2 text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
                 Side by side.
@@ -123,13 +123,13 @@ export default function MethodologyPage() {
                 Receipt 1 · backtest
               </div>
               <h2 className="mt-2 text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
-                We beat KeepTradeCut on every horizon.
+                Our May 2026 backtest, by horizon.
               </h2>
               <p className="mt-2 text-sm leading-relaxed text-muted">
-                We win convincingly on 1-year prediction. We trail
-                FantasyPros ECR on 3-year. We publish both numbers and
-                the loss function and the snapshot dates. Nothing
-                cherry-picked.
+                An older engine version, not the one you use today, scored
+                against KeepTradeCut and FantasyPros on past seasons. It
+                placed first on 2024, second on 2023 and third on 2022. The
+                samples are too small to say any source ranks better.
               </p>
             </div>
             <SpearmanChart />
@@ -144,7 +144,7 @@ export default function MethodologyPage() {
                 Receipt 2 · cohort
               </div>
               <h2 className="mt-2 text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
-                Calibrated against {COHORT_TOTAL} real rosters.
+                Tuned against {COHORT_TOTAL} real rosters.
               </h2>
               <p className="mt-2 text-sm leading-relaxed text-muted">
                 The 11 lane-identity thresholds (Win-Now Floor,
@@ -244,7 +244,7 @@ export default function MethodologyPage() {
               </h2>
               <p className="mt-2 text-sm leading-relaxed text-muted">
                 A roster is not one archetype. It fits a vector across
-                eleven builds, each with its own threshold calibrated
+                eleven builds, each with its own threshold tuned
                 against the cohort. Builds overlap by design; the
                 composite builds (Sustained Contender, Zero-RB) are
                 derived from the constituent base-build fits. Venn
@@ -417,10 +417,9 @@ question: should I trade for Bijan Robinson?`}
                 the table is complete.
               </li>
               <li>
-                <span className="font-semibold">FantasyPros wins us on 3-year.</span>{" "}
-                Their expert blend has access to in-season ADP
-                revisions; our preseason model does not. Closing the
-                gap is the next calibration target.
+                <span className="font-semibold">FantasyPros scored higher on 3-year.</span>{" "}
+                Both FantasyPros lists scored 0.463 on 2022 to our 0.442, a
+                gap smaller than the margin on either score.
               </li>
               <li>
                 <span className="font-semibold">No future prediction.</span>{" "}

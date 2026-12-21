@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { SiteNav } from "@/components/site-nav";
 import { Ticker } from "@/components/ui/ticker";
+import { backtestMargins, readScoreboard } from "@/lib/scoreboard/rows";
 
 export const metadata = {
   title: "Scoreboard methodology",
@@ -10,6 +11,7 @@ export const metadata = {
 };
 
 export default function ScoreboardMethodologyPage() {
+  const margins = backtestMargins(readScoreboard(), [2022, 2023, 2024]);
   return (
     <>
       <SiteNav />
@@ -269,10 +271,9 @@ export default function ScoreboardMethodologyPage() {
               and benchmarks against industry sources.
             </p>
             <p className="mt-3 text-base leading-relaxed text-muted">
-              We are not the first to publish a comparative scoreboard. We
-              aim to be the first to publish a calibrated dynasty-loss-
-              function-based comparative scoreboard with full reproducibility
-              documentation.
+              We are not the first to publish a comparative scoreboard. Ours
+              scores dynasty windows of up to three seasons and documents how
+              to reproduce each cell.
             </p>
           </div>
         </section>
@@ -285,8 +286,10 @@ export default function ScoreboardMethodologyPage() {
             <ol className="mt-3 space-y-2 text-sm leading-relaxed text-muted list-decimal list-inside">
               <li>
                 Sample sizes are small. Top-100 joined pairs per source per
-                year run 60-90. Confidence intervals on Spearman values are
-                roughly ±0.05 to ±0.10.
+                year run 62 to 91. The 95% margin (Fisher z, Bonett and Wright
+                2000) is ±{margins.cellMin.toFixed(2)} to ±{margins.cellMax.toFixed(2)} on a
+                single Spearman value and about ±{margins.average.toFixed(2)} on a
+                three-year average.
               </li>
               <li>
                 Engine v0 has zero signal codes loaded. Track A

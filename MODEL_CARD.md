@@ -594,14 +594,7 @@ DG loses to FP within-position on QB and RB consistently. WR is roughly tied. TE
 - 62-72 joined pairs per source for 2023 (2yr)
 - 64-73 joined pairs per source for 2024 (1yr)
 
-Sample sizes this small place a ±0.05 to ±0.10 confidence interval on the reported Spearman values. The v1 average win is real; the year-over-year deltas (especially 2023 and 2024 where v1 vs v0 is +0.007) are inside the noise band.
-
-**Sample sizes:**
-- 86-89 joined pairs per source for 2022 (3yr)
-- 62-72 joined pairs per source for 2023 (2yr)
-- 64-73 joined pairs per source for 2024 (1yr)
-
-Sample sizes this small place a ±0.05 to ±0.10 confidence interval on the reported Spearman values. The v1 average win is real; the year-over-year deltas (especially 2023 and 2024 where v1 vs v0 is +0.007) are inside the noise band.
+Sample sizes this small put a 95% margin of ±0.17 to ±0.24 on one Spearman value and about ±0.13 on a three-year average (`spearmanMargin`, `src/lib/scoreboard/rows.ts`). The v1 lead over FantasyPros ECR (0.056) and over v0 (0.022) are both inside it, so neither is an established win.
 
 **Caveats:**
 

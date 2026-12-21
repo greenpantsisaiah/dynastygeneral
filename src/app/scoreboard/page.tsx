@@ -1,12 +1,11 @@
 import Link from "next/link";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { SiteNav } from "@/components/site-nav";
 import { Ticker } from "@/components/ui/ticker";
 import {
+  backtestMargins,
   dedupeNewest,
   headlineAverages,
-  parseScoreboardCsv,
+  readScoreboard,
   type ScoreRow,
 } from "@/lib/scoreboard/rows";
 
@@ -22,16 +21,6 @@ const BACKTEST_RUN_DATE = "2026-05-08";
 const LIVE_ENGINE_CHANGE_DATE = "2026-06-19";
 const HEADLINE_YEARS = [2022, 2023, 2024];
 
-function readScoreboard(): ScoreRow[] {
-  const csvPath = resolve(process.cwd(), "data/scoreboard/scoreboard_v1.csv");
-  let content: string;
-  try {
-    content = readFileSync(csvPath, "utf8");
-  } catch {
-    return [];
-  }
-  return parseScoreboardCsv(content);
-}
 function prettyModel(model_version: string): string {
   const map: Record<string, string> = {
     "fantasypros_ecr@1qb": "FantasyPros ECR (1QB)",
@@ -76,6 +65,10 @@ export default function ScoreboardPage() {
     format: "1qb",
     years: HEADLINE_YEARS,
   }).filter((h) => !h.model_version.includes("top20draft"));
+
+  const margins = backtestMargins(rows, HEADLINE_YEARS);
+  const avgOf = (model: string) => headline.find((h) => h.model_version === model)?.spearman_avg ?? 0;
+  const ecrLead = avgOf("dynasty_general_v0_signals@1qb") - avgOf("fantasypros_ecr@1qb");
 
   // Group by year
   const byYear = new Map<string, ScoreRow[]>();
@@ -132,8 +125,9 @@ export default function ScoreboardPage() {
               Dynasty cumulative-PPR Spearman rank correlation
             </h2>
             <p className="mt-3 text-sm text-muted">
-              Higher is better. Each row is a (source, prediction year)
-              snapshot. Cumulative window adapts to outcome data
+              Higher Spearman is better. MAR is the mean absolute rank error, so
+              lower is better, and there our engine is the worst of the five in
+              2022 and 2024. Each row is a (source, prediction year) snapshot. Cumulative window adapts to outcome data
               availability: 3-year for 2022, 2-year for 2023, 1-year for 2024
               (will become full 3-year when 2025 and 2026 outcomes are
               ingested).
@@ -219,14 +213,13 @@ export default function ScoreboardPage() {
                 ))}
               </ul>
               <p className="mt-3 text-xs text-muted-2">
-                Honest read: DG wins on AVERAGE; per-year picture is mixed.
-                In 2024 (1-year cumulative) DG dominates by a wide margin
-                because consensus rankings collapsed on injury-driven busts
-                (CMC, Aiyuk, Cooper Kupp, Tyreek Hill). On the longer
-                horizons (2022 3-year, 2023 2-year) FantasyPros wins by
-                ~0.02-0.06. Average win is real; per-year ranking deserves
-                scrutiny. Sample sizes 60-90 joined pairs per cell;
-                confidence intervals roughly ±0.05 to ±0.10.
+                This backtest does not show that our engine ranks better. v1
+                averages {ecrLead.toFixed(3)} above FantasyPros ECR, and the margin on
+                an average is about ±{margins.average.toFixed(2)} (95%, from 62 to 91
+                players per cell). By year v1 is first on 2024, second on
+                2023 behind FantasyPros ADP, and third on 2022 behind both
+                FantasyPros lists. The 2024 cell is one season and drives
+                most of the average.
               </p>
             </div>
           </div>
@@ -297,10 +290,11 @@ export default function ScoreboardPage() {
               </li>
               <li>
                 Per-position breakdown shows DG loses to FP within-position
-                on QB and RB across years; WR is roughly tied. The DG
-                top-100 average win comes from cross-position bust avoidance
-                (correctly downgrading aging starters that consensus
-                overranked) more than from within-position ordering.
+                on QB and RB across years; WR is roughly tied. The higher top-100 average comes from ranking quarterbacks above
+                where FantasyPros had them, not from better order within a
+                position. Our engine did not see the aging or injury busts
+                coming: it ranked McCaffrey, Aiyuk, Hill and Kupp about where
+                FantasyPros did in 2024 and shared those misses.
               </li>
               <li>
                 The horizon-gating thesis (that workload-dependent signals
@@ -310,9 +304,9 @@ export default function ScoreboardPage() {
                 3-year cumulative. The boost is not horizon-gated.
               </li>
               <li>
-                Sample sizes are small; confidence intervals are ±0.05 to
-                ±0.10 on individual Spearman values. The average is more
-                reliable than the year-by-year ordering.
+                Sample sizes are small. The 95% margin is ±{margins.cellMin.toFixed(2)} to
+                ±{margins.cellMax.toFixed(2)} on a single Spearman value and about
+                ±{margins.average.toFixed(2)} on a three-year average.
               </li>
               <li>
                 The 2024 prediction is currently scored on a 1-year window
