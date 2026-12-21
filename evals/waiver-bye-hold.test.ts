@@ -5,14 +5,14 @@
  * (ladovina11) "Jalon Daniels is a young stash to hold ... Keep Jalon Daniels, the would-be drop".
  * Two answers in one paragraph, on a week with no game.
  *
- * Rules locked here, on the committed real-league capture, from those two managers' seats:
+ * Rules locked here, on the pinned Dec 19 capture (#1009), from those two managers' seats:
  *   1. A hold that names a would-be drop gives his reason alone: no bench scan beside him.
  *   2. The would-be drop appears at most once, and the hold's keep is the player the line names.
  *   3. On a playoff bye the line says which week it checked ("No claim in X for week N").
  *
  *   npx tsx --tsconfig tsconfig.json evals/waiver-bye-hold.test.ts
  */
-import { loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
+import { loadOr39Snapshot } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
 
 let passed = 0;
@@ -33,7 +33,7 @@ async function main() {
   const log = console.log;
   console.warn = () => {};
   console.error = () => {};
-  const snap = loadRealLeagueSnapshot("izzydabomb", { allowStale: true });
+  const snap = loadOr39Snapshot();
   const own = { ...snap.user };
   const ns = snap.nfl_state as { season: string; week: number; season_type: string };
   const { buildBriefLeagues } = await import("../src/lib/email/build-brief");

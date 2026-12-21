@@ -7,7 +7,7 @@
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 (globalThis as { React?: unknown }).React = React;
-import { listRealLeagueSnapshots, loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
+import { listRealLeagueSnapshots, loadOr39Snapshot, loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
 import { lineupLeadHeadline } from "../src/lib/decisions/home-headline";
 import { heroOpensWithDecisionCount } from "../src/lib/copy/owner-rules";
@@ -52,8 +52,10 @@ async function realLeague() {
   let pages = 0;
   let withClaims = 0;
   try {
-    for (const username of listRealLeagueSnapshots()) {
-      const snap = loadRealLeagueSnapshot(username, { allowStale: true });
+    // Every live snapshot, plus the Dec 19 pin: a fresh capture can have no claim to count (#1009).
+    const runs = [...listRealLeagueSnapshots().map((u) => loadRealLeagueSnapshot(u, { allowStale: true })), loadOr39Snapshot()];
+    for (const snap of runs) {
+      const username = snap.user.username;
       const nfl = snap.nfl_state as { week: number; season: string; season_type: string; season_start_date?: string };
       if (nfl.season_type !== "regular") continue;
       const restore = installSnapshotFetch(snap);
@@ -90,7 +92,7 @@ async function realLeague() {
     console.error = oe;
   }
   check("rendered at least one real game-day /home", pages >= 1, `${pages}`);
-  check("at least one real page with claims under the lineups (izzydabomb)", withClaims >= 1, `${withClaims}`);
+  check("at least one real page with claims under the lineups (the Dec 19 pin)", withClaims >= 1, `${withClaims}`);
 }
 
 realLeague().then(() => {
