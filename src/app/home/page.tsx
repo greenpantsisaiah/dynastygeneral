@@ -64,9 +64,11 @@ export default async function HomePage({
   // Sleeper username's public leagues (no session, no account data).
   // A welcome email link's reader token (moved into a cookie by src/proxy.ts):
   // a reader signed out on this device opens their own read, and the visit counts for them.
+  // The reader cookie wins over a signup preview cookie on the same device, so
+  // the read shown and the account counted are always the same person (#996).
   const reader = user ? null : readEmailReader((await cookies()).get(EMAIL_READER_COOKIE)?.value, Date.now());
   if (reader) recordPageView({ event: "home_view", userId: reader.userId, src });
-  const previewUsername = user ? null : (readHomePreview((await cookies()).get(HOME_PREVIEW_COOKIE)?.value, Date.now()) ?? reader?.username ?? null);
+  const previewUsername = user ? null : (reader?.username ?? readHomePreview((await cookies()).get(HOME_PREVIEW_COOKIE)?.value, Date.now()) ?? null);
   const hasSignupEmail = !user && readSignupEmail((await cookies()).get(SIGNUP_EMAIL_COOKIE)?.value, Date.now()) !== null;
   // The brief's build map (/home?item=builds&d=&s=) opens straight to the map
   // the email drew, signed in or out: the signed payload is all it shows, so
@@ -224,7 +226,8 @@ export default async function HomePage({
             lineup: (id) => lineupPagePath(id, username),
             league: (id) => `/leagues/${id}?${q}`,
             item: (i) => `/home?item=${encodeURIComponent(i.id)}`,
-            allLeagues: "/leagues",
+            // /leagues redirects a signed-out reader to /login (design-qa on #996).
+            allLeagues: previewUsername ? null : "/leagues",
           }}
         />
         {showFounderPro && !founderProSoldOutNow ? <FounderProStrip leagueCount={leagues.length} /> : null}

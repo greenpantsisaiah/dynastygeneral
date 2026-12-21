@@ -69,8 +69,12 @@ check("the resend gives a token only on the real send, never the preview", /read
 // counted to the account. Words collapse the page's line wrapping first.
 const privacy = readFileSync("src/app/privacy/page.tsx", "utf8").replace(/\s+/g, " ");
 const days = Math.round(EMAIL_READER_TTL_MS / 86_400_000);
-check("privacy notice: the preview cookie, its life in days, no sign-in", /preview cookie/.test(privacy) && privacy.includes(`up to ${days} days`) && /grants no sign-in/.test(privacy));
-check("privacy notice: email-link visits are counted to the account", /email link, the pages that browser opens are counted to your account/.test(privacy));
+check("privacy notice: the welcome cookie, its life in days, no sign-in", /Links in your welcome email set a similar preview cookie/.test(privacy) && privacy.includes(`up to ${days} days`) && /grant no sign-in/.test(privacy));
+check("privacy notice: reader visits and forwards are counted to the account", /are counted to your account/.test(privacy) && /anyone you forward the email to/.test(privacy));
+check("privacy notice: the usage bullet covers signed-out welcome-link visits", privacy.includes(`signed out in a browser that opened a link from your welcome email in the last ${days} days`));
+// The read shown and the account counted are the same person (design-qa, #996).
+check("/home: the reader cookie wins over a signup preview cookie", /reader\?\.username \?\? readHomePreview/.test(home));
+check("/home: the preview hides the /leagues link (it redirects signed out)", /allLeagues: previewUsername \? null : "\/leagues"/.test(home));
 
 void (async () => {
 console.log("proxy moves the token out of the address");

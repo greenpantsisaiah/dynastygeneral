@@ -72,10 +72,14 @@ async function main() {
     lineup: (id: string) => `/lineup/${id}`,
     league: (id: string) => `/leagues/${id}`,
     item: (i: { id: string }) => `/home?item=${encodeURIComponent(i.id)}`,
-    allLeagues: "/leagues",
+    allLeagues: null, // as /home passes on the preview
   };
   const banner = `<div class="border-b border-accent/30 bg-accent/10"><div class="mx-auto flex max-w-3xl flex-col gap-2 px-6 py-3 text-sm"><p class="text-foreground">Preview built from ${reader.username}&apos;s public Sleeper leagues. Sign in to keep it, open Coach and draft offers.</p><a href="/login?next=%2Fhome" class="font-semibold text-accent underline">Sign in</a></div></div>`;
   const body = renderToStaticMarkup(<DecisionHome digest={brief.digest} items={brief.items} focusId={null} hrefs={hrefs} teams={teams} />);
+  // Every link on the preview must open signed out: only Sign in and Coach may
+  // lead to an account wall (design-qa, #996).
+  const walls = [...body.matchAll(/href="([^"]+)"/g)].map((m) => m[1]).filter((h) => h === "/leagues" || h.startsWith("/login"));
+  if (walls.length) throw new Error(`preview links that hit sign-in: ${walls.join(", ")}`);
   const css = cssPath ? readFileSync(cssPath, "utf8") : "";
   mkdirSync(outDir, { recursive: true });
   writeFileSync(

@@ -379,7 +379,7 @@ export function WeekTable({
   rows: WeekRowItem[];
   /** The app-only call per league, so a league with no rec still says what to do. */
   calls: LeagueCallItem[];
-  allLeaguesHref: string;
+  allLeaguesHref: string | null;
   summary: string | null;
   week: number;
   /** "Week 12 final" when the clock is past that week's games; defaults to "Week {week}". */
@@ -394,9 +394,11 @@ export function WeekTable({
         <h2 className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted-2">
           {weekLabel ?? `Week ${week}`} {acrossLeagues(rows.map((r) => r.league_name ?? r.title))}
         </h2>
-        <a href={allLeaguesHref} className="shrink-0 text-xs text-accent hover:underline">
-          All my leagues →
-        </a>
+        {allLeaguesHref && (
+          <a href={allLeaguesHref} className="shrink-0 text-xs text-accent hover:underline">
+            All my leagues →
+          </a>
+        )}
       </div>
       {summary && <p className="mt-1 text-sm text-muted">{summary}</p>}
       <ul className="mt-1">
@@ -904,7 +906,8 @@ export function DecisionHome({
     lineup: (leagueId: string) => string;
     league: (leagueId: string) => string;
     item: (item: DecisionItem) => string;
-    allLeagues: string;
+    /** /leagues needs an account: null on the signed-out preview hides the link (#996). */
+    allLeagues: string | null;
   };
 }) {
   const feed = feedItems(items);
@@ -942,9 +945,11 @@ export function DecisionHome({
       <p className="mt-2 text-sm text-muted">
         No lineup read yet this week: it loads once Sleeper has this week&apos;s games. Set lineups from each league&apos;s page meanwhile.
       </p>
-      <div className="mt-3">
-        <Button href={hrefs.allLeagues}>Open your leagues →</Button>
-      </div>
+      {hrefs.allLeagues && (
+        <div className="mt-3">
+          <Button href={hrefs.allLeagues}>Open your leagues →</Button>
+        </div>
+      )}
     </section>
   );
   const firstTrade = feed.find((i) => i.kind === "trade")?.id ?? null;

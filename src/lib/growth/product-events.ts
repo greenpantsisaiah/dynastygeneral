@@ -128,7 +128,8 @@ export async function recordProductEvents(
  * A signed-in page view: the view itself, plus `email_open_click` when the
  * URL came from an email link. Fire-and-forget: returns before the write
  * lands and never throws, so a page render cannot wait on it or fail on it.
- * Signed-out views are not stored (no account to follow).
+ * Signed-out views are not stored (no account to follow), except a
+ * welcome-email reader's, whose cookie names the account (#996).
  */
 export function recordPageView(args: {
   event: "home_view" | "league_view";

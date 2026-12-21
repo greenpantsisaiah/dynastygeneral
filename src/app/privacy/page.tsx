@@ -96,7 +96,9 @@ export default function PrivacyPage() {
                   one-time sign-in link we email you.
                 </li>
                 <li>
-                  Which parts of the app you use while signed in: when you
+                  Which parts of the app you use while signed in, or signed
+                  out in a browser that opened a link from your welcome email
+                  in the last 14 days: when you
                   open your home page or a league page, ask Coach a
                   question, or arrive from one of our emails, we store the
                   event, the time, your account id, the league id and which
@@ -481,13 +483,20 @@ export default function PrivacyPage() {
                 It does not run on your teams, league pages or Coach.
               </p>
               <p className="mt-3">
-                When you sign up, or tap a link in one of our emails while
-                signed out, we set a preview cookie so that browser can show
-                your read of your public Sleeper leagues without a sign-in.
-                It lasts up to 14 days, grants no sign-in and opens nothing
-                in your account. When it came from an email link, the
-                pages that browser opens are counted to your account so we
-                can tell whether our emails are useful.
+                When you sign up from our homepage with your email and
+                Sleeper username, we set a preview cookie so that browser
+                can show your read of your public Sleeper leagues for 24
+                hours without a sign-in, and a second cookie holding your
+                email address so the page can send you a sign-in link.
+                Links in your welcome email set a similar preview cookie
+                that lasts up to 14 days after the email was sent. These
+                cookies grant no sign-in and open nothing in your account.
+                While the welcome-email cookie lasts, visits to your home
+                and league pages and taps on the email&apos;s Coach links
+                from that browser are counted to your account, as described
+                under &quot;What we collect&quot;, so we can tell whether
+                our emails are useful. That includes visits by anyone you
+                forward the email to.
               </p>
               <div id="dont-share" className="mt-4 scroll-mt-24">
                 <p>
