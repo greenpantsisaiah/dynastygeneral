@@ -19,7 +19,7 @@ export default function PrivacyPage() {
             Privacy Policy
           </h1>
           <p className="mt-2 font-mono text-xs uppercase tracking-[0.18em] text-muted-2">
-            Last updated 2026-12-11
+            Last updated 2026-12-21
           </p>
 
           <div className="mt-8 space-y-6 text-sm leading-relaxed text-muted sm:text-base">
@@ -479,6 +479,15 @@ export default function PrivacyPage() {
                 signups. On public pages the Meta pixel sets an advertising
                 cookie so our ads can reach visitors again and count signups.
                 It does not run on your teams, league pages or Coach.
+              </p>
+              <p className="mt-3">
+                When you sign up, or tap a link in one of our emails while
+                signed out, we set a preview cookie so that browser can show
+                your read of your public Sleeper leagues without a sign-in.
+                It lasts up to 14 days, grants no sign-in and opens nothing
+                in your account. When it came from an email link, the
+                pages that browser opens are counted to your account so we
+                can tell whether our emails are useful.
               </p>
               <div id="dont-share" className="mt-4 scroll-mt-24">
                 <p>

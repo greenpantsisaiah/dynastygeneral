@@ -8,7 +8,7 @@
  * shows their own read without a session, the league page and Coach count the tap.
  */
 import { readFileSync } from "node:fs";
-import { EMAIL_READER_COOKIE, emailReaderToken, homePreviewToken, readEmailReader } from "../src/lib/auth/home-preview";
+import { EMAIL_READER_COOKIE, EMAIL_READER_TTL_MS, emailReaderToken, homePreviewToken, readEmailReader } from "../src/lib/auth/home-preview";
 import { tagEmailLinks } from "../src/lib/email/link-source";
 
 let passed = 0;
@@ -64,6 +64,13 @@ check("no page reads the token from the address", ![home, league, coach].some((f
 check("the proxy runs on /home and league pages", /"\/home"/.test(proxySrc) && /"\/leagues\/:path\*"/.test(proxySrc));
 check("the signup send carries the recipient's token", /readerToken: emailReaderToken\(userId, username/.test(send));
 check("the resend gives a token only on the real send, never the preview", /readerToken: args\.mode === "send" \? emailReaderToken/.test(resend));
+// The privacy notice names the cookie this link sets (reviewer, #951): how
+// long it lasts, that it grants no sign-in, and that email-link visits are
+// counted to the account. Words collapse the page's line wrapping first.
+const privacy = readFileSync("src/app/privacy/page.tsx", "utf8").replace(/\s+/g, " ");
+const days = Math.round(EMAIL_READER_TTL_MS / 86_400_000);
+check("privacy notice: the preview cookie, its life in days, no sign-in", /preview cookie/.test(privacy) && privacy.includes(`up to ${days} days`) && /grants no sign-in/.test(privacy));
+check("privacy notice: email-link visits are counted to the account", /email link, the pages that browser opens are counted to your account/.test(privacy));
 
 void (async () => {
 console.log("proxy moves the token out of the address");
