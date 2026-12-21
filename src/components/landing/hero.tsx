@@ -20,12 +20,10 @@ import { MESSAGE_TEST_BUTTON, armHeadline, type MessageArm } from "@/lib/landing
  * tile component with made-up leagues (sample-teams.tsx).
  */
 export function Hero({
-  shortPhoneSub = false,
   arm = null,
   season = "in_season",
   offseasonCard = season === "offseason",
 }: {
-  shortPhoneSub?: boolean;
   /** Homepage message test arm (flag ad_message_test), from the ad's URL. */
   arm?: MessageArm | null;
   /** EXP-M4 (#808): in the offseason the email line and the lead sample are the offseason ones. */
@@ -46,13 +44,9 @@ export function Hero({
             <h1 className="text-3xl font-semibold leading-[1.08] tracking-tight text-foreground sm:text-5xl">
               What type of team did you actually build?
             </h1>
-            {/* EXP-M1 (flag landing_hero_short_sub): one line at phone width. */}
-            {shortPhoneSub ? (
-              <p className="mt-4 max-w-xl text-base leading-relaxed text-muted sm:hidden">{HERO_SUBHEAD_SHORT[season]}</p>
-            ) : null}
-            <p
-              className={`mt-4 max-w-xl text-base leading-relaxed text-muted sm:text-lg ${shortPhoneSub ? "hidden sm:block" : ""}`}
-            >
+            {/* EXP-M1 (promoted, #266): one line at phone width. */}
+            <p className="mt-4 max-w-xl text-base leading-relaxed text-muted sm:hidden">{HERO_SUBHEAD_SHORT[season]}</p>
+            <p className="mt-4 hidden max-w-xl text-base leading-relaxed text-muted sm:block sm:text-lg">
               {HERO_SUBHEAD[season]}
             </p>
 

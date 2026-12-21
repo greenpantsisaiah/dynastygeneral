@@ -30,7 +30,6 @@ import {
 import { readResendTracking } from "@/lib/growth/resend-tracking";
 import { excludedEmails, isInternalAccount } from "@/lib/growth/weekly-funnel";
 import { isMissingTableError, scoutSilentDays } from "@/lib/growth/funnel";
-import { flagOn } from "@/lib/flags/server";
 import { productEventsSilent, purgeProductEvents } from "@/lib/growth/product-events";
 import { alertMau, countMau, mauLine, MAU_DAYS, type MauRead } from "@/lib/growth/fantasycalc-mau";
 import { readMonthSpend } from "@/lib/budget";
@@ -104,7 +103,7 @@ export async function GET(req: Request) {
         .select("id", { count: "exact", head: true })
         .gte("created_at", dayAgo);
       const eventsLastDay = peErr ? (isMissingTableError(peErr) ? null : (logFunnelErr("[product-events:count]", peErr), null)) : count ?? 0;
-      if (flagOn("product_events", "ops") && productEventsSilent({ eventsLastDay, activeLastDay })) {
+      if (productEventsSilent({ eventsLastDay, activeLastDay })) {
         console.error("[product-events:silent]", `${activeLastDay} signed-in accounts active, 0 product_events rows since yesterday`);
       }
       await purgeProductEvents(admin as never, nowMs);

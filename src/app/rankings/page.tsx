@@ -6,7 +6,7 @@ import { getOptionalUser } from "@/lib/auth/session";
 import { RankingsLab } from "@/components/rankings/rankings-lab";
 import { buildRankedPool } from "@/lib/rankings/build";
 import { readProfileServer } from "@/lib/lab/profile-storage";
-import { defaultProfile } from "@/lib/lab/dial-types";
+import { defaultProfile, RANKINGS_DIAL_COPY } from "@/lib/lab/dial-types";
 import { loadRankingsLeagueContext } from "@/lib/rankings/league-context";
 import {
   readLeagueDoctrine,
@@ -15,8 +15,7 @@ import {
 
 export const metadata: Metadata = {
   title: "Rankings · Dynasty General",
-  description:
-    "Eight dials over our dynasty model. Three change the visible rankings in real time. Five more shape Coach and Decision-card behavior for signed-in users. Plot your roster onto the cohort.",
+  description: RANKINGS_DIAL_COPY.description,
   alternates: { canonical: "/rankings" },
 };
 
@@ -75,10 +74,7 @@ export default async function RankingsPage({ searchParams }: PageProps) {
               Dynasty rankings, your way.
             </h1>
             <p className="mt-5 max-w-2xl text-base leading-relaxed text-muted sm:text-lg">
-              Eight dials over our dynasty model. The first three move
-              the table on this page in real time. The other five
-              shape Coach and Decision-card behavior across the
-              product. {leagueCtx
+              {RANKINGS_DIAL_COPY.hero} {leagueCtx
                 ? "Your roster is plotted onto the cohort below."
                 : "Centered dials reproduce the consensus market."}
             </p>
@@ -91,7 +87,7 @@ export default async function RankingsPage({ searchParams }: PageProps) {
               </Link>
               {tier === "public" && (
                 <Link href="/login" className="hover:text-foreground">
-                  Sign in to unlock the engine dials →
+                  {RANKINGS_DIAL_COPY.signIn}
                 </Link>
               )}
             </div>

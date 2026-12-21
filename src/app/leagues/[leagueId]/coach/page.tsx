@@ -16,7 +16,6 @@ import { getOptionalUser } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import { recordEmailClick, signInHref } from "@/lib/growth/product-events";
 import { EMAIL_READER_COOKIE, readEmailReader } from "@/lib/auth/home-preview";
-import { flagOn } from "@/lib/flags/server";
 import { loadBracketKind } from "@/lib/coach/bracket-kind";
 import { seasonQuickPrompts } from "@/lib/coach/season-prompts";
 import { leagueKind } from "@/lib/email/build-brief";
@@ -47,7 +46,7 @@ export default async function CoachPage({
   if (!authUser) {
     // A welcome email "Ask Coach" tap from a signed-out device: count the click before the sign-in step.
     const reader = src ? readEmailReader((await cookies()).get(EMAIL_READER_COOKIE)?.value, Date.now()) : null;
-    if (reader) recordEmailClick({ userId: reader.userId, leagueId, src, enabled: flagOn("product_events", reader.userId) });
+    if (reader) recordEmailClick({ userId: reader.userId, leagueId, src });
     const q = new URLSearchParams();
     if (urlUsername) q.set("username", urlUsername);
     if (initialPrompt) q.set("ask", initialPrompt);
@@ -55,7 +54,7 @@ export default async function CoachPage({
     redirect(signInHref(next, src));
   }
   // An email "Ask Coach" link (#365): count the click. Fire-and-forget.
-  recordEmailClick({ userId: authUser.id, leagueId, src, enabled: flagOn("product_events", authUser.id) });
+  recordEmailClick({ userId: authUser.id, leagueId, src });
 
   // Signed in without ?username (a bare link, or one from /home): use the
   // Sleeper username saved on the profile, the same default the hub uses.

@@ -1008,8 +1008,11 @@ const JOURNEYS = [
       // Known-open failures (tracked issues) are reported but do not fail the
       // run; a known-open entry that stops appearing fails it, so the list
       // shrinks as fixes land (same ratchet as evals/scenario-matrix.test.ts).
-      const known = problems.filter((p) => p.includes("KNOWN_OPEN#"));
-      problems = problems.filter((p) => !p.includes("KNOWN_OPEN#"));
+      // Only a tag listed in this journey's knownOpen is excused; a tagged
+      // failure whose issue is not listed fails like any other (#411).
+      const listed = (p) => (j.knownOpen ?? []).some((issue) => p.includes(`KNOWN_OPEN#${issue}`));
+      const known = problems.filter(listed);
+      problems = problems.filter((p) => !listed(p));
       for (const k of known) console.log(`  known open (${w.name}): ${k}`);
       for (const issue of j.knownOpen ?? []) {
         if (!known.some((k) => k.includes(`KNOWN_OPEN#${issue}`))) {

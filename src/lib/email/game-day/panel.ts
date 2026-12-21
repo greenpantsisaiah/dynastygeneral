@@ -10,7 +10,7 @@ import { endSentence } from "@/lib/voice/end-sentence";
 import { VOICE_COLOR } from "@/lib/email/trade-desk/model";
 import { formatOdds, printedPct } from "@/lib/strategy/verdict/format-odds";
 import { esc } from "@/lib/email/trade-desk/render";
-import { byLock, ctWhen, isSameCtDay, slotLabel, swingSize, type LeagueLineup, type LineupPanel, type LineupPlayer, type CloseCall, INACTIVES_LEAD_MIN, type MatchupCall, type MoneyballSwap, SWAP_GAP_PTS, MIN_GAMES, type RoleHold, type StrategistFix, nothingToSet, expectedPts } from "./lineup";
+import { byLock, stakesWeight, ctWhen, isSameCtDay, slotLabel, swingSize, type LeagueLineup, type LineupPanel, type LineupPlayer, type CloseCall, INACTIVES_LEAD_MIN, type MatchupCall, type MoneyballSwap, SWAP_GAP_PTS, MIN_GAMES, type RoleHold, type FullRosterHold, type StrategistFix, nothingToSet, expectedPts, valuePair } from "./lineup";
 import { SCORED_WEEK_PTS, SCORED_WEEKS_FOR_ROLE, RECENT_WEEKS } from "@/lib/players/recent-production";
 import { rankPhrase, type DefenseRead } from "./matchup";
 import { blendInputs, pts1 } from "./expected-words";
@@ -108,6 +108,20 @@ export function earlyReason(f: StrategistFix, surname: Namer): string {
 export function earlyHoldLine(f: StrategistFix, l: LeagueLineup, inL = true): string {
   return `${inL ? `In ${inLeague(l)}, k` : "K"}eep ${f.starter!.name} in over ${endSentence(f.replacement!.name)} ${earlyReason(f, namerFor(l))}`;
 }
+/**
+ * A full roster's hole with no bench fit, held (design-qa round 3 on #939): who is out (or the empty slot), and why
+ * no pickup clears the drop gate. A hold with its reason, never a counted change. `tight` (the /home row over
+ * ROW_MAX_CHARS) keeps the call and drops the values.
+ */
+export function fullHoldLine(h: FullRosterHold, l: LeagueLineup, opts: { inL?: boolean; nm?: (n: string) => string; tight?: boolean } = {}): string {
+  const nm = opts.nm ?? ((n: string) => n);
+  const where = opts.inL === false ? "" : ` in ${inLeague(l)}`;
+  const who = h.starter
+    ? `${nm(h.starter.name)} is ${h.kind === "bye" ? "on bye" : "out"}${where} and no bench player fits`
+    : `${opts.inL === false ? "Your" : `In ${inLeague(l)}, your`} empty ${slotLabel(h.slot)} has no bench fit`;
+  if (opts.tight) return h.pass.overBy ? `${who}, and your roster is ${h.pass.overBy} over the limit.` : `${who}, and no player you can cut is worth less than free agent ${nm(h.pass.name)}.`;
+  return `${who}, but ${cutClause(h.pass, `free agent ${nm(h.pass.name)}`, nm)}.`;
+}
 /** The same early hold in one /home row. */
 export function earlyHoldShort(f: StrategistFix, l: LeagueLineup, nm: (n: string) => string = (n) => n, tight = false): string {
   if (tight) {
@@ -173,13 +187,28 @@ function closeCallReason(c: CloseCall, l: LeagueLineup, opts: { chance?: boolean
 }
 /** The slot as a reader says it ("FLEX", "Superflex", "RB"). */
 export const slotName = (slot: string) => slotLabel(slot);
-/** The one-line close call on /home and in Coach: "Close call at FLEX: Cameron starts, Barkley on your bench is ahead 10.3 points expected to 8.5 (60%), your call." */
+/**
+ * The one-line close call on /home and in Coach: "Close call at FLEX: Cameron starts, Barkley on your bench is ahead 10.3 points expected to 8.5 (60%), your call."
+ * A tagged bench player prints the counted number the engine compared and closeCallReason's verdict: "Close call at FLEX: Cameron starts at 8.4 points
+ * expected, Barkley on your bench is Questionable: 10.8 if he plays, 7.6 counting a 7 in 10 chance he plays, so Cameron stays in."
+ */
 export function closeCallShort(c: CloseCall, l: LeagueLineup, nm: (n: string) => string = namerFor(l)): string {
   const slot = slotLabel(c.slot);
   const S = nm(c.starter.name), B = nm(c.bench.name);
   if (isCoinFlip(c) && c.playRate === 1) return `Close call at ${slot}: ${S} starts, ${B} on your bench, a coin flip (${fmt1(c.benchExp)} to ${fmt1(c.starterExp)} points expected), either is fine.`;
-  const ifPlays = c.playRate < 1 ? ` if he plays (${c.bench.injury})` : "";
-  return `Close call at ${slot}: ${S} starts, ${B} on your bench is ahead ${fmt1(c.benchExp)} points expected${ifPlays} to ${fmt1(c.starterExp)} (${closeCallPct(c)}), your call.`;
+  if (c.playRate < 1) {
+    // A tagged bench player: print the number the engine compared (benchCounted), and the same verdict as
+    // closeCallReason. "Ahead 10.2 if he plays to 5.5 (60%)" read the 60% as his play chance and hid the 7.1 the
+    // engine weighed; with a counted number under the starter's it called the bench player "ahead" while the
+    // email said the starter stays in (QA 2026-12-20, 12 Man. Gordon II vs Cameron).
+    const tens = Math.max(1, Math.round(c.playRate * 10));
+    const counted = `${B} on your bench is ${c.bench.injury}: ${fmt1(c.benchExp)} if he plays, ${fmt1(c.benchCounted)} counting a ${tens} in 10 chance he plays`;
+    const verdict = c.benchCounted < c.starterExp
+      ? `so ${S} stays in`
+      : isCoinFlip(c) ? "a coin flip, either is fine" : `${B} ahead ${closeCallPct(c)} of the time, your call`;
+    return `Close call at ${slot}: ${S} starts at ${fmt1(c.starterExp)} points expected, ${counted}, ${verdict}.`;
+  }
+  return `Close call at ${slot}: ${S} starts, ${B} on your bench is ahead ${fmt1(c.benchExp)} points expected to ${fmt1(c.starterExp)} (${closeCallPct(c)}), your call.`;
 }
 
 /** "at 3:25 PM" today, "Sun at 12:00 PM" on another day. */
@@ -187,7 +216,7 @@ export const atWhen = (d: Date, asOf: Date) => {
   const w = ctWhen(d, asOf);
   return /^[A-Z][a-z]{2} /.test(w) ? `${w.slice(0, 3)} at ${w.slice(4)}` : `at ${w}`;
 };
-const plays = (p: LineupPlayer, asOf: Date) => (p.kickoff ? atWhen(p.kickoff.at, asOf) : "");
+const plays = (p: LineupPlayer, asOf: Date) => (p.kickoff ? `${atWhen(p.kickoff.at, asOf)} CT` : "");
 /** League names can end in a period ("12 Man."): never print "12 Man..". */
 export const tidy = (t: string) => t.replace(/([^.\s])\.\.(?=\s|$)/g, "$1.");
 export { endSentence };
@@ -219,7 +248,29 @@ export function faName(fa: StrategistFix["freeAgent"]): string {
 }
 /** "free agent Kenneth Gainwell": the headline's tight form; the tag and reasons ride in the order box. */
 export function faShort(fa: StrategistFix["freeAgent"]): string {
-  return fa ? `free agent ${fa.name}` : "a free agent";
+  return fa ? `free agent ${fa.name}${dropTail(fa, { why: false })}` : "a free agent";
+}
+/** Why a bench fit stands over a free agent projected higher: the roster is full and no cut clears the gate (#837, OR16). */
+const val1 = (v: number) => (Math.round(v * 10) / 10).toFixed(1);
+/** "the lowest-value player you can cut, Jalen McMillan (12.4), is worth more than him (8.1) by the engine's trade values" (OR39: the measure and both numbers). */
+function cutClause(full: { name: string; addValue: number | null; cheapest: { name: string; value: number } | null; overBy?: number }, him: string, surname: Namer): string {
+  if (full.overBy && full.overBy > 0) return `your roster is ${full.overBy} over the limit, so adding ${him} takes ${full.overBy + 1} cuts`;
+  const c = full.cheapest;
+  if (!c) return `your roster is full and nobody outside this week's lineup can be cut for ${him}`;
+  if (full.addValue == null) return `your roster is full and the lowest-value player you can cut, ${surname(c.name)} (${val1(c.value)}), is worth more than ${him} by the engine's trade values`;
+  const [cv, av] = valuePair(c.value, full.addValue);
+  // Equal at two decimals: say so, never "worth more" beside two equal numbers.
+  if (cv === av) return `your roster is full and the lowest-value player you can cut, ${surname(c.name)} (${cv}), is worth about the same as ${him} (${av}) by the engine's trade values`;
+  return `your roster is full and the lowest-value player you can cut, ${surname(c.name)} (${cv}), is worth more than ${him} (${av}) by the engine's trade values`;
+}
+const PASSED = (p: NonNullable<StrategistFix["faPassed"]>, surname: Namer = (n) => n) => {
+  const proj = p.points != null ? ` is projected ${fmt1(p.points)} points to ${surname(p.benchName)}'s ${fmt1(p.benchPoints)}, but` : " is projected higher, but";
+  return `Free agent ${surname(p.name)}${proj} ${cutClause(p, "him", surname)}.`;
+};
+/** ", dropping Will Howard (no projected points in his next 2 weeks)": the drop a full roster's add carries (#837, OR21: with its reason). The headline's tight form drops the reason. */
+export function dropTail(fa: NonNullable<StrategistFix["freeAgent"]>, opts: { why?: boolean } = {}): string {
+  if (!fa.drop) return "";
+  return opts.why === false || !fa.drop.why ? `, dropping ${fa.drop.name}` : `, dropping ${fa.drop.name} (${fa.drop.why})`;
 }
 /**
  * The fact a line prints when a hole needs a free agent and nobody was named (#460, OR16): the position that was
@@ -227,12 +278,15 @@ export function faShort(fa: StrategistFix["freeAgent"]): string {
  * SCORED_WEEKS_FOR_ROLE of the last RECENT_WEEKS weeks). One sentence for every surface; never "a free agent" with no name.
  */
 export function noFaFact(n: NonNullable<StrategistFix["faNone"]>, opts: { floor?: boolean } = {}): string {
+  // A full roster: the free agent with a role is not worth any player you can cut (#837, OR16).
+  if (n.full) return cutClause(n.full, `free agent ${n.full.name}`, (x) => x);
   const floor = opts.floor ? `: none starts for his team or scored ${SCORED_WEEK_PTS}+ points in ${SCORED_WEEKS_FOR_ROLE} of his last ${RECENT_WEEKS} weeks` : "";
   return `no free-agent ${n.pos} has a role${floor}`;
 }
 /** The tail of a hole move once the clock is known: "with free agent X by 12:00 PM CT" or "by 12:00 PM CT, but no free-agent RB has a role". */
 function faTail(f: StrategistFix, by: string, tight: boolean): string {
-  if (f.freeAgent || !f.faNone) return ` with ${tight ? faShort(f.freeAgent) : faName(f.freeAgent)}${by}`;
+  // A drop gets its own comma, so the clock never reads as the dropped player's ("dropping Will Howard, by Sun").
+  if (f.freeAgent || !f.faNone) return ` with ${tight ? faShort(f.freeAgent) : faName(f.freeAgent)}${f.freeAgent?.drop && by ? "," : ""}${by}`;
   return `${by}, ${tight ? "" : "but "}${noFaFact(f.faNone)}`;
 }
 
@@ -256,9 +310,9 @@ export function claimLineupNote(c: { leagueId: string; add: { name: string } }, 
 export function faTag(fa: NonNullable<StrategistFix["freeAgent"]>): string {
   // The role once (OR7, design-qa on #454): a depth-chart starter reads "(TEN TE1)", not "(TEN TE, TEN's starting TE)".
   // A depth-chart spot prints as the approved tag "(MIA TE2)", never "(NYG RB, Cam Skattebo's backup)" (design-qa round 4).
-  if (fa.reason === `${fa.team}'s starting ${fa.pos}`) return `${fa.name} (${fa.team} ${fa.pos}1)`;
-  if (fa.reason.endsWith("'s backup") && fa.depth) return `${fa.name} (${fa.team} ${fa.pos}${fa.depth})`;
-  return `${fa.name} (${fa.team} ${fa.pos}${fa.reason ? `, ${fa.reason}` : ""})`;
+  if (fa.reason === `${fa.team}'s starting ${fa.pos}`) return `${fa.name} (${fa.team} ${fa.pos}1)${dropTail(fa)}`;
+  if (fa.reason.endsWith("'s backup") && fa.depth) return `${fa.name} (${fa.team} ${fa.pos}${fa.depth})${dropTail(fa)}`;
+  return `${fa.name} (${fa.team} ${fa.pos}${fa.reason ? `, ${fa.reason}` : ""})${dropTail(fa)}`;
 }
 
 /**
@@ -289,12 +343,25 @@ export function benchSentence(f: StrategistFix, named = false, surname: Namer = 
 
 function repClause(f: StrategistFix, asOf: Date): string {
   const r = f.replacement;
-  if (!r && f.freeAgent?.overBench) return `${f.freeAgent.overBench.name} is your best healthy fit on the bench, but ${benchSentence(f)} Pick up ${faName(f.freeAgent)} and start him by ${ctWhen(f.freeAgent.kickoff, asOf)} CT, when his game kicks off.`;
-  if (!r && f.freeAgent) return `Nobody healthy on that bench fits the slot. Pick up ${faName(f.freeAgent)} and start him by ${ctWhen(f.freeAgent.kickoff, asOf)} CT, when his game kicks off.`;
+  // After a drop the last name is the dropped player's, so "start him" names the add (round 3 on #939).
+  const him = (fa: NonNullable<StrategistFix["freeAgent"]>) => (fa.drop ? fa.name : "him");
+  if (!r && f.freeAgent?.overBench) return `${f.freeAgent.overBench.name} is your best healthy fit on the bench, but ${benchSentence(f)} Pick up ${faName(f.freeAgent)}${f.freeAgent.drop ? "," : ""} and start ${him(f.freeAgent)} by ${ctWhen(f.freeAgent.kickoff, asOf)} CT, when his game kicks off.`;
+  if (!r && f.freeAgent) return `Nobody healthy on that bench fits the slot. Pick up ${faName(f.freeAgent)}${f.freeAgent.drop ? "," : ""} and start ${him(f.freeAgent)} by ${ctWhen(f.freeAgent.kickoff, asOf)} CT, when his game kicks off.`;
   if (!r && f.faNone) return `Nobody healthy on that bench fits the slot, and ${noFaFact(f.faNone, { floor: true })}.`;
   if (!r) return `Nobody healthy on that bench fits the slot, so it takes a free agent${f.lock ? `, picked up and started by ${ctWhen(f.lock, asOf)} CT, before the next games lock` : ""}.`;
   const rate = r.ppg && r.ppg.games >= 3 ? ` (${fmt1(r.ppg.raw)} points a game)` : "";
-  return `${r.name}${rate} is your best healthy fit on the bench, and he plays ${plays(r, asOf)}.`;
+  const passed = f.faPassed ? ` ${PASSED(f.faPassed)}` : "";
+  return `${r.name}${rate} is your best healthy fit on the bench, and he plays ${plays(r, asOf)}.${passed}`;
+}
+
+/**
+ * "(he can't play)" after a move. The starter is named when the line ends on someone else: no free agent
+ * (design-qa on #939), or a drop, which puts the dropped player last (round 3 on #939: "dropping Jalen McMillan
+ * (...), by Sun (he can't play" read as McMillan).
+ */
+function outWhy(f: StrategistFix, noFa: boolean, nm: Namer): string {
+  const who = noFa || f.freeAgent?.drop ? nm(f.starter!.name) : "he";
+  return f.kind === "bye" ? `${who} is on bye` : `${who} can't play`;
 }
 
 /** "A", "A and B", "A, B and C". */
@@ -410,8 +477,10 @@ export function strategistRead(leagues: LeagueLineup[]): VoiceRead {
   const holes = all.filter((x) => x.f.kind !== "game_time").sort((a, b) => (a.f.lock?.getTime() ?? Infinity) - (b.f.lock?.getTime() ?? Infinity));
   const gt = all.filter((x) => x.f.kind === "game_time");
   const missed = missedLeagues(leagues);
-  const lines = [...holes.map(({ f, l }) => holeLine(f, inLeague(l), l.asOf)), ...gameTimeLines(gt), ...missed.map((l) => `${missedLine(l)} Too late to change.`)];
-  const title = holes.length > 1 ? "Fill the holes first" : holes.length ? "Fill the hole first" : gt.some((x) => x.f.startFallback) ? "Swap before the news" : gt.length ? "Watch the inactives" : missed.length ? "Too late to change" : "No holes to fill";
+  // A full roster's hole with no pickup is a hold with its reason, after the moves (design-qa round 3 on #939).
+  const fullHeld = byLock(leagues).flatMap((l) => (l.fullHolds ?? []).map((h) => fullHoldLine(h, l)));
+  const lines = [...holes.map(({ f, l }) => holeLine(f, inLeague(l), l.asOf)), ...gameTimeLines(gt), ...fullHeld, ...missed.map((l) => `${missedLine(l)} Too late to change.`)];
+  const title = holes.length > 1 ? "Fill the holes first" : holes.length ? "Fill the hole first" : gt.some((x) => x.f.startFallback) ? "Swap before the news" : gt.length ? "Watch the inactives" : fullHeld.length ? "No pickup worth a cut" : missed.length ? "Too late to change" : "No holes to fill";
   return {
     title,
     lines: lines.length ? lines : ["No starter is Out, on IR, on bye or Questionable, and every slot is filled."],
@@ -467,7 +536,7 @@ export function lineupMoves(l: LeagueLineup, opts: { nm?: (n: string) => string;
     if (f.kind === "empty") push(at, kind, r ? `put ${nm(r.name)} in the empty ${slotLabel(f.slot)} slot${by}` : `fill the empty ${slotLabel(f.slot)}${faTail(f, by, !!opts.tightFa)}${opts.row || noFa ? "" : ` (${benchWhy(f, nm)})`}`);
     else if (r) push(at, kind, `start ${nm(r.name)} for ${nm(f.starter!.name)}${by}`);
     else if (opts.row) push(at, kind, `replace ${nm(f.starter!.name)} (${f.kind === "bye" ? "bye" : "out"})${faTail(f, by, !!opts.tightFa)}`);
-    else push(at, kind, `replace ${nm(f.starter!.name)}${faTail(f, by, !!opts.tightFa)} (${f.kind === "bye" ? "he is on bye" : "he can't play"}${noFa ? "" : `; ${benchWhy(f, nm)}`})`);
+    else push(at, kind, `replace ${nm(f.starter!.name)}${faTail(f, by, !!opts.tightFa)} (${outWhy(f, noFa, nm)}${noFa ? "" : `; ${benchWhy(f, nm)}`})`);
   }
   for (const sw of l.swaps) push(sw.lock, 2, `start ${nm(sw.bench.name)} over ${nm(sw.starter.name)} by ${ctWhen(sw.lock, l.asOf)} CT`);
   for (const m of calls(l)) if (m.alt) push(m.lock, 2, `start ${nm(m.alt.name)} over ${nm(m.starter.name)}${opts.row ? "" : " (matchup)"}${m.lock ? ` by ${ctWhen(m.lock, l.asOf)} CT` : ""}`);
@@ -500,7 +569,8 @@ export function ifOutMoveShort(c: PendingCheck): string {
 /** What to do if he is ruled out: start the bench fit, pick up the named free agent, or any free agent at his position. */
 export function ifOutMove(c: PendingCheck, many = false): string {
   if (c.replacement) return `start ${c.replacement}`;
-  if (c.freeAgent) return `pick up free agent ${c.freeAgent} and start him`;
+  // A drop tail ends the free agent name, so "and start" gets its own comma (design-qa round 3 on #939).
+  if (c.freeAgent) return `pick up free agent ${c.freeAgent}${c.startWho && c.startWho !== "him" ? "," : ""} and start ${c.startWho ?? "him"}`;
   if (c.faNone) return noFaMove(c);
   // The pool failed to load (logged, opens an incident): the only path that still hands the search back.
   return many ? `pick up the best free-agent ${c.pos ?? "player"} for each one and start them` : `pick up the best free-agent ${c.pos ?? "player"} and start him`;
@@ -624,12 +694,14 @@ export function lineupVerdict(l: LeagueLineup, short = false, opts: { ifOut?: bo
     opts.ifOut === false ? "" : ifOutSentence(pend),
     tough.length && !opts.lean ? `Tough matchup${tough.length > 1 ? "s" : ""}: ${toughList(tough)}${short ? "; no better bench play." : ", with no bench player who scores more and has a softer game."}` : "",
   ].filter(Boolean).join(" ");
+  const fullHeld = (l.fullHolds ?? []).map((h) => fullHoldLine(h, l, { inL: false }));
   if (moves.length) {
     // Every move opens with a verb (lineupMoves), so it needs no case change (design-qa on #244: "evan McPherson").
-    return tidy(`Make ${countNoun(moves.length, "change")}: ${moves[0]}.${moves.length > 1 ? ` Then ${andList(moves.slice(1))}.` : ""}${extra ? ` ${extra}` : ""}`);
+    // A full-roster hold is said after the moves, never counted as one (design-qa round 3 on #939).
+    return tidy(`Make ${countNoun(moves.length, "change")}: ${moves[0]}.${moves.length > 1 ? ` Then ${andList(moves.slice(1))}.` : ""}${fullHeld.length ? ` ${fullHeld.join(" ")}` : ""}${extra ? ` ${extra}` : ""}`);
   }
   const held = l.fixes.filter(isEarlyHold);
-  if (held.length) return tidy(`No change: ${held.map((f) => earlyHoldLine(f, l, false)).join(" ")}${extra ? ` ${extra}` : ""}`);
+  if (held.length || fullHeld.length) return tidy(`No change: ${[...held.map((f) => earlyHoldLine(f, l, false)), ...fullHeld].join(" ")}${extra ? ` ${extra}` : ""}`);
   if (watch.length) return tidy(`No change yet. ${extra}`);
   if (late) return tidy(extra);
   if (l.scheduleKnown === false) return tidy(`Check it in Sleeper: the NFL schedule did not load, so byes and kickoffs were not checked.${extra ? ` ${extra}` : ""}`);
@@ -904,16 +976,6 @@ export function actionVerb(l: LeagueLineup): "Fix" | "Check" | "Open" {
  * way. It always opens with a verb, never a player name, so nothing ever
  * lowercases a name (live week 16: "Then evan McPherson can't play").
  */
-/**
- * Tie-break weight for moves that lock at the same time. Playoff weeks: title
- * game, then elimination game, then a placement game. Regular season: the
- * simulated playoff swing (0 to 1, always under the playoff weights).
- */
-function stakesWeight(l: LeagueLineup | undefined): number {
-  const g = l?.game?.playoff;
-  if (g) return g.kind === "alive" ? (g.final ? 3 : 2) : 1;
-  return l?.swing ? swingSize(l.swing) : 0;
-}
 
 /** 0 = a hole (empty, bye, Out), 1 = a start-the-fallback-now swap, 2 = a rate or matchup swap. */
 export type Move = {
@@ -968,7 +1030,8 @@ function fixWhy(f: StrategistFix, surname: Namer): string {
   const injury = (st?.injury ?? "out").toLowerCase() === "ir" ? "on IR" : `listed ${st?.injury ?? "out"}`;
   const lead = f.kind === "empty" ? `Your ${slotLabel(f.slot)} slot is empty.` : f.kind === "bye" ? `${surname(st!.name)} is on bye.` : `${surname(st!.name)} ${st!.offRoster ? `is ${st!.offRoster}` : `is ${injury}`} in Sleeper.`;
   const r = f.replacement;
-  const fill = r ? ` ${surname(r.name)} is your best healthy ${r.pos ?? "fit"} on the bench.` : f.freeAgent?.overBench ? ` ${benchSentence(f, true, surname)}` : f.freeAgent || f.faNone ? " Nobody on your bench fits." : "";
+  const passed = r && f.faPassed ? ` ${PASSED(f.faPassed, surname)}` : "";
+  const fill = r ? ` ${surname(r.name)} is your best healthy ${r.pos ?? "fit"} on the bench.${passed}` : f.freeAgent?.overBench ? ` ${benchSentence(f, true, surname)}` : f.freeAgent || f.faNone ? " Nobody on your bench fits." : "";
   return `${lead}${fill}`;
 }
 const ppgOf = (p: LineupPlayer) => (p.ppg ? `${fmt1(p.ppg.raw)} a game` : null);
@@ -1003,7 +1066,7 @@ export function collectMoves(p: LineupPanel): Move[] {
       const r = f.replacement;
       add(l, f.lock?.getTime() ?? Infinity, 0, "strategist", fixWhy(f, namerFor(l)), (nm, tight, bare) => f.kind === "empty"
         ? r ? `put ${nm(r.name)} in your empty ${slotLabel(f.slot)}${where(bare, f.lock)}` : `fill the empty ${slotLabel(f.slot)}${bare ? "" : ` in ${l.leagueName}`}${faTail(f, bare ? "" : by(f.lock), tight)}${tight || bare || (!f.freeAgent && f.faNone) ? "" : ` (${benchWhy(f, nm)})`}`
-        : r ? `start ${nm(r.name)} for ${nm(f.starter!.name)}${where(bare, f.lock)}` : `replace ${nm(f.starter!.name)}${bare ? "" : ` in ${l.leagueName}`}${faTail(f, bare ? "" : by(f.lock), tight)}${tight || bare ? "" : ` (${f.kind === "bye" ? "he is on bye" : "he can't play"}${!f.freeAgent && f.faNone ? "" : `; ${benchWhy(f, nm)}`})`}`);
+        : r ? `start ${nm(r.name)} for ${nm(f.starter!.name)}${where(bare, f.lock)}` : `replace ${nm(f.starter!.name)}${bare ? "" : ` in ${l.leagueName}`}${faTail(f, bare ? "" : by(f.lock), tight)}${tight || bare ? "" : ` (${outWhy(f, !f.freeAgent && !!f.faNone, nm)}${!f.freeAgent && f.faNone ? "" : `; ${benchWhy(f, nm)}`})`}`);
     }
     for (const f of l.fixes) {
       const r = f.replacement;
@@ -1037,6 +1100,8 @@ export interface PendingCheck {
   freeAgent?: string | null;
   /** The same free agent, name only, for a line that has to fit a phone headline or a short row. */
   freeAgentName?: string | null;
+  /** Who "start ..." names after the pickup: "him", or the add by name once a drop puts another player last (round 3 on #939). */
+  startWho?: string;
   /** No bench fit and no free agent named: the position checked and whether the pool was read (noFaFact). */
   faNone?: StrategistFix["faNone"];
   league: string;
@@ -1060,7 +1125,7 @@ export interface PendingCheck {
 function checkOf(f: StrategistFix, l: LeagueLineup): PendingCheck {
   const by = f.inactives!.label.replace(/^at /, "").replace(/ at /, " ");
   const fa = !f.replacement && f.freeAgent ? faTag(f.freeAgent) : null;
-  return { starter: f.starter!.name, pos: f.starter!.pos, replacement: f.replacement?.name ?? null, freeAgent: fa, freeAgentName: fa ? f.freeAgent!.name : null, faNone: !f.replacement && !f.freeAgent ? f.faNone ?? null : null, league: l.leagueName, inLeague: inLeague(l), by, at: f.inactives!.at.getTime() };
+  return { starter: f.starter!.name, pos: f.starter!.pos, replacement: f.replacement?.name ?? null, freeAgent: fa, freeAgentName: fa ? `${f.freeAgent!.name}${dropTail(f.freeAgent!)}` : null, startWho: f.freeAgent?.drop ? f.freeAgent.name : "him", faNone: !f.replacement && !f.freeAgent ? f.faNone ?? null : null, league: l.leagueName, inLeague: inLeague(l), by, at: f.inactives!.at.getTime() };
 }
 
 /** Ids of starters this league's moves already sit (a swap, a matchup call, a fix that starts a fallback). */
@@ -1132,7 +1197,9 @@ export function panelHeadline(p: LineupPanel): string {
   // The league namer keeps the full name when the surname is shared on that roster (Shedeur and Raheim Sanders).
   const faLeague = p.leagues.find((l) => l.leagueName === first.league);
   const faSur = first.short.replace(/free agent (.+?)(?= by |,|$)/, (_m, n: string) => `free agent ${faLeague ? namerFor(faLeague)(n) : bareSurname(n)}`);
-  const tries = [head(first.clause, firstBig), head(first.short, firstBig), head(first.short, ""), head(first.short, "", ""), head(faSur, "", "")];
+  // Tightest: without the drop (#837); the order box right below names it with the add.
+  const noDrop = faSur.replace(/, dropping [^,()]+?,?(?= by |$)/, "");
+  const tries = [head(first.clause, firstBig), head(first.short, firstBig), head(first.short, ""), head(first.short, "", ""), head(faSur, "", ""), head(noDrop, "", "")];
   return tries.find(fitsHeadline) ?? tries[tries.length - 1];
 }
 
@@ -1226,16 +1293,23 @@ export function reads(p: LineupPanel): VoiceRead[] {
  * the bar (design-qa on #661).
  */
 export function settledLine(settled: LeagueLineup[]): string | null {
-  const quietLeagues = settled.filter((l) => !l.closeCalls?.length);
+  // A full-roster hold prints its own row ("In Europa, no change: Sione Vaki is out ..."), never "No changes needed"
+  // beside a starter Sleeper shows Out (design-qa round 4 on #939). The row is rowLine, the string Coach reads.
+  const held = settled.filter((l) => l.fullHolds?.length);
+  const heldLines = held.map((l) => {
+    const r = rowLine(l);
+    return `In ${l.leagueName.trim()}, ${r.charAt(0).toLowerCase()}${r.slice(1)}`;
+  });
+  const quietLeagues = settled.filter((l) => !l.closeCalls?.length && !l.fullHolds?.length);
   // A league holding a season leader reads "No clear swap" (the email's verdict, from `seasonLeaders`), never "No changes needed".
   const swap = quietLeagues.filter((l) => seasonLeaders(l).length).map((l) => l.leagueName.trim());
   const quiet = quietLeagues.filter((l) => !seasonLeaders(l).length).map((l) => l.leagueName.trim());
-  const calls = settled.filter((l) => l.closeCalls?.length).map((l) => {
+  const calls = settled.filter((l) => l.closeCalls?.length && !l.fullHolds?.length).map((l) => {
     const c = [...l.closeCalls!].sort((a, b) => Number(isCoinFlip(a)) - Number(isCoinFlip(b)))[0];
     const short = closeCallShort(c, l);
     return `In ${l.leagueName.trim()}, ${short.charAt(0).toLowerCase()}${short.slice(1)}`;
   });
-  const parts = [swap.length ? `No clear swap: ${andList(swap)}.` : "", quiet.length ? `No changes needed: ${andList(quiet)}.` : "", ...calls].filter(Boolean);
+  const parts = [swap.length ? `No clear swap: ${andList(swap)}.` : "", quiet.length ? `No changes needed: ${andList(quiet)}.` : "", ...heldLines, ...calls].filter(Boolean);
   return parts.length ? tidy(parts.join(" ")) : null;
 }
 export function actionLeagues(p: LineupPanel): LeagueLineup[] {
@@ -1449,7 +1523,7 @@ export function blindSpotShort(pair: { bench: LineupPlayer; starter: LineupPlaye
 function baseRowLine(l: LeagueLineup): string {
   // Cut in this order, and only while the row is over ROW_MAX_CHARS (a row that fits keeps every move, check and
   // fallback, design-qa on #383 and the #319 AI7 rule): full names, surnames, counted checks, then tight moves.
-  const build = (nm: (n: string) => string, tight: boolean, countChecks: boolean): string => {
+  const build = (nm: (n: string) => string, tight: boolean, countChecks: boolean, shortChecks = false): string => {
     const moves = lineupMoves(l, { nm, row: true, tightFa: tight });
     // Each waiting starter keeps its clock and its fallback: the same if-then the headline prints (pendingChecks).
     const all = pendingChecks({ leagues: [l] }).map((c) =>
@@ -1457,24 +1531,40 @@ function baseRowLine(l: LeagueLineup): string {
         ? `If ${nm(c.starter)} is ruled out ${/^\d/.test(c.by) ? "at " : ""}${c.by} CT, ${tight ? "" : "nobody on your bench fits: "}${tight ? ifOutMoveShort(c) : ifOutMove(c)}.`
         : `If ${nm(c.starter)} is ruled out ${/^\d/.test(c.by) ? "at " : ""}${c.by} CT, start ${nm(c.replacement)}.`,
     );
-    const checks = countChecks && all.length > 1 ? [all[0], `${all.length - 1} more to check after inactives.`] : all;
+    // shortChecks: the waiting starters by name and clock only ("Check Meyers after inactives, Mon 5:45 PM CT."), so a
+    // full-roster add keeps its tag and drop reason, the decision, before any move is cut to its tight form (round 3 on #939).
+    const pend = pendingChecks({ leagues: [l] });
+    const checks = shortChecks && pend.length
+      ? [`Check ${orList(pend.map((c) => nm(c.starter)))} after inactives${pend.length === 1 ? `, ${pend[0].by} CT` : ""}.`]
+      : countChecks && all.length > 1 ? [all[0], `${all.length - 1} more to check after inactives.`] : all;
     // OR10: a league that auto-subs swaps an inactive starter itself; say so beside the check.
     // Only when a bench player fits: with no bench fit, an auto-sub has nobody to swap in (QA on #395, 12 Man.).
     const auto = checks.length && l.autoSub && pendingChecks({ leagues: [l] }).some((c) => c.replacement) ? (tight ? " Auto-subs are on." : " Auto-subs are on here, so Sleeper can swap in a bench player if he is ruled inactive.") : "";
     const head = moves.length ? `Make ${countNoun(moves.length, "change")}: ${moves[0]}.${moves.length > 1 ? ` Then ${andList(moves.slice(1))}.` : ""}` : "";
     // An early hold is a decision, said once with both numbers (design-qa round 2 on #468), never an if-out check.
     const holds = l.fixes.filter(isEarlyHold).map((f) => earlyHoldShort(f, l, nm, tight));
-    return tidy([head || (holds.length ? "No change:" : ""), ...holds, ...checks].filter(Boolean).join(" ") + auto);
+    // A full roster's hole with no pickup: a hold said with its reason, after any moves (design-qa round 3 on #939).
+    const fullHeld = (l.fullHolds ?? []).map((h) => fullHoldLine(h, l, { inL: false, nm, tight }));
+    return tidy([head || (holds.length || fullHeld.length ? "No change:" : ""), ...holds, ...fullHeld, ...checks].filter(Boolean).join(" ") + auto);
   };
-  if (!lineupMoves(l).length && !pendingChecks({ leagues: [l] }).length && !l.fixes.some(isEarlyHold)) {
+  if (!lineupMoves(l).length && !pendingChecks({ leagues: [l] }).length && !l.fixes.some(isEarlyHold) && !l.fullHolds?.length) {
     const settled = lineupVerdict(l, true);
     return [...settled].length <= ROW_MAX_CHARS ? settled : lineupVerdict(l, true, { lean: true });
   }
   const surname = namerFor(l);
-  const ladder: Array<[(n: string) => string, boolean, boolean]> = [[(n) => n, false, false], [surname, true, false], [surname, true, true]];
+  const full = (n: string) => n;
+  const ladder: Array<[(n: string) => string, boolean, boolean, boolean]> = [
+    [full, false, false, false],
+    [full, false, true, false],
+    [surname, false, true, false],
+    [full, false, true, true],
+    [surname, false, true, true],
+    [surname, true, false, false],
+    [surname, true, true, false],
+  ];
   let last = "";
-  for (const [nm, tight, count] of ladder) {
-    last = build(nm, tight, count);
+  for (const [nm, tight, count, short] of ladder) {
+    last = build(nm, tight, count, short);
     if ([...last].length <= ROW_MAX_CHARS) return last;
   }
   return last;

@@ -416,9 +416,7 @@ export async function POST(
   if (gate.user.id !== "anonymous-dev") {
     await recordUse(gate.user.id, "coach", gate.user.tier);
     // Activation and week-2 return (#365): fire-and-forget, never throws.
-    if (flagOn("product_events", gate.user.id)) {
-      void recordProductEvents([buildProductEventRow({ event: "coach_turn", userId: gate.user.id, leagueId, source: "direct" })]);
-    }
+    void recordProductEvents([buildProductEventRow({ event: "coach_turn", userId: gate.user.id, leagueId, source: "direct" })]);
   }
 
   // Server-side chat history mirror. Pro-tier benefit: cross-device

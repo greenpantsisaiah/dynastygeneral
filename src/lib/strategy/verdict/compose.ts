@@ -13,7 +13,7 @@
  */
 
 import { decayYearsFor, offseasonValueDecay, verdictHorizon, type DecayRead, type LeagueType, type VerdictHorizon } from "./decay";
-import { rankBuyers, type BuyerInput, type BuyerRead } from "./buyers";
+import { buyersPassedOver, rankBuyers, type BuyerInput, type BuyerRead, type BuyersPassed } from "./buyers";
 import { simulateSeason, type SimInput, type TeamOdds } from "./season-sim";
 import type { TradeWindow } from "./trade-window";
 import { convene, DEFAULT_TITLE_WORTH, type Panel, type VoiceFacts } from "./voices";
@@ -42,6 +42,8 @@ export interface SellCandidate {
   title_delta: number;
   playoff_delta: number;
   buyers: BuyerRead[];
+  /** Short teams left out of `buyers` (rival, inactive, you hold their 1st). */
+  buyers_passed?: BuyersPassed;
   /**
    * The three voices on selling THIS player alone (his decay, his odds
    * change), phrased with his name and the league record. The email trade
@@ -175,6 +177,7 @@ export function buildContendOrSellVerdict(args: {
       title_delta: after.title_pct - mine.title_pct,
       playoff_delta: after.playoff_pct - mine.playoff_pct,
       buyers: rankBuyers({ position: p.position, sellerRosterId: args.rosterId, seller: { title_pct: mine.title_pct, teams }, rosters: withOdds }),
+      buyers_passed: buyersPassedOver({ position: p.position, sellerRosterId: args.rosterId, seller: { title_pct: mine.title_pct, teams }, rosters: withOdds }),
       panel: convene(
         {
           teams,

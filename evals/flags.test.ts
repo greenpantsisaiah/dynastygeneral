@@ -10,6 +10,8 @@ import {
   isEnabled,
   parseOverrides,
   validateRegistry,
+  flagsNearExpiry,
+  EXPIRY_WARN_DAYS,
   variantFor,
   type FlagDefinition,
 } from "../src/lib/flags/evaluate";
@@ -109,6 +111,26 @@ console.log("\n── registry rules ──");
     "validator catches a rollout over 100",
     validateRegistry({ big: { ...onOff, variants: ["a", "b", "c"], rollout: [60, 60] } }, today).length === 1,
   );
+}
+
+console.log("\n── expiry warning (#266) ──");
+{
+  const today = new Date().toISOString().slice(0, 10);
+  // A month's notice in CI output before a flag turns every PR red.
+  for (const f of flagsNearExpiry(FLAGS, today)) {
+    console.log(`  ! warning: flag ${f.key} expires ${f.expires} (${f.daysLeft} days). Promote it (delete the flag, keep the code), extend it with a reason, or delete the experiment.`);
+  }
+  const fixture = {
+    soon: { ...onOff, expires: "2027-01-10" },
+    later: { ...onOff, expires: "2027-06-30" },
+    gone: { ...onOff, expires: "2026-12-01" },
+  };
+  const near = flagsNearExpiry(fixture, "2026-12-31");
+  check("a flag 10 days out is warned", near.length === 1 && near[0]!.key === "soon" && near[0]!.daysLeft === 10, JSON.stringify(near));
+  check("a flag months out is not warned", !near.some((f) => f.key === "later"));
+  check("an expired flag is a failure, not a warning", !near.some((f) => f.key === "gone"));
+  check("the window is 30 days", EXPIRY_WARN_DAYS === 30 && flagsNearExpiry(fixture, "2026-12-11").length === 1 && flagsNearExpiry(fixture, "2026-12-10").length === 0);
+  check("no promoted flag is still registered", !["landing_hero_short_sub", "multi_league_home", "product_events", "contend_or_sell_card"].some((k) => k in FLAGS));
 }
 
 console.log(`\n${passed} passed · ${failed} failed`);

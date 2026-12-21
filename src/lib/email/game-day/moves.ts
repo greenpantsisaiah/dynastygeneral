@@ -19,7 +19,7 @@ import type { TradeItem } from "@/lib/decisions/items";
 import { claimStillOpen, loadEmailedClaims } from "@/lib/decisions/emailed-claims";
 import { loadEmailedTrades } from "@/lib/decisions/emailed";
 import { byLock, ctWhen, type CloseCall, type LeagueLineup, type LineupPanel } from "./lineup";
-import { andList, claimLineupNote, hasTooLate, namerFor, noFaFact, seasonLeaders, seasonLeaderLine, closeCallTitle, closeCallWhy, closeCallPct, isCoinFlip, slotName, collectMoves, earlyHoldLine, isEarlyHold, lineupMoves, missedLeagues, missedLine, pendingChecks, playoffGamblerRead, roleHoldLine, tidy, endSentence, buttonLeagueName, type Move, type PendingCheck } from "./panel";
+import { andList, claimLineupNote, hasTooLate, namerFor, noFaFact, seasonLeaders, seasonLeaderLine, closeCallTitle, closeCallWhy, closeCallPct, isCoinFlip, slotName, collectMoves, earlyHoldLine, fullHoldLine, isEarlyHold, lineupMoves, missedLeagues, missedLine, pendingChecks, playoffGamblerRead, roleHoldLine, tidy, endSentence, buttonLeagueName, type Move, type PendingCheck } from "./panel";
 import { gameLeagues, LEAGUE_COLORS, stakesLine } from "./games";
 import { countNoun } from "@/lib/voice/count-noun";
 
@@ -115,7 +115,7 @@ export function ifOutRows(checks: PendingCheck[], autoSub: Set<string> = new Set
           ? `start ${c.replacement} (auto-subs are on, so Sleeper can swap him in if ${c.starter} is ruled inactive)`
           : `start ${c.replacement}`
         : // The mockup's table verb: "add free agent DeMario Douglas (NE WR1), start him".
-          c.freeAgent ? `add free agent ${c.freeAgent}, start him` : noFaAct(c);
+          c.freeAgent ? `add free agent ${c.freeAgent}, start ${c.startWho ?? "him"}` : noFaAct(c);
     const row = rows.find((r) => r.starter === c.starter && r.by === c.by);
     if (row) row.acts.push({ league: c.league, act });
     else rows.push({ starter: c.starter, by: c.by, acts: [{ league: c.league, act }] });
@@ -187,7 +187,7 @@ function setLine(p: LineupPanel, moves: Move[], checks: PendingCheck[]): string 
   // A league with a close call is covered by its close-call row, never called "already optimal" right under it (design-qa on #661).
   const close = (l: LeagueLineup) => !!l.closeCalls?.length;
   // A league with a slot too late to change is not "already optimal" either (#293, #474): it is said under the missed lines.
-  const quiet = p.leagues.filter((l) => !moved.has(l.leagueId) && !waiting.has(l.leagueName) && !lineupMoves(l).length && !l.fixes.some(isEarlyHold) && !close(l) && !hasTooLate(l));
+  const quiet = p.leagues.filter((l) => !moved.has(l.leagueId) && !waiting.has(l.leagueName) && !lineupMoves(l).length && !l.fixes.some(isEarlyHold) && !l.fullHolds?.length && !close(l) && !hasTooLate(l));
   // A league with a bench player averaging more than a starter is "no clear swap", never "optimal" (#293, OR11).
   const done = quiet.filter((l) => !seasonLeaders(l).length);
   const waitOnly = p.leagues.filter((l) => !moved.has(l.leagueId) && waiting.has(l.leagueName) && !close(l) && !hasTooLate(l));
@@ -205,7 +205,7 @@ function setLine(p: LineupPanel, moves: Move[], checks: PendingCheck[]): string 
 function noSwapLine(p: LineupPanel, moves: Move[], checks: PendingCheck[]): string {
   const moved = new Set(moves.map((m) => m.leagueId));
   const waiting = new Set(checks.map((c) => c.league));
-  const ls = p.leagues.filter((l) => !moved.has(l.leagueId) && !waiting.has(l.leagueName) && !lineupMoves(l).length && !l.fixes.some(isEarlyHold) && seasonLeaders(l).length);
+  const ls = p.leagues.filter((l) => !moved.has(l.leagueId) && !waiting.has(l.leagueName) && !lineupMoves(l).length && !l.fixes.some(isEarlyHold) && !l.fullHolds?.length && seasonLeaders(l).length);
   const all = p.leagues.map((l) => l.leagueName);
   return tidy(ls.map((l) => `${shortLeague(l.leagueName, all)}: ${seasonLeaders(l).map((x) => seasonLeaderLine(x, l)).join(". ")}.`).join(" "));
 }
@@ -220,6 +220,9 @@ function claimRow(c: WaiverClaim, leagues: readonly LeagueLineup[] = []): { titl
 }
 
 /** Summaries for each part, shared by the HTML and the text twin. */
+/** The email heading over full-roster holds; the Strategist card titles the same hold "No pickup worth a cut". */
+export const FULL_HOLD_HEAD = "No pickup worth a cut:";
+
 export function movesSummary(a: MovesArgs) {
   const p = a.panel;
   const moves = collectMoves(p);
@@ -230,6 +233,9 @@ export function movesSummary(a: MovesArgs) {
   const missed = missedLeagues(p.leagues).map(missedLine);
   // A game-time call made before the news and kept: a decision with both numbers, never an if-out row (design-qa on #468).
   const decided = byLock(p.leagues).flatMap((l) => l.fixes.filter(isEarlyHold).map((f) => earlyHoldLine(f, l)));
+  // A full roster's hole with no pickup worth a cut: a hold with its reason, never a numbered move (design-qa round 3 on #939).
+  // Its own heading: the Out tag is the news, so "Decided before the news" contradicted it (design-qa round 4 on #939).
+  const fullHeld = byLock(p.leagues).flatMap((l) => (l.fullHolds ?? []).map((h) => fullHoldLine(h, l)));
   // Held start/sits with both numbers (closeCallsFor): a close call is never silent (Isaiah, 2026-12-06, 12 Man.).
   const close = closeCallsOf(p);
   const claims = a.claims ?? [];
@@ -257,8 +263,8 @@ export function movesSummary(a: MovesArgs) {
     return lines.join(" ");
   })();
   // The panel's kicker: the analysts are shown only where they split (option A).
-  const agree = moves.length ? (holds.length ? `Analysts split on ${countNoun(holds.length, "call")}` : `Analysts agree on ${moves.length === 1 ? "the move" : `all ${moves.length}`}`) : "";
-  return { moves, checks, holds, decided, close, missed, claims, trades, lineupSummary, waiverSummary, tradeSummary, tradeNote, agree, set: setLine(p, moves, checks), noSwap: noSwapLine(p, moves, checks) };
+  const agree = moves.length ? (holds.length ? `Analysts split on ${countNoun(holds.length, "call")}` : `Analysts agree on ${moves.length === 1 ? "the move" : moves.length === 2 ? "both" : `all ${moves.length}`}`) : "";
+  return { moves, checks, holds, decided, fullHeld, close, missed, claims, trades, lineupSummary, waiverSummary, tradeSummary, tradeNote, agree, set: setLine(p, moves, checks), noSwap: noSwapLine(p, moves, checks) };
 }
 
 /** Every league's close calls, real leans before coin flips, then earliest lock, each with its league. */
@@ -309,6 +315,7 @@ export function renderMovesHtml(a: MovesArgs): string {
     })
     .join("");
   const decided = s.decided.length ? `<div style="margin-top:12px;font:13px/1.5 ${SANS};color:${C.ink2};"><b style="color:${C.ink};">Decided before the news:</b> ${s.decided.map(esc).join(" ")}</div>` : "";
+  const fullHeld = s.fullHeld.length ? `<div style="margin-top:12px;font:13px/1.5 ${SANS};color:${C.ink2};"><b style="color:${C.ink};">${FULL_HOLD_HEAD}</b> ${s.fullHeld.map(esc).join(" ")}</div>` : "";
   const closeRows = s.close
     .map(({ c, l }) => {
       const head = `${tag(l.leagueName)}${clockTag(`${slotName(c.slot)} \u00b7 locks ${ctWhen(c.lock, l.asOf)}`)}`;
@@ -327,7 +334,7 @@ export function renderMovesHtml(a: MovesArgs): string {
   const stakesHtml = stakes
     ? `<div style="margin-top:10px;font:13px/1.5 ${SANS};color:${C.ink2};"><b style="color:${C.ink};">${esc(stakes.title)}.</b> ${esc(stakes.line)}</div>${stakes.rows.map((r) => `<div style="margin-top:4px;">${leagueTag(r.league, colorOf(p, r.leagueId))} <span style="font:13px/1.45 ${SANS};color:${C.ink2};">${esc(r.stakes)}</span></div>`).join("")}`
     : "";
-  const lineups = `${partHead(1, "Lineups", s.lineupSummary)}${stakesHtml}${moveRows ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${moveRows}</table>` : ""}${ifOut}${decided}${holds}${close}${tooLate}${set}${noSwap}`;
+  const lineups = `${partHead(1, "Lineups", s.lineupSummary)}${stakesHtml}${moveRows ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${moveRows}</table>` : ""}${ifOut}${decided}${fullHeld}${holds}${close}${tooLate}${set}${noSwap}`;
 
   const claimRows = s.claims
     .map((c) => {
@@ -375,6 +382,7 @@ export function renderMovesText(a: MovesArgs): string {
     if (ics) out.push(`    Apple / Outlook: ${ics}`);
   }
   if (s.decided.length) out.push(`  Decided before the news: ${s.decided.join(" ")}`);
+  if (s.fullHeld.length) out.push(`  ${FULL_HOLD_HEAD} ${s.fullHeld.join(" ")}`);
   if (s.holds.length) out.push(`  Where the analysts split: ${s.holds.join(" ")}`);
   if (s.close.length) {
     out.push("  Close calls (your call, not a move):");

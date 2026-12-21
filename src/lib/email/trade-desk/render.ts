@@ -14,9 +14,9 @@ import { placementName } from "@/lib/sleeper/playoff-status";
 import { shortNamer } from "@/lib/players/short-name";
 import { stakeCardLine } from "@/lib/players/pick-stakes";
 import { firstOffseasonMove } from "./eliminated";
-import type { BuyerRead } from "@/lib/strategy/verdict/buyers";
+import { playoffAlive, type BuyerRead } from "@/lib/strategy/verdict/buyers";
 import { decisionItemHref, tradeItemId } from "@/lib/decisions/ids";
-import { formatShare, playoffOddsSentence } from "@/lib/strategy/verdict/format-odds";
+import { formatShare, oddsPointsWords, playoffOddsSentence } from "@/lib/strategy/verdict/format-odds";
 import { fmtPct, fmtScore, playoffRange, RANGE_LABEL, type LeagueShift, type PlayoffRange, type ShiftRole } from "./league-week";
 import {
   playoffDelta,
@@ -175,9 +175,9 @@ function scale(card: TradeCard): string {
 
 // ---------- shared copy (HTML and text use the same sentences) ----------
 function buyerReason(b: BuyerRead, pos: string): string {
-  return b.startable_at_pos < b.starters_at_pos
-    ? `is short a starting ${pos}`
-    : `has no ${pos} depth behind their starters`;
+  const need = b.startable_at_pos < b.starters_at_pos ? `is short a starting ${pos}` : `has no ${pos} depth behind their starters`;
+  // A team out of the playoffs buys for next season; the card says so (#196 round 2: a 0-11 team read as a stretch-run buyer).
+  return playoffAlive(b.playoff_pct) ? need : `${need} and is out of the playoffs, so buying for next season`;
 }
 export function cardTitle(c: TradeCard): string {
   return `Offer ${c.lead.player.name} to ${c.buyer.label}, who ${buyerReason(c.buyer, c.lead.player.position)}.`;
@@ -190,9 +190,12 @@ export function sellEffect(c: TradeCard): { big: string; sub: string; tone: stri
   const d = Math.round(c.lead.title_delta * 100);
   const kept = Math.round(c.lead.decay.value_lost);
   const keptLine = `avoids a ${kept}-point offseason drop`;
-  if (d <= -1) return { big: `&minus;${-d} pts`, sub: `league-win chance to ${fmtPct(c.lead.title_pct_if_sold)}, ${keptLine}`, tone: C.red };
-  if (d >= 1) return { big: `+${d} pts`, sub: `the replacement scores more; ${keptLine}`, tone: C.green };
-  return { big: "&lt;1 pt", sub: `barely moves it; ${keptLine}`, tone: C.ink };
+  // A seller still in the playoff hunt pays in playoff chance too; the league card says the same (design-qa on #947).
+  const pd = c.lead.playoff_delta ?? 0;
+  const playoff = Math.abs(pd) >= 0.005 ? `playoff chance ${pd < 0 ? "down" : "up"} ${oddsPointsWords(pd)}, ` : "";
+  if (d <= -1) return { big: `&minus;${-d} pts`, sub: `league-win chance to ${fmtPct(c.lead.title_pct_if_sold)}, ${playoff}${keptLine}`, tone: C.red };
+  if (d >= 1) return { big: `+${d} pts`, sub: `the replacement scores more; ${playoff}${keptLine}`, tone: C.green };
+  return { big: "&lt;1 pt", sub: `barely moves it; ${playoff}${keptLine}`, tone: C.ink };
 }
 /** Replaces "fair share is 8%" (council: jargon). */
 export const avgTeamLine = (v: TradeCard["verdict"]) => `an average team has ${formatShare(v.league.fair_title_share)}`;
@@ -243,7 +246,8 @@ export function openingOffer(c: TradeCard): { send: string[]; receive: string[];
   const what = rung(open, null)
     .replace(/ \((QB|RB|WR|TE|K|DST)\)/g, "")
     .replace(/\btheir\b/g, "your");
-  const message = `Hey ${c.buyer.label}, you look light at ${c.lead.player.position} for the stretch run. Would you do ${what} for ${player}? Open to talking it through.`;
+  const when = playoffAlive(c.buyer.playoff_pct) ? "for the stretch run" : "for next season";
+  const message = `Hey ${c.buyer.label}, you look light at ${c.lead.player.position} ${when}. Would you do ${what} for ${player}? Open to talking it through.`;
   return { send: [player], receive, message };
 }
 const verdictHead = (c: TradeCard) => `${c.sellLeaning} of 3 lean sell, if the price is right.`;
@@ -405,9 +409,14 @@ export function allShifts(m: TradeDeskModel, limit = MAX_SHIFT_ROWS): ShiftRow[]
       return { ...s, repeatedInjury: { player: s.injury.player, status: s.injury.status, count: n } };
     })
     .filter((s) => !(s.repeatedInjury && !(s.from && s.to) && forYou(s, m) === null))
-    // Outlook changes lead; a key injury with no change in outlook sits below them.
-    .sort((a, b) => Number(!!(b.from && b.to)) - Number(!!(a.from && a.to)) || Number(b.carded) - Number(a.carded) || size(b) - size(a) || Number(!!b.injury) - Number(!!a.injury))
-    .slice(0, limit);
+    // Outlook changes lead (#647); a key injury with no change in outlook sits below them. Inside each, a
+    // row that carries a move for you comes before one that does not, so a carded league's no-move rows
+    // never push an offer past the cap (#196 design QA: 12 Man. rows cut Texas Mustangs' "Offer Tyler
+    // Allgeier for Dak Prescott").
+    .map((s) => ({ ...s, move: forYou(s, m) !== null }))
+    .sort((a, b) => Number(!!(b.from && b.to)) - Number(!!(a.from && a.to)) || Number(b.move) - Number(a.move) || Number(b.carded) - Number(a.carded) || size(b) - size(a) || Number(!!b.injury) - Number(!!a.injury))
+    .slice(0, limit)
+    .map(({ move: _move, ...s }) => s);
   // "X is Out" prints on the first shown row it explains and nowhere after it.
   const said = new Set<string>();
   return rows.map((s) => {

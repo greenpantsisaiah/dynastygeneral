@@ -26,11 +26,9 @@ import type { LandingRead } from "@/lib/landing/season-lead";
 export function HomeBody({
   arm: armIn,
   read,
-  shortPhoneSub,
 }: {
   arm: MessageArm | null;
   read: LandingRead;
-  shortPhoneSub: boolean;
 }) {
   const { season, offseasonCard } = read;
   const arm = armForSeason(armIn, season);
@@ -44,7 +42,7 @@ export function HomeBody({
   }
   return (
     <main className="flex-1">
-      <Hero shortPhoneSub={shortPhoneSub} arm={arm} season={season} offseasonCard={offseasonCard} />
+      <Hero arm={arm} season={season} offseasonCard={offseasonCard} />
       {/* After the rollover the hero shows the Couch GMs team (SampleTeamType); open the map elsewhere (design-qa round 3 on #880). */}
       <BuildsSection leadWith={season === "offseason" && !offseasonCard ? 1 : 0} />
       {season === "offseason" ? (

@@ -67,6 +67,8 @@ export type DecisionContext = {
     total_rosters: number;
     roster_positions: string[];
     scoring_highlights: string[];
+    /** The league's raw scoring_settings: Sleeper stat lines are scored with it (leagueStatPoints), never a default points field. */
+    scoring_settings?: Record<string, unknown>;
     is_superflex: boolean;
     format_type: "dynasty" | "keeper" | "redraft" | "unknown";
     // Operational rules derived from format + roster_positions via
@@ -476,6 +478,7 @@ export async function assembleContext(
       total_rosters: totalRosters,
       roster_positions: rosterPositions,
       scoring_highlights: scoringHighlights,
+      scoring_settings: (league.scoring_settings ?? undefined) as Record<string, unknown> | undefined,
       is_superflex: isSuperflex,
       format_type: classifyFormat(league),
       format_rules: formatRules,

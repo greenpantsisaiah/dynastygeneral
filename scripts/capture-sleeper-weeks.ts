@@ -7,7 +7,7 @@
  *
  * Writes evals/fixtures/real-leagues/sleeper-weeks-<season>.json:
  *   { captured_at, season, stats: { [week]: Entry[] }, projections: { [week]: Entry[] } }
- * Entry = { player_id, stats: { pts_ppr?, pts_half_ppr?, pts_std?, gp? } }; stats entries with no points dropped,
+ * Entry = { player_id, stats: { pts_ppr?, pts_half_ppr?, pts_std?, gp?, ...CAPTURED_STAT_KEYS } }; stats entries with no points dropped,
  * projections kept down to 0 (a 0 projection is information).
  *
  * Runs on GitHub's runners (capture-snapshot.yml and capture-sleeper-weeks.yml); the cloud container cannot reach Sleeper.
@@ -15,6 +15,7 @@
  */
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { CAPTURED_STAT_KEYS } from "../src/lib/players/league-scoring";
 
 const arg = (k: string, d: string) => {
   const i = process.argv.indexOf(`--${k}`);
@@ -24,7 +25,9 @@ const range = (s: string) => {
   const [a, b] = s.split("-").map(Number);
   return Array.from({ length: (b ?? a) - a + 1 }, (_, i) => a + i);
 };
-const FIELDS = ["pts_ppr", "pts_half_ppr", "pts_std", "gp"] as const;
+// Points fields plus the offensive stat keys leagues score, so replay scores lines with each league's own
+// scoring_settings (leagueStatPoints) the way production does.
+const FIELDS = ["pts_ppr", "pts_half_ppr", "pts_std", "gp", ...CAPTURED_STAT_KEYS] as const;
 
 async function week(kind: "stats" | "projections", season: string, w: number) {
   for (let a = 0; a < 4; a++) {

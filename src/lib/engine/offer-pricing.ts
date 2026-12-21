@@ -79,10 +79,11 @@ export async function loadOfferValues(
       const rows = await Promise.all(weeks.map((w) => getMatchups(ctx.league.id, w).catch(() => [])));
       const matchupsByWeek: Record<number, object[]> = {};
       weeks.forEach((w, i) => (matchupsByWeek[w] = rows[i]));
-      // Sleeper weekly stats (the league's reception scoring) give a recent pickup his real NFL weeks, as Game Day does;
-      // a week the league rows lack is unknown, never zero. A failed fetch logs [week-stats] and reads as unknown.
+      // Sleeper weekly stats, scored with the league's own scoring_settings (leagueStatPoints, the scale of the league
+      // rows they sit beside), give a recent pickup his real NFL weeks, as Game Day does; a week the league rows lack is
+      // unknown, never zero. A failed fetch logs [week-stats] and reads as unknown. Without settings: reception points only.
       const hl = ctx.league.scoring_highlights;
-      const rec = hl.some((s) => /half.?PPR/i.test(s)) ? 0.5 : hl.some((s) => /\bPPR\b/i.test(s)) ? 1 : 0;
+      const rec = ctx.league.scoring_settings ?? (hl.some((s) => /half.?PPR/i.test(s)) ? 0.5 : hl.some((s) => /\bPPR\b/i.test(s)) ? 1 : 0);
       const fetchPts = deps.fetchWeekPoints ?? fetchWeekPoints;
       const statsByWeek = new Map<number, Map<string, number>>();
       const stats = await Promise.all(weeks.map((w) => fetchPts(ctx.nfl!.season, w, rec).catch(() => new Map<string, number>())));
