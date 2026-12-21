@@ -111,6 +111,22 @@ export function loadEmailClicks(admin: Admin, since: string) {
   );
 }
 
+/**
+ * Coach turns the route logged (`product_events` coach_turn, every account):
+ * the cross-check on chat_history in the daily report. null when unreadable.
+ */
+export function loadCoachTurns(admin: Admin, since: string) {
+  return fetchAll<ProductEventRead>((a, b) =>
+    admin
+      .from("product_events")
+      .select("created_at, user_id, event, source")
+      .eq("event", "coach_turn")
+      .gte("created_at", since)
+      .order("created_at")
+      .range(a, b),
+  );
+}
+
 /** Resend's email list back to `sinceMs` (last_event = delivered / opened / clicked / bounced). */
 export async function loadResendEmails(sinceMs: number): Promise<ResendRow[] | null> {
   const key = process.env.RESEND_API_KEY;
