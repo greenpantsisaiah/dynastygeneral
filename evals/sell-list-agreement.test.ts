@@ -11,7 +11,11 @@
  *   npx tsx --tsconfig tsconfig.json evals/sell-list-agreement.test.ts
  */
 import { loadOr39Snapshot } from "./fixtures/real-leagues/load";
+import * as React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
+
+(globalThis as { React?: unknown }).React = React;
 
 let passed = 0;
 let failed = 0;
@@ -39,7 +43,8 @@ async function main() {
   const { loadLeagueScout } = await import("../src/lib/scout/league-scout");
   const { buildPlansSection, planCardFor } = await import("../src/lib/email/trade-desk/plans");
   const { planSells } = await import("../src/lib/strategy/posture/plan-read");
-  const { isBuildPlan } = await import("../src/lib/strategy/posture/plan");
+  const { offseasonRead } = await import("../src/lib/scout/offseason");
+  const { OffseasonCard } = await import("../src/components/scout/league-scout-view");
   type Scout = Extract<Awaited<ReturnType<typeof loadLeagueScout>>, { ok: true }>["scout"];
 
   const ns = snap.nfl_state as { season: string; week: number; season_type: string; season_start_date?: string };
@@ -88,7 +93,55 @@ async function main() {
   }
   const dd = plans.find((l) => l.leagueName === "Dynasty Disasters");
   check("#995 Dynasty Disasters: the welcome sells Jordan Mason, as the brief does", reads.find((r) => r.leagueId === dd?.leagueId)?.move?.sell === "Jordan Mason");
-  check("only build plans sell", plans.every((l) => isBuildPlan(l.plan!.category) || planSells(l.plan!).length === 0));
+  check("only a Middle team never sells", plans.every((l) => (l.plan!.category === "balanced") === (planSells(l.plan!).length === 0) || !l.plan!.sell.length));
+
+  // The approved welcome (2026-12-19): a Contender wins the title first, then sells its aging RBs (design-qa on #1011).
+  const fc = plans.find((l) => l.leagueName.trim() === "The Final Countdown")!;
+  const fcRead = reads.find((r) => r.leagueId === fc.leagueId)!;
+  check("The Final Countdown: win the title first, then sell Jonathan Taylor", fcRead.move!.text.startsWith("Win the title first. Then sell Jonathan Taylor (27) for picks."), fcRead.move!.text);
+  check("The Final Countdown: the hero row is the approved one", fcRead.job === "Win now, sell aging RBs after", fcRead.job);
+  {
+    // Trades open during the season: a Contender holds, and no surface asks it to sell its starters.
+    const open = { ...scouts.get(fc.leagueId)!, trade: { open: true as const }, offseason: null };
+    const m = buildWelcomeReads([{ ...fc, tradeWindow: fc.tradeWindow ? { ...fc.tradeWindow, open: true } as never : fc.tradeWindow }], new Map([[fc.leagueId, open]]), "eval-key")[0];
+    check("a Contender with trades open in season sells nobody", m.move!.sell === null && soldIn(m.move!.text) === null && /until the season is over/.test(m.move!.text) && m.job === "Win now", `${m.job}: ${m.move!.text}`);
+    check("that hold is not a mismatch", sellMismatches([fc], [m], new Map([[fc.leagueId, open]])).length === 0);
+  }
+
+  // Every team with a sale says so in its hero row, by one rule.
+  for (const l of plans) {
+    const s = planSells(l.plan!)[0];
+    const job = reads.find((r) => r.leagueId === l.leagueId)!.job;
+    if (s) check(`${l.leagueName}: the hero row carries the sale`, job.includes(s.name) || job.includes(`sell aging ${s.position}s`), job);
+  }
+
+  // A held player gets no buyers and no price check on the scout card.
+  for (const l of plans) {
+    const o = scouts.get(l.leagueId)?.offseason;
+    if (!o || !o.move || o.move.sells.length) continue;
+    const html = renderToStaticMarkup(React.createElement(OffseasonCard, { read: o } as never));
+    check(`${l.leagueName}: a hold names no buyers`, !/Most short at|Check their prices/.test(html));
+  }
+  {
+    const vet = { name: "Joe Vet", position: "RB", age: 30, value: 20, id: "1" };
+    const team = (id: number, plan: "contender" | "tank") => ({ rosterId: id, label: `Team ${id}`, plan, roster: null, build: plans[0].builds!.find((b) => b.isMe)! });
+    const read = (planSells: (typeof vet)[], pickFloor: number | null) =>
+      offseasonRead({ kind: "dynasty", trade: { open: true }, me: team(1, "tank"), opponents: [team(2, "contender")], drops: [{ name: "Joe Vet", position: "RB", age: 30, value: 20, lost: 5 }], totalTeams: 12, minLost: 4, planSells, pickFloor })!;
+    const held = read([], 9);
+    check("fixture: the drop prints buyers when the plan sells", !!read([vet], 9).sellGroups[0].short);
+    check("a hold with an aging veteran prints no buyers", held.sellGroups.length === 1 && held.sellGroups[0].short === null);
+    check("a hold with an aging veteran asks for no price check", !/Most short at|Check their prices/.test(renderToStaticMarkup(React.createElement(OffseasonCard, { read: held } as never))));
+
+    // Claims steward on #1011: unpriced picks, so no surface says the sale brings back a pick.
+    const un = read([vet], null).move!.text;
+    check("unpriced: the scout card never says for picks", !/for picks/.test(un) && un.includes("Sell Joe Vet (30) while trades are open. Pick prices did not load, so this list is not checked against your cheapest pick."), un);
+    const seller = plans.find((l) => l.leagueName === "Dynasty Disasters")!;
+    const unpriced = { ...seller, plan: { ...seller.plan!, pickFloor: null } };
+    const page = planCardFor(unpriced, unpriced.plan, start, null, false, { now }).move.text;
+    check("unpriced: the plan card names him and never says for picks", soldIn(page) === "Jordan Mason" && !/for picks/.test(page), page);
+    const w = buildWelcomeReads([unpriced], scouts, "eval-key")[0].move!.text;
+    check("unpriced: the welcome names him and never says for picks", soldIn(w) === "Jordan Mason" && !/for picks|bring back a pick/.test(w), w);
+  }
 
   check("no [welcome:sell-mismatch] on the real leagues", !errors.some((e) => e.includes("[welcome:sell-mismatch]")), errors.join(" | "));
   {

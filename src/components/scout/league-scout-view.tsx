@@ -254,7 +254,7 @@ export function OffseasonCard({ read, id = "offseason" }: { read: OffseasonRead;
       <div className={`flex flex-col gap-2 ${read.draft ? "border-t border-border-soft pt-3" : ""}`}>
         <h3 className="text-base font-semibold text-foreground">{OFFSEASON_SELL_TITLE}</h3>
         {read.hold && <p className="text-sm leading-snug text-muted">{read.hold}</p>}
-        {read.sells.length > 0 && <p className="text-sm leading-snug text-muted">Check their prices {read.when}.</p>}
+        {read.sells.length > 0 && !(read.move && read.move.sells.length === 0) && <p className="text-sm leading-snug text-muted">Check their prices {read.when}.</p>}
         {read.sellGroups.map((g) => (
           <div key={g.pos ?? "other"} className="flex flex-col gap-1">
             <ul className="flex flex-col gap-1">

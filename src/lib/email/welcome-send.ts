@@ -22,7 +22,7 @@
 
 import { audienceConfigFromEnv, audienceFor, markForAudience } from "@/lib/email/audience";
 import { loadLeagueScout, type LeagueScout } from "@/lib/scout/league-scout";
-import { buildWelcomeReads, type WelcomeRead } from "@/lib/email/welcome-read";
+import { buildWelcomeReads, tradesInSeason, type WelcomeRead } from "@/lib/email/welcome-read";
 import { planSells } from "@/lib/strategy/posture/plan-read";
 import { MAX_HTML_BYTES } from "@/lib/email/trade-desk/lint";
 import { classifyLint } from "@/lib/email/lint-policy";
@@ -271,8 +271,9 @@ export function sellMismatches(
   for (const r of reads) {
     const l = leagues.find((x) => x.leagueId === r.leagueId);
     if (!l?.plan) continue;
-    const plan = planSells(l.plan)[0]?.name ?? null;
-    const scoutMove = scouts.get(r.leagueId)?.offseason?.move ?? null;
+    const s = scouts.get(r.leagueId) ?? null;
+    const plan = planSells(l.plan, { inSeason: tradesInSeason(l, s) })[0]?.name ?? null;
+    const scoutMove = s?.offseason?.move ?? null;
     const scout = scoutMove ? (scoutMove.sells[0]?.name ?? null) : plan;
     const welcome = r.move ? r.move.sell : plan;
     if (welcome !== plan || scout !== plan) out.push(`${r.leagueId} plan=${plan ?? "hold"} welcome=${welcome ?? "hold"} scout=${scout ?? "hold"}`);

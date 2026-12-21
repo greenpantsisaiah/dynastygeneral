@@ -9,7 +9,7 @@
  * which documents the rules).
  */
 
-import { planSells, type PlanRead } from "./plan-read";
+import { planSells, sellFor, type PlanRead } from "./plan-read";
 import { isBuildPlan, ordinal, planDefinition, planJob, planJobFor, planJobLine, planLineupNoteFor, planMeansFor, planName, planVerdict, seasonSetLine, type PlanVerdict } from "./plan";
 import { formatOdds } from "@/lib/strategy/verdict/format-odds";
 import { slotBasisWords, slotLabel } from "@/lib/players/future-picks";
@@ -211,7 +211,8 @@ export function buildPlanCard(source: PlanRead, clock: PlanClock): PlanCard {
   let move: PlanCard["move"];
   let pickSlots: string | null = null;
   const sells = planSells(p);
-  const sellTail = sells.length ? ` Then sell ${list(sells.map(person))} for picks.` : "";
+  // Printed only with trades closed (below), so a team built to win sells after its season, never during it.
+  const sellTail = sells.length ? ` ${build || clock.outOfRace ? "Then" : "After the season,"} sell ${list(sells.map(person))}${sellFor(p.pickFloor)}.` : "";
   const lg = clock.leagueName ? `in ${clock.leagueName.trim()}, ` : "";
   if (clock.noRead) {
     move = { kind: "hold", text: `Hold: ${lg}Sleeper settings did not load this week, so trades could not be checked.` };

@@ -21,7 +21,7 @@ import { BUILD_DOTS } from "@/lib/strategy/build/geometry";
 import { mapPayload, signedMapQuery } from "@/lib/strategy/build/map-image";
 import { BUILD_POSITIONS, packRooms, type BuildPos, type RoomLevel } from "@/lib/strategy/build/bands";
 import { isBuildPlan, planName } from "@/lib/strategy/posture/plan";
-import { noSaleReason, planSells } from "@/lib/strategy/posture/plan-read";
+import { noSaleReason, planSells, sellFor } from "@/lib/strategy/posture/plan-read";
 import { pickSlotsLine } from "@/lib/strategy/posture/plan-card";
 import { buyersLine, shortAt } from "@/lib/scout/offseason";
 import type { PostureCategory } from "@/lib/strategy/posture/types";
@@ -240,7 +240,8 @@ export function readMove(l: DeskLeague, scout: LeagueScout | null): WelcomeRead[
   const person = (p: { name: string; age: number | null }) => (p.age != null ? `${p.name} (${p.age})` : p.name);
   const named = (ps: typeof plan.keep) => joinList(ps.map(person), { max: 3 });
   const drops = scout?.offseason?.sells ?? [];
-  const sells = planSells(plan);
+  const inSeason = tradesInSeason(l, scout);
+  const sells = planSells(plan, { inSeason });
   // Out of the race the picks are the stake (OR38): the plan card's own line, unless the strip above already prints the slots.
   const stakes = out && plan.nextFirsts.length < 2 ? pickSlotsLine(plan) : null;
   const say = (...xs: Array<string | null | false | undefined>) => xs.filter(Boolean).join(" ");
@@ -256,7 +257,7 @@ export function readMove(l: DeskLeague, scout: LeagueScout | null): WelcomeRead[
       when,
       sell: lead.name,
       text: say(
-        `${alive ? "Win the title first. Then sell" : "Sell"} ${person(lead)} for picks.`,
+        `${alive ? "Win the title first. Then sell" : "Sell"} ${person(lead)}${sellFor(plan.pickFloor)}.`,
         why,
         drop && `Age watch: the age curve expects about ${Math.round(drop.lost)} of ${lead.value != null ? "those points" : `his ${Math.round(drop.value)} value points`} gone by August.`,
         pos && buyersLine(pos, buyers, plan.totalTeams),
@@ -282,19 +283,29 @@ export function readMove(l: DeskLeague, scout: LeagueScout | null): WelcomeRead[
   return {
     when,
     sell: null,
-    text: say(alive ? "Win the title first and hold your veterans." : "Hold your veterans.", noSaleReason(plan.category, plan.pickFloor != null), watch, stakes),
+    text: say(alive ? "Win the title first and hold your veterans." : "Hold your veterans.", noSaleReason(plan.category, plan.pickFloor != null, { inSeason }), watch, stakes),
   };
 }
 
-/** The hero row's job, a few words: what this team does next. */
-export function readJob(l: DeskLeague): string {
+/** Trades open during the season: a team built to win sells nobody yet (planSells). The offseason read shows only once the season's trades are done. */
+export function tradesInSeason(l: Pick<DeskLeague, "tradeWindow">, scout: Pick<LeagueScout, "trade" | "offseason"> | null): boolean {
+  return scout ? scout.trade.open && !scout.offseason : !!l.tradeWindow?.open;
+}
+
+/** The hero row's job, a few words: what this team does next. Every team with a sale says so (design-qa on #1011). */
+export function readJob(l: DeskLeague, scout: LeagueScout | null): string {
   const plan = l.plan!;
-  const sells = planSells(plan);
+  const sells = planSells(plan, { inSeason: tradesInSeason(l, scout) });
+  const alive = l.playoff?.status.kind === "alive" || l.playoff?.status.kind === "bye";
   const own = plan.nextFirsts.find((f) => f.from == null);
   if (plan.category === "balanced" && own && own.slot.lo === 1 && own.slot.hi === 1) return "Holding the 1.01";
   if (SELLING.includes(plan.category)) return sells.length ? `Sell ${sells[0].name}${sells.length > 1 ? " first" : ""}` : "Hold the young core";
-  if (plan.category === "rebuilder") return plan.futureRank === 1 ? "Most picks in the league" : plan.windowYear ? `Build for ${plan.windowYear}` : "Build for later";
+  if (plan.category === "rebuilder") {
+    const build = plan.futureRank === 1 ? "Most picks in the league" : plan.windowYear ? `Build for ${plan.windowYear}` : "Build for later";
+    return sells.length ? `${build}, sell ${sells[0].name}` : build;
+  }
   if (plan.category === "balanced") return "Pick a direction";
+  if (sells.length) return alive ? `Win now, sell aging ${sells[0].position}s after` : `Sell aging ${sells[0].position}s`;
   return "Win now";
 }
 
@@ -351,7 +362,7 @@ export function buildWelcomeReads(leagues: DeskLeague[], scouts: Map<string, Lea
     const payload = builds.length && me ? mapPayload(builds.map((b) => ({ age: b.age, topShare: b.topShare, mine: b.isMe ? { dot, label: "You", nameLine: b.nameLine, rooms: packRooms(b.rooms) } : null }))) : null;
     const bestFirst = plan.nextFirsts.length ? [...plan.nextFirsts].sort((a, b) => a.slot.lo - b.slot.lo)[0].slot : null;
     const wr = me ? me.rooms.WR : null;
-    const sellPositions = new Set([...planSells(plan).map((x) => x.position), ...(scout?.offseason?.sells ?? []).map((x) => x.pos)].filter((x): x is string => !!x));
+    const sellPositions = new Set([...planSells(plan, { inSeason: tradesInSeason(l, scout) }).map((x) => x.position), ...(scout?.offseason?.sells ?? []).map((x) => x.pos)].filter((x): x is string => !!x));
     const research = pickResearch({ roster: scout?.myRoster ?? null, wrRoom: wr ? { level: wr.level, rank: wr.rank, of: wr.of } : null, bestFirst, slotBasis: plan.slotBasis, sellPositions, pendingResearch: opts.pendingResearch });
     const seed = l.playoff?.seed;
     const rec = plan.record ? `${plan.record.wins}-${plan.record.losses}${plan.record.ties ? `-${plan.record.ties}` : ""}${seed && (l.playoff?.status.kind === "alive" || l.playoff?.status.kind === "bye") ? ` · seed ${seed}` : ""}` : null;
@@ -374,7 +385,7 @@ export function buildWelcomeReads(leagues: DeskLeague[], scouts: Map<string, Lea
       firsts: firstsStrip(l, teams),
       move: readMove(l, scout),
       headline: readHeadline({ plan: plan.category, valueRank, futureRank, teams, strongest: plan.strongest, weakest: plan.weakest, windowYear: plan.windowYear }),
-      job: readJob(l),
+      job: readJob(l, scout),
       weekNote: readWeekNote(l),
     });
   }

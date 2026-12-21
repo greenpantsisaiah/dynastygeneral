@@ -309,7 +309,7 @@ export function offseasonRead(args: {
     move = {
       sells: planSelling,
       text: lead
-        ? `Sell ${joinList(planSelling.map((p) => (p.age != null ? `${p.name} (${p.age})` : p.name)))} for picks ${when}.${buyers ? ` ${buyers}` : ""}`
+        ? `Sell ${joinList(planSelling.map((p) => (p.age != null ? `${p.name} (${p.age})` : p.name)))} ${args.pickFloor != null ? `for picks ${when}.` : `${when}. Pick prices did not load, so this list is not checked against your cheapest pick.`}${buyers ? ` ${buyers}` : ""}`
         : `Hold. ${noSaleReason(args.me.plan, args.pickFloor != null)}`,
     };
   }
@@ -357,11 +357,13 @@ export function offseasonRead(args: {
     .map(({ value: _value, ...b }) => b);
 
   // design-qa on #659: a shared line prints once per group, never under every player.
+  // A plan that holds names no buyers for the players it holds (design-qa on #1011).
+  const holding = !!move && move.sells.length === 0;
   const sellGroups: OffseasonSellGroup[] = [];
   for (const x of sells) {
     const g = sellGroups.find((y) => y.pos === x.pos);
     if (g) g.sells.push(x);
-    else sellGroups.push({ pos: x.pos, sells: [x], short: x.short.length ? `Most short at ${x.pos}: ${x.short.map((t) => t.text).join("; ")}.` : null });
+    else sellGroups.push({ pos: x.pos, sells: [x], short: x.short.length && !holding ? `Most short at ${x.pos}: ${x.short.map((t) => t.text).join("; ")}.` : null });
   }
   const buyGroups: OffseasonBuyGroup[] = [];
   for (const b of buys) {

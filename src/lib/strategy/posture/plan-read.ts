@@ -114,11 +114,24 @@ export function pastPeakSells(args: {
 /**
  * Who this team sells: the ONE answer the brief's plan, the league page plan
  * card, the welcome and the league scout print (#995). A build plan (Patient
- * build, Teardown, Tank) sells its past-peak players for picks; a team built
- * to win, or a Middle team that has not picked a direction, sells nobody.
+ * build, Teardown, Tank) sells its past-peak players. A team built to win
+ * sells the same list once its season's trades are done ("Win the title
+ * first. Then sell ...", the welcome Isaiah approved 2026-12-18), never while
+ * trades are open in season (`inSeason`). A Middle team that has not picked a
+ * direction sells nobody.
  */
-export function planSells(p: Pick<PlanRead, "category" | "sell">): PlanPlayer[] {
-  return isBuildPlan(p.category) ? p.sell : [];
+export function planSells(p: Pick<PlanRead, "category" | "sell">, opts: { inSeason?: boolean } = {}): PlanPlayer[] {
+  if (p.category === "balanced") return [];
+  return isBuildPlan(p.category) || !opts.inSeason ? p.sell : [];
+}
+
+/**
+ * What follows the names in a sell line. "for picks" only when the list was
+ * cut at a known pick floor; unpriced, the line says it was not checked
+ * (claims steward on #1011). One clause, so two leagues never repeat a sentence.
+ */
+export function sellFor(pickFloor: number | null | undefined): string {
+  return pickFloor != null ? " for picks" : " (pick prices did not load, so check each is worth one)";
 }
 
 /**
@@ -126,15 +139,12 @@ export function planSells(p: Pick<PlanRead, "category" | "sell">): PlanPlayer[] 
  * and the scout card print when `planSells` is empty. `priced` is whether the
  * pick floor was known; without it no line compares a player to a pick.
  */
-export function noSaleReason(category: PostureCategory, priced: boolean): string {
-  if (isBuildPlan(category)) {
-    return priced
-      ? "No player past his peak here is worth your league's cheapest pick. The day one is, sell him."
-      : "No player here is past his peak.";
-  }
-  return category === "balanced"
-    ? "A Middle team has nobody to sell until it picks a direction."
-    : `A ${planName(category)} is built to win now, so nobody is for sale unless the plan changes.`;
+export function noSaleReason(category: PostureCategory, priced: boolean, opts: { inSeason?: boolean } = {}): string {
+  if (category === "balanced") return "A Middle team has nobody to sell until it picks a direction.";
+  if (!isBuildPlan(category) && opts.inSeason) return `A ${planName(category)} is built to win now, so nobody is for sale until the season is over.`;
+  return priced
+    ? "No player past his peak here is worth your league's cheapest pick. The day one is, sell him."
+    : "No player here is past his peak.";
 }
 
 export function buildPlanRead(args: {
