@@ -18,7 +18,7 @@
  *   npx tsx --tsconfig tsconfig.json evals/playoff-game-chance-lineups.test.ts
  */
 import { readFileSync } from "node:fs";
-import { loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
+import { loadOr39Snapshot } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
 
 let passed = 0;
@@ -33,7 +33,7 @@ async function main() {
   const log = console.log;
   console.warn = () => {};
   console.error = () => {};
-  const snap = loadRealLeagueSnapshot("izzydabomb", { allowStale: true });
+  const snap = loadOr39Snapshot();
   const ns = snap.nfl_state as { season: string; week: number };
   const restore = installSnapshotFetch(snap, { sleeperWeeks: true });
   try {

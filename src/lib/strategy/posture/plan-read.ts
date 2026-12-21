@@ -68,7 +68,11 @@ export interface PlanRead {
   rootAgainst: string[];
   /** Young core (at or before the position's peak window), best value first. */
   keep: PlanPlayer[];
-  /** Past the position's peak window, best value first: the trade currency. */
+  /**
+   * Past the position's peak window, best value first: the trade currency.
+   * Only players priced at or above the league's cheapest tradable pick
+   * (`cheapestFuturePick`), so "sell X for picks" can always be executed (#988).
+   */
   sell: PlanPlayer[];
   strongest: { position: string; rank: number; total: number } | null;
   weakest: { position: string; rank: number; total: number } | null;
@@ -95,6 +99,12 @@ export function buildPlanRead(args: {
   rooms?: { strongest: PlanRead["strongest"]; weakest: PlanRead["weakest"] } | null;
   /** The contend-or-sell verdict's odds (me and the league), when it ran. */
   odds?: { me: { title_pct: number }; league: Record<number, { roster_id: number; title_pct: number }> } | null;
+  /**
+   * The league's cheapest tradable future pick on the `valueOf` scale
+   * (`cheapestFuturePick`). A past-peak player below it is a cut or a
+   * throw-in, never a sell-for-picks name (#988). Null when picks are unpriced.
+   */
+  pickFloor?: number | null;
 }): PlanRead | null {
   const { snap, posture } = args;
   const mine = snap.rosters.find((r) => r.is_me);
@@ -177,7 +187,10 @@ export function buildPlanRead(args: {
     .filter((x): x is { id: string; p: PlanPlayer; v: number } => x.p != null && !!x.p.position);
   const byValue = (a: { v: number }, b: { v: number }) => b.v - a.v;
   const keep = owned.filter((x) => peakPosition(x.p.position as string, x.p.age) === "early").sort(byValue).slice(0, NAMED_PLAYERS).map((x) => ({ ...x.p, id: x.id }));
-  const sell = owned.filter((x) => peakPosition(x.p.position as string, x.p.age) === "past").sort(byValue).slice(0, NAMED_PLAYERS).map((x) => ({ ...x.p, id: x.id }));
+  const floor = args.pickFloor ?? null;
+  const sell = owned
+    .filter((x) => peakPosition(x.p.position as string, x.p.age) === "past" && (floor == null || x.v >= floor))
+    .sort(byValue).slice(0, NAMED_PLAYERS).map((x) => ({ ...x.p, id: x.id }));
 
   let title: PlanRead["title"] = null;
   if (args.odds) {

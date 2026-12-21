@@ -23,6 +23,7 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, readdirSync, readFileSync } from "node:fs";
 import { advertisedUrls, redirectFault } from "./redirect-check.mjs";
 import { failedRefreshes, snapshotAgeFault } from "./snapshot-watch.mjs";
+import { skipFreshRun } from "./watch-cadence.mjs";
 
 const env = process.env;
 // The apex domain 307-redirects to www. fetch drops the Authorization header
@@ -251,9 +252,21 @@ function upsertIssue(inc) {
   return { action: "closed-no-recurrence", sev };
 }
 
+/** True when the kick ran after the watch's gap passed its limit, so it logged the gap itself. */
+function kickLoggedGap(lastWatchMs, lastKickMs, maxH) {
+  return typeof lastWatchMs === "number" && typeof lastKickMs === "number" && lastKickMs > lastWatchMs + maxH * 3_600_000;
+}
+
 async function main() {
   const log = await readLog();
   console.log(`incident log: ${log.note}`);
+  // Piggyback runs (after ci, on push to main) cover the hours GitHub drops
+  // the schedule; when the watch ran recently they exit (watch-cadence.mjs).
+  const event = env.GITHUB_EVENT_NAME || "";
+  if (skipFreshRun({ event, lastRunMs: log.cron["incident-watch"], nowMs: Date.now() })) {
+    console.log(`skip: ${event} run, the watch last ran ${fmtTime(log.cron["incident-watch"])}`);
+    return;
+  }
   const incidents = [...log.incidents];
 
   // Probes, signed out. One retry so a single network blip is not an incident.
@@ -273,6 +286,14 @@ async function main() {
     const last = log.cron[name];
     if (typeof last === "number" && Date.now() - last > maxH * 3_600_000) {
       const now = Date.now();
+      // One fault, one issue (#944, #945): the Vercel kick logs its own
+      // `[incident-watch:gap]` (with why it could not restart the watch) on
+      // any run after the gap passed 2 hours. When it did, that logged
+      // incident is the report; a second heartbeat issue is noise.
+      if (name === "incident-watch" && kickLoggedGap(last, log.cron["incident-watch-kick"], maxH)) {
+        console.log(`cron ${name}: last ok ${fmtTime(last)} (gap reported by the kick)`);
+        continue;
+      }
       const message = name === "incident-watch"
         ? `[incident-watch:gap] the incident watch last ran ${fmtTime(last)} (allowed gap ${maxH}h): detection was off in between. Check the Vercel cron /api/cron/incident-watch and GH_WATCH_TOKEN.`
         : `cron ${name} has not finished cleanly since ${fmtTime(last)} (allowed gap ${maxH}h)`;

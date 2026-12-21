@@ -9,7 +9,7 @@
  * game if he clears late. Real-league snapshot replay with one drop injected into the league's
  * transactions for the brief's claim add.
  */
-import { loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
+import { loadOr39Snapshot } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
 import { onWaiversMap, waiverClearDays, clearDayLabel } from "../src/lib/sleeper/waiver-clear";
 import { claimTiming, claimActionChip, type WaiverClaim } from "../src/lib/email/trade-desk/waivers";
@@ -51,7 +51,7 @@ async function main() {
   check("once he has cleared, the claim is an add again", claimTiming({ ...base, onWaiversUntil: { at: "2026-12-24T13:00:00Z", label: "Thu Dec 24" } }, afterRun).addNow === true);
 
   console.log("\n3. The brief on the real-league snapshot");
-  const snap = loadRealLeagueSnapshot("izzydabomb", { allowStale: true });
+  const snap = loadOr39Snapshot();
   const ns = snap.nfl_state as { season: string; week: number; season_type: string };
   const at = new Date(snap.captured_at);
   const log = console.log;
