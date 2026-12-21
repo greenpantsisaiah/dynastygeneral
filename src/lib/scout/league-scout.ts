@@ -30,7 +30,7 @@ import {
 } from "@/lib/sleeper";
 import { resolveDraftState } from "@/lib/sleeper/draft-state";
 import { playoffStatus, type PlayoffStatus } from "@/lib/sleeper/playoff-status";
-import { buildLeagueContext } from "@/lib/engine/league-context";
+import { buildLeagueContext, prewarmLeagueContext, type ContextReadTimings } from "@/lib/engine/league-context";
 import { buildFormatRulesFromSnapshot } from "@/lib/engine/llm-contract";
 import { fetchSeasonMatchups, loadContendOrSellVerdict, loadSimPlayers, playoffSettings } from "@/lib/strategy/verdict/load";
 import { lastCompletedWeek } from "@/lib/strategy/verdict/weeks";
@@ -114,12 +114,19 @@ export type LeagueScoutResult =
  * Where a scout's time went, in ms per stage (#813): the slow log names the
  * stage, so a slow-scout incident says what to fix instead of only "3205 ms".
  */
-export type ScoutTimings = Partial<Record<"user" | "sleeper" | "context" | "players" | "odds" | "bracket" | "history", number>>;
+export type ScoutTimings = Partial<Record<"user" | "sleeper" | "context" | "players" | "odds" | "bracket" | "history", number>> & {
+  /** The context's shared reads, each timed from the start of the league fetch (#821). */
+  reads?: ContextReadTimings;
+};
 
 /** "user 210, sleeper 640, context 1180, ..." in stage order, for the `[my-league:slow]` line. */
 export function scoutTimingLine(t: ScoutTimings): string {
-  const order: (keyof ScoutTimings)[] = ["user", "sleeper", "context", "players", "odds", "bracket", "history"];
-  return order.filter((k) => typeof t[k] === "number").map((k) => `${k} ${Math.round(t[k]!)}`).join(", ");
+  const order = ["user", "sleeper", "context", "players", "odds", "bracket", "history"] as const;
+  const stages = order.filter((k) => typeof t[k] === "number").map((k) => `${k} ${Math.round(t[k]!)}`).join(", ");
+  // Fixed order, not finish order: the line is the incident's fingerprint.
+  const readOrder = ["blob", "stats", "adp", "values", "signals"] as const;
+  const reads = readOrder.filter((k) => typeof t.reads?.[k] === "number").map((k) => `${k} ${Math.round(t.reads![k]!)}`).join(", ");
+  return reads ? `${stages} (reads: ${reads})` : stages;
 }
 
 /** The league shown first: a dynasty or keeper league (plans exist there), then the biggest. */
@@ -185,6 +192,10 @@ async function scoutOneLeague(args: {
   const { lg, kind, timings } = args;
   const since = (start: number) => Date.now() - start;
   let t = Date.now();
+  // The context's cold reads (players blob, values, season stats, ADP, signal
+  // tables) need only the league's settings: run them beside the roster fetch (#821).
+  timings.reads = {};
+  prewarmLeagueContext(lg, timings.reads);
   // Reads that need nothing from the snapshot start now, beside the league fetch,
   // instead of after the context and the sim (#813: the champion chain is up to
   // four Sleeper round trips; serial it was the tail of every dynasty scout).
