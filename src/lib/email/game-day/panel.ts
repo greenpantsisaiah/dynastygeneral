@@ -17,6 +17,7 @@ import { blendInputs, pts1 } from "./expected-words";
 import { bareSurname, shortNamer } from "@/lib/players/short-name";
 import { countNoun, joinList } from "@/lib/voice/count-noun";
 import { decisionTotal } from "@/lib/decisions/home-headline";
+import { LIVE_PLAYOFF_TIER, playoffGameLeads, rankLead, type LeadKey } from "@/lib/decisions/lead-stakes";
 
 const C = { card: "#FFFFFF", ink: "#15181D", ink2: "#46505E", mute: "#8A919C", rule: "#E6E0D4", goldBg: "#FFF3DB", gold: "#F2A93B" };
 const SANS = "-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif";
@@ -1149,6 +1150,24 @@ export function pendingChecks(p: { leagues: LeagueLineup[] }): PendingCheck[] {
   return out.sort((a, b) => a.at - b.at);
 }
 
+/** A pending check's lead key: its league's stakes, and whether it carries a move (a bench start or an add). */
+function pendingLeadKey(p: LineupPanel, c: PendingCheck): LeadKey {
+  return { tier: stakesWeight(p.leagues.find((l) => l.leagueName === c.league)), form: c.replacement || c.freeAgent ? "move" : "contingency" };
+}
+
+/** Leagues playing a winners-bracket game this week, title game first. */
+export function liveLeagues(leagues: readonly LeagueLineup[]): LeagueLineup[] {
+  return leagues.filter((l) => stakesWeight(l) >= LIVE_PLAYOFF_TIER).sort((a, b) => stakesWeight(b) - stakesWeight(a));
+}
+
+/** "No lineup change left in your playoff games: Imaginary Football and 777. are set." */
+export function livePlayoffSetLine(live: readonly LeagueLineup[]): string {
+  const title = live.length === 1 && live[0].game?.playoff?.final;
+  const what = live.length === 1 ? (title ? "your title game" : "your playoff game") : "your playoff games";
+  const names = joinList(live.map((l) => l.leagueName.trim()));
+  return `No lineup change left in ${what}: ${names} ${live.length === 1 ? "is" : "are"} set.`;
+}
+
 export function panelHeadline(p: LineupPanel): string {
   if (nothingToSet(p)) return "No lineups to set this week: every league is on a bye, out of the playoffs or best ball.";
   if (p.leagues.length === 0) return "Sleeper did not return your lineups this week.";
@@ -1158,8 +1177,16 @@ export function panelHeadline(p: LineupPanel): string {
   if (!moves.length) {
     // A Questionable starter is an if-then move waiting on the inactives (2026-11-29 /home: "0 decisions ... every lineup is already your best"
     // sat above "1 to check after inactives"). The headline leads with that move; it never claims a clean slate.
-    const pending = pendingChecks(p);
-    if (pending.length) {
+    // The lead ranking shared with the brief subject (#977): the bigger game first, and a check with a move
+    // before one with nothing to add. Soonest deadline stays the tie-break (pendingChecks' own order).
+    const pending = rankLead(pendingChecks(p), (c) => pendingLeadKey(p, c));
+    // A contingency with no move never leads while a playoff game is live (council run 5: "If Douglas is
+    // ruled out ..., nothing to add" in a 0-14 consolation league above two round-1 games).
+    const live = liveLeagues(p.leagues);
+    const playoffLeads = pending.length > 0 && live.length > 0 && playoffGameLeads(pendingLeadKey(p, pending[0]), p.leagues.map(stakesWeight));
+    // An unfillable slot still leads over "set" (#239): the missed line below says it.
+    if (playoffLeads && !missedLeagues(p.leagues).length) return tidy(livePlayoffSetLine(live));
+    if (pending.length && !playoffLeads) {
       // Only the move, with the computed inactives time; the big game and the count live on the line below (heroSubLine).
       const first = pending[0];
       const surname = namerIn(p, first.league);

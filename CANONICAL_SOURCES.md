@@ -890,12 +890,12 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Anti-pattern**: a card that prints `v.panel.headline` or the raw voice stances beside a plan card that holds.
 - **Bug class avoided**: issue #564 (2026-12-08, Dynasty Disasters): "Lean sell ... cash the chips" over "Hold. No sale clears the bar." Locked by `evals/league-page-parity.test.ts` (real-league snapshot).
 
-### /home move count (the headline when lineups lead)
+### /home move count and the lead item (headline, brief subject)
 
-- **Canonical**: `lineupLeadHeadline({ lineupMoves, when, claims })` in `src/lib/decisions/home-headline.ts`
-- **Returns**: the /home headline when this week's lineups lead the page (no trade card): one count of every move rendered under it, named lineup moves (`LineupDesk.count`) plus the waiver claims on the page ("4 decisions: 2 lineup changes today and 2 waiver claims."), or null when there is nothing to count (the lineup desk's own headline leads).
-- **Anti-pattern**: a headline count built from one kind of move while another kind renders under it.
-- **Bug class avoided**: issue #221 (AI3). On game day /home read "2 lineup decisions today." with 2 claims rendered below (izzydabomb, Dec 6). Locked by `evals/home-move-count.test.tsx` (real-league snapshot).
+- **Canonical**: count: `lineupLeadHeadline({ lineupMoves, when, claims })` in `src/lib/decisions/home-headline.ts`. Lead item: `stakesTier`, `rankLead`, `playoffGameLeads` in `src/lib/decisions/lead-stakes.ts`.
+- **Returns**: every move rendered below (`LineupDesk.count` plus claims), or null. The lead: title game > live playoff game > consolation with stakes > none, then move > hold > contingency.
+- **Anti-pattern**: a count of one kind of move with another rendered under it; a surface with its own stakes order.
+- **Bug class avoided**: #221 (count missed claims); #977 (0-14 consolation led over two playoff games). Locked by `evals/home-move-count.test.tsx`, `evals/lead-item-stakes.test.ts`.
 
 ### Roster room + drop candidates (add/drop advice)
 
