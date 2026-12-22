@@ -16,20 +16,32 @@ function escapeRe(s: string): string {
 }
 
 /** Add `src=<source>` to one URL. `amp` is the query separator for this body ("&amp;" in HTML). */
-export function tagUrl(url: string, source: EmailSource, amp = "&"): string {
+export function tagUrl(url: string, source: EmailSource, amp = "&", reader?: string | null): string {
   const hashAt = url.indexOf("#");
   const base = hashAt >= 0 ? url.slice(0, hashAt) : url;
   const hash = hashAt >= 0 ? url.slice(hashAt) : "";
   if (/[?&;]src=/.test(base)) return url;
   const sep = base.includes("?") ? amp : "?";
-  return `${base}${sep}src=${source}${hash}`;
+  // The reader token (`emailReaderToken`) lets a signed-out reader open their own read (welcome only).
+  const r = reader ? `${amp}r=${encodeURIComponent(reader)}` : "";
+  return `${base}${sep}src=${source}${r}${hash}`;
+}
+
+/**
+ * Paths where `src/proxy.ts` moves `r=` into the reader cookie and strips it
+ * from the address. Only these get the token, so no other page (/connect, the
+ * site root) keeps it in the address bar, a bookmark or a screenshot.
+ */
+export function readerPath(path: string): boolean {
+  const p = path.split(/[?#]/)[0];
+  return p === "/home" || p.startsWith("/leagues/");
 }
 
 /**
  * Tag every link to `appUrl` in an email body. `html: true` joins with
  * `&amp;` (hrefs are HTML-escaped); plain text joins with `&`.
  */
-export function tagEmailLinks(body: string, appUrl: string, source: EmailSource, opts: { html: boolean }): string {
+export function tagEmailLinks(body: string, appUrl: string, source: EmailSource, opts: { html: boolean; reader?: string | null }): string {
   const origin = appUrl.replace(/\/+$/, "");
   if (!origin) return body;
   // The origin, then a path that starts with "/" (or nothing), up to a quote,
@@ -41,7 +53,7 @@ export function tagEmailLinks(body: string, appUrl: string, source: EmailSource,
     // Text bodies end sentences with a period after a link.
     const trail = !opts.html && /[.,;:]$/.test(url) ? url.slice(-1) : "";
     const core = trail ? url.slice(0, -1) : url;
-    return tagUrl(core, source, opts.html ? "&amp;" : "&") + trail;
+    return tagUrl(core, source, opts.html ? "&amp;" : "&", readerPath(path) ? opts.reader : null) + trail;
   });
 }
 

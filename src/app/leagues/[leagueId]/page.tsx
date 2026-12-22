@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { calcStanding, sortedStandings } from "@/lib/strategy/standings";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { cookies } from "next/headers";
 import { Suspense } from "react";
 import { TrackEvent } from "@/components/track-event";
 import { BuildingPage, LEAGUE_BUILD_STEPS } from "@/components/home/building-page";
@@ -264,6 +265,7 @@ import type { ActivePathCommitment } from "@/lib/strategy/path-commitment/types"
 import { SamePathThreatsCard } from "@/components/league/same-path-threats";
 import { buildPathCompetition } from "@/lib/strategy/same-path-threats/build";
 import { recordPageView, signInHref } from "@/lib/growth/product-events";
+import { EMAIL_READER_COOKIE, readEmailReader } from "@/lib/auth/home-preview";
 import type { PathCompetition } from "@/lib/strategy/same-path-threats/build";
 import type {
   RankedArchetype,
@@ -359,6 +361,11 @@ async function LeagueHub({
   const authUser = await getOptionalUser().catch(() => null);
   // Activation and week-2 return (#365): fire-and-forget, never throws.
   if (authUser) recordPageView({ event: "league_view", userId: authUser.id, leagueId, src });
+  else {
+    // A welcome email link opened signed out (reader cookie set by src/proxy.ts): count it for that account.
+    const reader = readEmailReader((await cookies()).get(EMAIL_READER_COOKIE)?.value, Date.now());
+    if (reader) recordPageView({ event: "league_view", userId: reader.userId, leagueId, src });
+  }
   try {
     if (authUser) {
       const supabase = await createClient();

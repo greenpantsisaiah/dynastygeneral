@@ -46,13 +46,13 @@ async function main() {
   const pl = (name: string, at: Date) => ({ id: name, name, pos: "WR", team: "X", injury: null, offRoster: null, kickoff: { at, opponent: "Y" }, bye: false, locked: false, ppg: null });
   const l = {
     leagueId: "dd", leagueName: "Dynasty Disasters", asOf, rosterNames: ["Adonai Mitchell", "DeMario Douglas", "Brenton Strange", "Mike Washington Jr."],
-    fixes: [{ kind: "out", slot: "WR", starter: pl("DeMario Douglas", late), replacement: pl("Adonai Mitchell", late), lock: late }],
+    fixes: [{ kind: "cant_play", slot: "WR", starter: { ...pl("DeMario Douglas", late), injury: "Out" }, replacement: pl("Adonai Mitchell", late), lock: late }],
     swaps: [{ bench: pl("Brenton Strange", noon), starter: pl("Mike Washington Jr.", noon), lock: noon, slot: "FLEX" }],
     matchups: [], closeCalls: [], benchAtSend: [],
   } as unknown as LL;
   const moves = P.lineupMoves(l);
   check("the noon swap is the first move", /^start Brenton Strange over Mike Washington Jr\. by Sun 12:00 PM CT$/.test(moves[0] ?? ""), moves);
-  check("the 3:05 PM fix is the second move", /^start Adonai Mitchell for DeMario Douglas by Sun 3:05 PM CT$/.test(moves[1] ?? ""), moves);
+  check("the 3:05 PM fix is the second move", /^start Adonai Mitchell for DeMario Douglas \(out\) by Sun 3:05 PM CT$/.test(moves[1] ?? ""), moves);
   const verdict = P.lineupVerdict(l);
   check("the verdict names the noon move first and 'Then' the 3:05 PM one", sorted(clocks(verdict)) && clocks(verdict).length === 2, verdict);
   const row = P.rowLine(l);

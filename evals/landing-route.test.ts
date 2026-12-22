@@ -58,7 +58,7 @@ console.log("the proxy uses the rule");
 const proxy = readFileSync(join(__dirname, "..", "src", "proxy.ts"), "utf8");
 check("src/proxy.ts calls landingRedirect", /landingRedirect\(/.test(proxy));
 check("src/proxy.ts reads the preview cookie through readHomePreview", /readHomePreview\(/.test(proxy));
-check("src/proxy.ts runs on the homepage", /matcher:\s*"\/"/.test(proxy));
+check("src/proxy.ts runs on the homepage", /matcher:\s*(?:"\/"|\[\s*"\/")/.test(proxy));
 check("src/proxy.ts exports proxy (Next 16 file convention)", /export async function proxy\(/.test(proxy));
 
 console.log(`\n${passed} passed, ${failed} failed`);

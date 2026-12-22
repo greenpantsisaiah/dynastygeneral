@@ -33,7 +33,7 @@ import { bannedPhrasesIn, contextKeys, scrubFieldNames, stripStockFraming } from
 import { parseCoachRequest } from "@/lib/coach/request";
 import { findOwnershipContradictions } from "@/lib/coach/league-identity";
 import { currentConversation } from "@/lib/coach/conversation";
-import { findLineupContradictions, unreadLineupClaim, UNREAD_LINEUP_CORRECTION } from "@/lib/coach/lineup-call";
+import { findLineupContradictions, findMatchupContradictions, unreadLineupClaim, UNREAD_LINEUP_CORRECTION } from "@/lib/coach/lineup-call";
 import { buildCoachPrompt } from "@/lib/coach/build-prompt";
 import { buildProductEventRow, recordProductEvents } from "@/lib/growth/product-events";
 
@@ -321,6 +321,11 @@ export async function POST(
   if (lineupIssues.length > 0) {
     console.error("[coach:lineup-contradiction]", JSON.stringify({ leagueId, players: lineupIssues.map((i) => i.name) }));
   }
+  // #219: a matchup called soft against a bottom-3 defense, or a "bench him in case" with auto-subs on.
+  const matchupIssues = findMatchupContradictions(rawText, built.lineupCall);
+  if (matchupIssues.length > 0) {
+    console.error("[coach:lineup-matchup]", JSON.stringify({ leagueId, players: matchupIssues.map((i) => i.name) }));
+  }
   const lineupGuess = unreadLineupClaim(rawText, built.lineupUnread);
   if (lineupGuess) console.error("[coach:lineup-unread-claim]", JSON.stringify({ leagueId }));
   const closedTrade = replyRecommendsClosedTrade(rawText, leagueState);
@@ -385,7 +390,7 @@ export async function POST(
     ? `${scrubbed.text}\n\nCorrection from your Sleeper rosters: ${ownershipIssues
         .map((i) => i.detail)
         .join(" ")}`
-    : scrubbed.text}${lineupIssues.length ? `\n\nCorrection from your Sleeper lineup: ${lineupIssues.map((i) => i.detail).join(" ")}` : ""}${lineupGuess ? UNREAD_LINEUP_CORRECTION : ""}${closedTrade ? tradeClosedCorrection(leagueState) : ""}${injuredStarterCorrection(injuredStarters)}${offerDirectionCorrection(offerDirection)}${ownPickAskCorrection(ownPickAsks, holderOf)}`;
+    : scrubbed.text}${lineupIssues.length ? `\n\nCorrection from your Sleeper lineup: ${lineupIssues.map((i) => i.detail).join(" ")}` : ""}${matchupIssues.length ? `\n\nCorrection from this week's matchups: ${matchupIssues.map((i) => i.detail).join(" ")}` : ""}${lineupGuess ? UNREAD_LINEUP_CORRECTION : ""}${closedTrade ? tradeClosedCorrection(leagueState) : ""}${injuredStarterCorrection(injuredStarters)}${offerDirectionCorrection(offerDirection)}${ownPickAskCorrection(ownPickAsks, holderOf)}`;
 
   // Record spend AFTER the call succeeds. Best-effort; don't block
   // the response on a bookkeeping failure. web_search_requests is

@@ -94,7 +94,8 @@ check("a failed upsert throws instead of returning OK to Stripe", /if \(error\) 
 
 console.log("No redirect or gate in front of inbound webhooks");
 const matchers = ([] as string[]).concat(proxyConfig.matcher as string | string[]);
-check("homepage proxy runs on '/' only, never /api", matchers.every((m) => m === "/"), matchers.join(","));
+// The proxy also runs on /home and /leagues/* (email reader links, #951); what matters is that no matcher can reach /api.
+check("proxy runs on named page paths only, never /api", matchers.length > 0 && matchers.every((m) => m === "/" || /^\/(home|leagues)(\/|$)/.test(m)), matchers.join(","));
 const vercel = JSON.parse(readFileSync("vercel.json", "utf8")) as { redirects?: { source: string }[]; rewrites?: { source: string }[] };
 check("vercel.json redirects nothing under /api", !(vercel.redirects ?? []).some((r) => r.source.startsWith("/api") || r.source === "/(.*)"));
 

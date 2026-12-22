@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
-import { HOME_PREVIEW_COOKIE, readHomePreview } from "@/lib/auth/home-preview";
+import { EMAIL_READER_COOKIE, HOME_PREVIEW_COOKIE, readEmailReader, readHomePreview } from "@/lib/auth/home-preview";
 import { hasSupabaseAuthCookie, landingRedirect } from "@/lib/auth/landing-route";
 
 /**
@@ -43,8 +43,34 @@ async function hasSession(request: NextRequest, writes: CookieWrite[]): Promise<
   }
 }
 
+/**
+ * A welcome email link carries an opaque reader token (`r`). Move a valid one
+ * into an HttpOnly cookie and 303 to the same address without it, so the
+ * token never sits in the address bar, a bookmark or a shared link. The page
+ * reads the cookie, so the first visit still counts. An invalid `r` is
+ * dropped the same way, with no cookie.
+ */
+function stripReaderToken(request: NextRequest): NextResponse | null {
+  const r = request.nextUrl.searchParams.get("r");
+  if (r === null) return null;
+  const clean = request.nextUrl.clone();
+  clean.searchParams.delete("r");
+  const res = NextResponse.redirect(clean, 303);
+  const reader = readEmailReader(r, Date.now());
+  if (reader) {
+    res.cookies.set(EMAIL_READER_COOKIE, r, {
+      httpOnly: true,
+      secure: true,
+      sameSite: "lax",
+      path: "/",
+      maxAge: Math.max(1, Math.floor((reader.expiresAt - Date.now()) / 1000)),
+    });
+  }
+  return res;
+}
+
 export async function proxy(request: NextRequest) {
-  if (request.nextUrl.pathname !== "/") return NextResponse.next();
+  if (request.nextUrl.pathname !== "/") return stripReaderToken(request) ?? NextResponse.next();
   const hasPreview = readHomePreview(request.cookies.get(HOME_PREVIEW_COOKIE)?.value, Date.now()) !== null;
   const writes: CookieWrite[] = [];
   const signedIn = hasPreview ? false : await hasSession(request, writes);
@@ -55,5 +81,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: "/",
+  matcher: ["/", "/home", "/leagues/:path*"],
 };

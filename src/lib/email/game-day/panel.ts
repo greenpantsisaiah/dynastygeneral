@@ -362,6 +362,22 @@ function repClause(f: StrategistFix, asOf: Date): string {
  * (design-qa on #939), or a drop, which puts the dropped player last (round 3 on #939: "dropping Jalen McMillan
  * (...), by Sun (he can't play" read as McMillan).
  */
+/**
+ * The status a lineup line prints beside a starter who cannot play ("bye" or "out"), the one word every
+ * swap and free-agent form uses, so "start P. Washington for St. Brown (out)" never reads as a benching (#1044).
+ */
+export const cantPlayTag = (f: Pick<StrategistFix, "kind">): string => (f.kind === "bye" ? "bye" : "out");
+
+/**
+ * THE "start X for/over Y" phrase for a fix with a bench replacement, shared by the /home row (`lineupMoves`) and the
+ * email (`collectMoves`). "for Y (out)" only when Sleeper rules him out or he is on bye; a game-time call (he is
+ * Questionable, his fallback kicks off first) keeps "over" with no status, the email's word (design-qa on #1071).
+ */
+export function swapPhrase(f: StrategistFix, nm: (n: string) => string): string {
+  const r = f.replacement!;
+  return f.kind === "cant_play" || f.kind === "bye" ? `start ${nm(r.name)} for ${nm(f.starter!.name)} (${cantPlayTag(f)})` : `start ${nm(r.name)} over ${nm(f.starter!.name)}`;
+}
+
 function outWhy(f: StrategistFix, noFa: boolean, nm: Namer): string {
   const who = noFa || f.freeAgent?.drop ? nm(f.starter!.name) : "he";
   return f.kind === "bye" ? `${who} is on bye` : `${who} can't play`;
@@ -472,8 +488,44 @@ export function lineupHeader(l: LeagueLineup): LineupHeader {
 const nothingLeft = (l: LeagueLineup) => l.checkedSlots === 0 && !settable(l) && !hasTooLate(l);
 const settable = (l: LeagueLineup) => !l.allKickedOff && canStillSet(l.clock);
 /** Every lineup read is past changing: the desk's lines say that, never a pregame "nothing is wrong" (design-qa round 3 on #1028). */
-const nothingSettable = (leagues: LeagueLineup[]) => leagues.length > 0 && !leagues.some(settable);
+export const nothingSettable = (leagues: LeagueLineup[]) => leagues.length > 0 && !leagues.some(settable);
 const NO_CHANGE_LEFT = "No lineup change is left to make.";
+
+/**
+ * "1 starter Out": the starters a full roster keeps because no pickup is worth a cut, in these leagues ("" when none).
+ * A held Out starter is never "set": the /home count and the email summary both say it (#1038).
+ */
+function heldWords(leagues: LeagueLineup[]): string {
+  const outs = leagues.flatMap((l) => (l.fullHolds ?? []).filter((h) => h.kind !== "bye"));
+  return holeWords(outs.flatMap((h) => (h.starter ? [h.starter.injury ?? h.starter.offRoster ?? ""] : [])), outs.filter((h) => !h.starter).map((h) => h.slot));
+}
+/** "1 starter Out, no pickup worth a cut", or "" when no league holds one: the email summary's hold with its reason. */
+export const heldSummary = (leagues: LeagueLineup[]): string => {
+  const w = heldWords(leagues);
+  return w ? `${w}, no pickup worth a cut` : "";
+};
+
+/**
+ * The send lint for the two #1038 / #1044 classes, read against the panel the copy came from:
+ * a swap for a starter who cannot play that prints no status, and "every lineup is set" beside a held Out starter.
+ */
+export function lintLineupStatus(text: string, leagues: LeagueLineup[]): string[] {
+  const out: string[] = [];
+  const re = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  for (const l of leagues) {
+    const nm = namerFor(l);
+    for (const f of l.fixes) {
+      if (!f.starter) continue;
+      const cant = f.kind === "cant_play" || f.kind === "bye";
+      for (const name of new Set([f.starter.name, nm(f.starter.name)])) {
+        if (cant && new RegExp(`\\bstart [^.;,]+ for ${re(name)}(?! \\()`).test(text)) out.push(`"start ... for ${name}" in ${l.leagueName.trim()} prints no status, but he cannot play (#1044)`);
+        if (!cant && new RegExp(`${re(name)} \\((out|bye)\\)`).test(text)) out.push(`"${name} (out)" in ${l.leagueName.trim()}, but Sleeper has not ruled him out (#1044)`);
+      }
+    }
+  }
+  if (heldWords(leagues) && /every lineup is set|lineups? (is|are) set\b/i.test(text.replace(/\b\d+ (is|are) set\b/g, ""))) out.push(`"every lineup is set" while a lineup holds an Out starter with no pickup worth a cut (#1038)`);
+  return [...new Set(out)];
+}
 
 /** "2 starters Out and an empty K": "Out" only when Sleeper says Out for every one of them. */
 function holeWords(whys: string[], slots: string[]): string {
@@ -603,8 +655,8 @@ export function lineupMoves(l: LeagueLineup, opts: { nm?: (n: string) => string;
     // A /home row keeps a short reason on a free-agent move ("(bye)", "(out)"); the card and box say the long one.
     const noFa = !f.freeAgent && !!f.faNone;
     if (f.kind === "empty") push(at, kind, r ? `put ${nm(r.name)} in the empty ${slotLabel(f.slot)} slot${by}` : `fill the empty ${slotLabel(f.slot)}${faTail(f, by, !!opts.tightFa)}${opts.row || noFa ? "" : ` (${benchWhy(f, nm)})`}`);
-    else if (r) push(at, kind, `start ${nm(r.name)} for ${nm(f.starter!.name)}${by}`);
-    else if (opts.row) push(at, kind, `replace ${nm(f.starter!.name)} (${f.kind === "bye" ? "bye" : "out"})${faTail(f, by, !!opts.tightFa)}`);
+    else if (r) push(at, kind, `${swapPhrase(f, nm)}${by}`);
+    else if (opts.row) push(at, kind, `replace ${nm(f.starter!.name)} (${cantPlayTag(f)})${faTail(f, by, !!opts.tightFa)}`);
     else push(at, kind, `replace ${nm(f.starter!.name)}${faTail(f, by, !!opts.tightFa)} (${outWhy(f, noFa, nm)}${noFa ? "" : `; ${benchWhy(f, nm)}`})`);
   }
   for (const sw of l.swaps) push(sw.lock, 2, `start ${nm(sw.bench.name)} over ${nm(sw.starter.name)} by ${ctWhen(sw.lock, l.asOf)} CT`);
@@ -1157,11 +1209,11 @@ export function collectMoves(p: LineupPanel): Move[] {
       const r = f.replacement;
       add(l, f.lock?.getTime() ?? Infinity, 0, "strategist", fixWhy(f, namerFor(l)), (nm, tight, bare) => f.kind === "empty"
         ? r ? `put ${nm(r.name)} in your empty ${slotLabel(f.slot)}${where(bare, f.lock)}` : `fill the empty ${slotLabel(f.slot)}${bare ? "" : ` in ${l.leagueName}`}${faTail(f, bare ? "" : by(f.lock), tight)}${tight || bare || (!f.freeAgent && f.faNone) ? "" : ` (${benchWhy(f, nm)})`}`
-        : r ? `start ${nm(r.name)} for ${nm(f.starter!.name)}${where(bare, f.lock)}` : `replace ${nm(f.starter!.name)}${bare ? "" : ` in ${l.leagueName}`}${faTail(f, bare ? "" : by(f.lock), tight)}${tight || bare ? "" : ` (${outWhy(f, !f.freeAgent && !!f.faNone, nm)}${!f.freeAgent && f.faNone ? "" : `; ${benchWhy(f, nm)}`})`}`);
+        : r ? `${swapPhrase(f, nm)}${where(bare, f.lock)}` : `replace ${nm(f.starter!.name)}${bare ? "" : ` in ${l.leagueName}`}${faTail(f, bare ? "" : by(f.lock), tight)}${tight || bare ? "" : ` (${outWhy(f, !f.freeAgent && !!f.faNone, nm)}${!f.freeAgent && f.faNone ? "" : `; ${benchWhy(f, nm)}`})`}`);
     }
     for (const f of l.fixes) {
       const r = f.replacement;
-      if (f.startFallback && r) add(l, r.kickoff!.at.getTime(), 1, "strategist", fallbackWhy(f, namerFor(l)), (nm, _t, bare) => `start ${nm(r.name)} over ${nm(f.starter!.name)}${where(bare, r.kickoff!.at)}`);
+      if (f.startFallback && r) add(l, r.kickoff!.at.getTime(), 1, "strategist", fallbackWhy(f, namerFor(l)), (nm, _t, bare) => `${swapPhrase(f, nm)}${where(bare, r.kickoff!.at)}`);
     }
     for (const s of l.swaps) add(l, s.lock.getTime(), 2, "moneyball", swapRowWhy(s, namerFor(l)), (nm, _t, bare) => `start ${nm(s.bench.name)} over ${nm(s.starter.name)}${where(bare, s.lock)}`);
     for (const m of calls(l)) if (m.alt) add(l, m.lock?.getTime() ?? Infinity, 2, "moneyball", `${m.starter.name} faces the defense allowing ${rankPhrase(m.def)} points to his position; ${m.alt.name} has a softer matchup and scores at least as much a game.`, (nm, tight, bare) => `start ${nm(m.alt!.name)} over ${nm(m.starter.name)}${where(bare, m.lock)}${tight || bare ? "" : " (better matchup)"}`);
@@ -1572,16 +1624,22 @@ export function moveCountLine(p: LineupPanel): string {
     const k = ls.filter((l) => allMissed.includes(l)).length;
     return k ? ` (${k === ls.length ? (k === 1 ? "it also has" : "each also has") : `${k} also ${k === 1 ? "has" : "have"}`} a slot too late to change)` : "";
   };
+  // A league that keeps an Out starter because no pickup is worth a cut is held, never counted as set (#1038).
+  const held = p.leagues.filter((l) => !changeL.includes(l) && !wait.includes(l) && !missed.includes(l) && heldWords([l]));
   const change = changeL.length;
-  const fine = n - change - wait.length - missed.length;
-  const late = missed.length ? `${missed.length} ${missed.length === 1 ? "has a slot" : "have slots"} too late to change` : "";
+  const fine = n - change - wait.length - missed.length - held.length;
+  const late = missed.length ? `${change || wait.length || held.length || fine ? missed.length : `${missed.length} of ${countNoun(n, "lineup")}`} ${missed.length === 1 ? "has a slot" : "have slots"} too late to change` : "";
   // Stated positively from the same count (#310: "0 of 7 lineups need no changes" read as a bug).
   const verb = (k: number, one: string, many: string) => (k === 1 ? one : many);
-  if (change === 0 && !wait.length && !allMissed.length) return n === 1 ? "Your lineup is set." : `All ${countNoun(n, "lineup")} are set.`;
+  if (change === 0 && !wait.length && !allMissed.length && !held.length) return n === 1 ? "Your lineup is set." : `All ${countNoun(n, "lineup")} are set.`;
+  if (n === 1 && held.length) return `Your lineup has ${heldWords(held)} and no pickup worth a cut.`;
+  // A count with no subject ("1 has a slot too late to change.") read as a fragment (design-qa on #1071).
+  if (n === 1 && missed.length) return "Your lineup has a slot too late to change.";
   const parts = [
     change ? `${change} of ${countNoun(n, "lineup")} ${verb(change, "needs", "need")} a change${alsoLate(changeL)}` : "",
     wait.length ? `${change ? wait.length : countNoun(wait.length, "lineup")} ${verb(wait.length, "waits", "wait")} on inactives${alsoLate(wait)}` : "",
-    fine ? `${fine} ${verb(fine, "is", "are")} set` : "",
+    held.length ? `${change || wait.length ? held.length : `${held.length} of ${countNoun(n, "lineup")}`} ${verb(held.length, "has", "have")} ${heldWords(held)} and no pickup worth a cut` : "",
+    fine ? `${change || wait.length || held.length ? fine : `${fine} of ${countNoun(n, "lineup")}`} ${verb(fine, "is", "are")} set` : "",
     late,
   ].filter(Boolean);
   return `${parts.join("; ")}.`;
