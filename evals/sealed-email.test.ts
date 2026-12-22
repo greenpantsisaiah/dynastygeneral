@@ -25,7 +25,7 @@ const SITE_WEEKS: Array<[string, () => RealLeagueSnapshot]> = [["Dec 12", loadRe
 async function printSite(name: string) {
   const snap = SITE_WEEKS.find(([n]) => n === name)![1]();
   installSnapshotFetch(snap, { sleeperWeeks: true });
-  const desk = await loadLineupDesk({ username: "izzydabomb", season: snap.nfl_state.season, week: snap.nfl_state.week, logTag: "eval", now: new Date(snap.captured_at) });
+  const desk = await loadLineupDesk({ username: "izzydabomb", season: String(snap.nfl_state.season), week: Number(snap.nfl_state.week), logTag: "eval", now: new Date(snap.captured_at) });
   console.log(`SITE ${JSON.stringify([...(desk?.rows ?? []), ...(desk?.settledRows ?? [])].map(({ leagueName, verdict }) => ({ leagueName, verdict })))}`);
 }
 

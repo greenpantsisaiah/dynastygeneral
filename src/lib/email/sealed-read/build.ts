@@ -14,7 +14,7 @@ import type { PostureCategory } from "@/lib/strategy/posture/types";
 import type { DeskLeague } from "@/lib/email/trade-desk/model";
 import { buildWelcomeReads, PLAN_COLOR, tradesInSeason, type WelcomeRead } from "@/lib/email/welcome-read";
 import { oneSeasonStanding, shortCall, weekCalls, welcomeTiles, type WeekCall } from "@/lib/email/welcome-brief";
-import { joinList } from "@/lib/voice/count-noun";
+import { countNoun, joinList } from "@/lib/voice/count-noun";
 import { ordinal } from "@/lib/email/trade-desk/render";
 import { fetchWeekProjections } from "@/lib/players/recent-production";
 import { slotLabel } from "@/lib/players/future-picks";
@@ -146,7 +146,7 @@ export function teamReadSubject(cards: Pick<TeamReadCard, "leagueName" | "plan" 
 /** A reader with no dynasty team: the lineup calls lead. */
 export function oneSeasonSubject(rows: Array<{ pill: string | null }>): string {
   const n = rows.filter((r) => r.pill === "Change").length;
-  return `${rows.length === 1 ? "Your league" : `Your ${rows.length} leagues`} this week: ${n ? `${n} lineup${n === 1 ? "" : "s"} to change` : "no lineup changes"}`;
+  return `${rows.length === 1 ? "Your league" : `Your ${countNoun(rows.length, "league")}`} this week: ${n ? `${countNoun(n, "lineup")} to change` : "no lineup changes"}`;
 }
 
 export async function buildTeamRead(a: TeamReadArgs): Promise<TeamReadResult> {

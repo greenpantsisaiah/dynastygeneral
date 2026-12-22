@@ -7,6 +7,7 @@
  * This is source for the sealed copy (scripts/sealed/build.mjs). Users never
  * get what this file renders until the sealed copy is rebuilt and approved.
  */
+import { shortNamer } from "@/lib/players/short-name";
 import { esc, ordinal } from "@/lib/email/trade-desk/render";
 import type { ResearchCard, WelcomeRead } from "@/lib/email/welcome-read";
 import { WELCOME_RESEARCH } from "@/lib/email/welcome-read";
@@ -113,8 +114,8 @@ function firsts(c: TeamReadCard): string {
 }
 
 const A0 = 21, A1 = 34;
-const last = (name: string) => name.trim().replace(/\s+(Jr\.?|Sr\.?|II|III|IV)$/i, "").split(/\s+/).slice(1).join(" ") || name;
 function ageStrip(rc: Extract<ResearchCard, { id: "rb_age" | "wr_age" }>): string {
+  const last = shortNamer(rc.players.map((x) => x.name));
   const years = Array.from({ length: A1 - A0 + 1 }, (_, i) => A0 + i);
   const cells = years
     .map((y) => `<td height="16" align="center" bgcolor="${y >= rc.lo && y <= rc.hi ? "#DCFCE7" : LINE}">${rc.players.filter((x) => Math.max(A0, Math.min(A1, Math.round(x.age))) === y).map((x) => dot(x.past ? "#DC2626" : INK, 8)).join("")}</td>`)
