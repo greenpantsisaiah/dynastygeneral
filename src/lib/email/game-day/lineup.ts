@@ -245,6 +245,13 @@ export interface StrategistFix {
   starter: LineupPlayer | null;
   /** The best healthy, unlocked bench player who fits the slot, if any. */
   replacement: LineupPlayer | null;
+  /**
+   * Set when `replacement` does not take this slot himself: `player`, a healthy starter in the `from` slot
+   * (a flex), moves here and the replacement starts in the spot he left (#1041: "If Bijan Robinson is ruled
+   * out, start DJ Herman" at 0.7 a game, with Rashee Rice on the bench and two backs in FLEX). Every line
+   * names both steps (slideTail in panel.ts).
+   */
+  slide?: { player: LineupPlayer; from: string } | null;
   /** When this fix stops being possible. */
   lock: Date | null;
   /** Game-time decisions: when the inactives come out (CT label). */
@@ -890,6 +897,36 @@ function playerName(id: string, p: SleeperPlayer | undefined): string | null {
 
 const isEmpty = (id: string | undefined | null) => !id || id === "0";
 
+/**
+ * Who plays once this league's own moves are made: the starters as set, minus the ones the moves bench, plus the
+ * ones they start (a game-time fallback counts, he may play). The full-roster cut (`dropFor`) and the drop
+ * analysts (`playingThisWeek`) both read it, so a card never starts a player and names him as the cut (#1042).
+ */
+export function playsAfterMoves(
+  starterIds: Iterable<string>,
+  l: { fixes: StrategistFix[]; swaps: MoneyballSwap[]; matchups?: MatchupCall[] },
+): Set<string> {
+  const out = new Set(starterIds);
+  const start: string[] = [];
+  for (const f of l.fixes) {
+    if (f.starter && (f.kind === "game_time" ? f.startFallback : f.replacement || f.freeAgent)) out.delete(f.starter.id);
+    if (f.replacement) start.push(f.replacement.id);
+    if (f.freeAgent) start.push(f.freeAgent.id);
+  }
+  for (const sw of l.swaps) {
+    out.delete(sw.starter.id);
+    start.push(sw.bench.id);
+  }
+  for (const m of l.matchups ?? []) {
+    if (!m.alt) continue;
+    out.delete(m.starter.id);
+    start.push(m.alt.id);
+  }
+  // Added last: a starter a swap benches can still be the fallback for a game-time call.
+  for (const id of start) out.add(id);
+  return out;
+}
+
 // ---------- the build ----------
 
 export interface LineupLeagueInput {
@@ -1039,8 +1076,10 @@ export function buildLeagueLineup(args: {
   /** Best healthy bench fit; with `after`, a fit whose game starts after that time comes first (red team 2026-11-28). */
   // Expected points (projection blend) when this week is projected, else the shrunk rate.
   const ev = (p: LineupPlayer) => expectedPts(p) ?? p.ppg?.shrunk ?? -1;
+  /** Starters this card's swaps bench: free to be a game-time fallback. Empty until the swaps are made. */
+  const satDown: LineupPlayer[] = [];
   const rankFor = (slot: string, after?: Date): LineupPlayer[] => {
-    const c = bench.filter((p) => healthy(p) && !used.has(p.id) && fits(slot, p));
+    const c = [...bench, ...satDown].filter((p) => healthy(p) && !used.has(p.id) && fits(slot, p));
     const late = (p: LineupPlayer) => (after && p.kickoff!.at.getTime() >= after.getTime() ? 1 : 0);
     c.sort((a, b) => late(b) - late(a) || ev(b) - ev(a) || a.kickoff!.at.getTime() - b.kickoff!.at.getTime());
     return c;
@@ -1055,6 +1094,15 @@ export function buildLeagueLineup(args: {
    */
   const recent = recentProductionReader({ matchupsByWeek, throughWeek: args.week - 1, statsByWeek: args.statsByWeek });
   const usedFa = new Set<string>();
+  /** Slots the Strategist owns: a hole, a game-time call, or a starter who slides to cover one. */
+  const owned = new Set<number>();
+  type SlotRead = { i: number; slot: string; p: LineupPlayer };
+  type Slide = { i: number; player: LineupPlayer; from: string };
+  /** Every filled slot, as set on Sleeper now. */
+  const slotReads: SlotRead[] = slots.flatMap((slot, i) => {
+    const p = isEmpty(starters[i]) ? null : read(starters[i]);
+    return p ? [{ i, slot, p }] : [];
+  });
   let claimSkip: ClaimSkip | null = null;
   // Roster room (#837): an add on a full roster names its drop, through the brief's own drop order and gate.
   const room = rosterRoom({
@@ -1065,19 +1113,31 @@ export function buildLeagueLineup(args: {
   });
   let openSpots = room.open;
   const droppedIds = new Set<string>();
+  /**
+   * Who a cut may never be: everyone who plays after this card's own moves (`playsAfterMoves`). Null on the first
+   * pass, before those moves are known: a full roster then adds nobody (`solve`, below).
+   */
+  let protect: Set<string> | null = null;
+  /** True once a full roster needed a cut, and every player named as one or as the cheapest one in a refusal. */
+  let cutAsked = false;
+  const cutNamed = new Set<string>();
   /** The last free agent a full roster passed over (no drop worth less than him), for the copy. */
   let fullPass: FullRosterPass | null = null;
   let lastCheapest: { name: string; value: number } | null = null;
   const dropFor = (addId: string, addName: string, covered: LineupPlayer | null): LineupDrop | null => {
     lastCheapest = null;
+    cutAsked = true;
+    if (!protect) return null;
     // Without a value lookup (a caller with no priced pool) the drop order alone decides; with one, the drop
     // must be worth less than the add, and an add with no value gets no drop.
     const addValue = args.playerValue ? args.playerValue(addId) : undefined;
     if (args.playerValue && addValue == null) return null;
     // The same call Coach makes for me.drop_candidates (build-prompt.ts): the whole roster, the canonical
-    // starter needs, projections and recent points. Then this week's lineup, a replacement or cut already
-    // chosen, and the hurt starter the add covers are skipped, in that order.
-    const keep = new Set([...starterSet, ...used, ...droppedIds, ...(covered ? [covered.id] : [])]);
+    // starter needs, projections and recent points. Then everyone who plays once this card's moves
+    // are made, a replacement or cut already chosen, and the hurt starter the add covers are skipped, in that
+    // order. A player the card benches can be cut; one it starts cannot (#1042, 12 Man.: "start Rice over
+    // TeSlaa" beside "the lowest-value player you can cut, Rashee Rice", with Will Howard at 3 protected).
+    const keep = new Set([...protect, ...used, ...droppedIds, ...(covered ? [covered.id] : [])]);
     const candidates = dropOrderFor(addValue);
     // A player whose game has kicked off is locked: Sleeper will not drop him, so he is never the cut or the
     // cheapest cut a refusal names (design-qa round 3 on #939: Rico Dowdle at Sun 1:30 PM CT).
@@ -1086,8 +1146,10 @@ export function buildLeagueLineup(args: {
     if (!c) {
       const cheap = free.reduce<(typeof free)[number] | null>((m, x) => (!m || x.value < m.value ? x : m), null);
       lastCheapest = cheap ? { name: cheap.name, value: cheap.value } : null;
+      if (cheap) cutNamed.add(cheap.id);
       return null;
     }
+    cutNamed.add(c.id);
     droppedIds.add(c.id);
     // A cut player is off the roster: no later pick (bench fallbacks, swaps, close calls) may start him.
     used.add(c.id);
@@ -1193,6 +1255,40 @@ export function buildLeagueLineup(args: {
     return { drop, id: pick.c.id, name: pick.c.name, pos: pick.c.position!, team: pick.c.team!, kickoff: pick.kickoff!, reason: pick.reason, depth: pick.c.depthOrder ?? null, fromClaim: pick.basis === "preferred", points: pick.points, pointsFrom: pick.pointsFrom };
   };
   /**
+   * With projections read, a player Sleeper does not project has no job this week (Kyle McCord, a backup QB, on a
+   * season rate of 17): a second step is never built on his season rate alone.
+   */
+  const counted = (p: LineupPlayer) => !projections || expectedPts(p) != null;
+  /**
+   * The one-step slide (#1041): a healthy starter who fits `slot` moves there from his own slot, and the best bench
+   * fit for the spot he left starts in it. `gain` is what the slide is worth to the lineup:
+   *  - a hole (no `after`): the bench player's expected points, or the weakest starter's he could sit instead if
+   *    that is less. That swap is there without the slide (the Moneyballer's), so the slide only saves the points
+   *    of the starter it would bench.
+   *  - a game-time call (`after`, read once the swaps are made): the bench player's points. Both must still be
+   *    unlocked when the inactives come out.
+   * Highest gain first; the weaker starter moves when two could.
+   */
+  const slideInto = (i: number, slot: string, lineup: SlotRead[], after?: Date): { rep: LineupPlayer; slide: Slide; gain: number } | null => {
+    const open = (p: LineupPlayer) => healthy(p) && counted(p) && (!after || p.kickoff!.at.getTime() >= after.getTime());
+    let best: { rep: LineupPlayer; slide: Slide; gain: number } | null = null;
+    for (const s of lineup) {
+      if (s.i === i || owned.has(s.i) || !open(s.p) || !fits(slot, s.p)) continue;
+      const rep = rankFor(s.slot, after).find(open);
+      const couldSit = rep && !after ? lineup.filter((x) => x.i !== i && !owned.has(x.i) && healthy(x.p) && fits(x.slot, rep)).map((x) => ev(x.p)) : [];
+      const gain = rep ? Math.min(ev(rep), ...couldSit) : 0;
+      if (!rep || gain <= 0) continue;
+      if (!best || gain > best.gain || (gain === best.gain && ev(s.p) < ev(best.slide.player))) best = { rep, slide: { i: s.i, player: s.p, from: s.slot }, gain };
+    }
+    return best;
+  };
+  /**
+   * Is a move worth `gain` points better than what the fix has now? Two steps need a real gain (SWAP_GAP_PTS) over a
+   * bench fit; a free agent keeps the slot only when he is that much ahead (holeFill's own rule).
+   */
+  const beatsFix = (gain: number, f: Pick<StrategistFix, "replacement" | "freeAgent">): boolean =>
+    f.replacement ? gain - Math.max(0, ev(f.replacement)) >= SWAP_GAP_PTS : f.freeAgent?.points != null ? f.freeAgent.points - gain < SWAP_GAP_PTS : true;
+  /**
    * One hole, one answer (#494, Finders Keepers): the bench fit and the hole's free agent are compared on
    * this week's projection, the start/sit measure. The free agent is named over a bench fit only when he
    * is projected SWAP_GAP_PTS or more above it, so the brief's empty-slot claim (same picker) and the
@@ -1230,142 +1326,215 @@ export function buildLeagueLineup(args: {
     return t.length ? new Date(Math.min(...t)) : null;
   };
 
-  // Strategist first: holes, then game-time decisions.
-  const fixes: StrategistFix[] = [];
-  const fullHolds: FullRosterHold[] = [];
-  const missed: string[] = [];
-  const lockedOut: Array<{ slot: string; name: string; why: string }> = [];
-  const owned = new Set<number>();
-  const starterReads: Array<{ i: number; slot: string; p: LineupPlayer }> = [];
   // A hole with no bench fit needs a free agent; the next kickoff is the clock, because after it every
   // free agent in that game is locked too (design-qa on #244: a numbered move with no deadline).
   const nextKick = [...args.schedule.byTeam.values()].map((k) => k.at).filter((d) => d.getTime() > args.now.getTime()).sort((a, b) => a.getTime() - b.getTime())[0] ?? null;
-  slots.forEach((slot, i) => {
-    const id = starters[i];
-    if (isEmpty(id)) {
-      owned.add(i);
-      // Every bench fit has already kicked off: Sleeper has locked them, so there is no move left to ask for.
-      if (!bestFor(slot) && bench.some((b) => fits(slot, b) && b.locked)) { missed.push(slot); return; }
-      const { rep, fa, skip, passed } = holeFill(slot);
-      const none = !rep && !fa ? faMiss(slot) : null;
-      if (none?.full) { fullHolds.push({ kind: "empty", slot, starter: null, pos: none.pos, pass: none.full }); return; }
-      fixes.push({ kind: "empty", slot, starter: null, replacement: rep, lock: rep ? rep.kickoff?.at ?? null : fa ? fa.kickoff : nextKick, freeAgent: fa, faNone: none, claimSkip: skip, faPassed: passed });
-      return;
-    }
-    const p = read(id);
-    if (!p) return;
-    const cant = (p.injury && CANT_PLAY[p.injury]) || p.offRoster;
-    // A starter who can't play and whose game has kicked off is locked in by Sleeper: too late to change,
-    // and never "already optimal" (#293, #474: 12 Man. Sunday night, Jayden Daniels and Michael Penix Jr.
-    // listed Out in both QB slots while /home said "every lineup is set").
-    if (p.locked) {
-      if (cant) lockedOut.push({ slot, name: p.name, why: cant });
-      return;
-    }
-    if (cant || p.bye) {
-      owned.add(i);
-      const { rep, fa, skip, passed } = holeFill(slot, p);
-      const none = !rep && !fa ? faMiss(slot, p) : null;
-      if (none?.full) { fullHolds.push({ kind: cant ? "cant_play" : "bye", slot, starter: p, pos: none.pos, pass: none.full }); return; }
-      fixes.push({ kind: cant ? "cant_play" : "bye", slot, starter: p, replacement: rep, lock: rep ? rep.kickoff?.at ?? null : fa ? fa.kickoff : nextKick, freeAgent: fa, faNone: none, claimSkip: skip, faPassed: passed });
-      return;
-    }
-    starterReads.push({ i, slot, p });
-  });
-  for (const { i, slot, p } of starterReads) {
-    if (!p.injury || !GAME_TIME.has(p.injury) || !p.kickoff) continue;
-    owned.add(i);
-    const at = new Date(p.kickoff.at.getTime() - INACTIVES_LEAD_MIN * 60_000);
-    const ranked = rankFor(slot, at);
-    const rep = ranked[0] ?? null;
-    if (rep) used.add(rep.id);
-    const early = !!rep?.kickoff && rep.kickoff.at.getTime() < at.getTime();
-    const second = ranked[1];
-    const earlyCall = early
-      ? {
-          ...earlyCallFor(p, rep!),
-          runnerUp: second && ev(second) >= 0 && ev(rep!) - ev(second) < SWAP_GAP_PTS ? { name: second.name, value: ev(second), raw: second.ppg?.raw ?? null } : null,
-        }
-      : null;
-    const gtFa = rep ? null : freeAgentFor(slot, at, p);
-    fixes.push({
-      kind: "game_time", slot, starter: p, replacement: rep,
-      lock: minTime(p.kickoff.at, rep?.kickoff?.at),
-      inactives: { at, label: inactivesLabel(at, args.now) },
-      freeAgent: gtFa,
-      faNone: !rep && !gtFa ? faMiss(slot, p) : null,
-      claimSkip: rep ? null : claimSkip,
-      startFallback: !!earlyCall?.start,
-      earlyCall,
-      studKeep: !!rep && p.injury !== "Doubtful" && isStudKeep(p.ppg, rep.ppg),
-    });
-  }
-
-  // Moneyballer: greedy by z over the slots the Strategist left alone.
-  const open = starterReads.filter((s) => !owned.has(s.i) && s.p.pos && SKILL.has(s.p.pos));
-  const swaps: MoneyballSwap[] = [];
-  const taken = new Set<number>();
-  for (;;) {
-    let best: { s: (typeof open)[number]; b: LineupPlayer; e: SwapEdge } | null = null;
-    for (const s of open) {
-      if (taken.has(s.i)) continue;
-      for (const b of bench) {
-        if (used.has(b.id) || !healthy(b) || !fits(s.slot, b)) continue;
-        const e = swapEdge(s.p, b);
-        if (e?.clears && (!best || e.p_higher > best.e.p_higher)) best = { s, b, e };
-      }
-    }
-    if (!best) break;
-    taken.add(best.s.i);
-    used.add(best.b.id);
-    swaps.push({
-      slot: best.s.slot, starter: best.s.p, bench: best.b, p_higher: best.e.p_higher, basis: best.e.basis,
-      lock: minTime(best.s.p.kickoff?.at, best.b.kickoff?.at)!,
-    });
-  }
-
-  // Holds: a bench player the full-season rate would have swapped in, whose rate came while a teammate
-  // ahead of him was out and that teammate is back (Isaiah, 2026-12-02). Said as a hold, with why.
-  const roleHolds: RoleHold[] = [];
-  for (const b of bench) {
-    const rs = b.roleShift;
-    if (!rs || used.has(b.id) || !healthy(b) || !b.pos) continue;
-    const full = shrinkPpg(b.pos, rs.gamesAll, rs.rawAll);
-    let hold: { s: (typeof open)[number]; z: number } | null = null;
-    for (const s of open) {
-      if (taken.has(s.i) || !fits(s.slot, b)) continue;
-      const zFull = swapZ(s.p.ppg, full);
-      if (zFull != null && zFull >= SWAP_Z && (!hold || zFull > hold.z)) hold = { s, z: zFull };
-    }
-    if (hold) roleHolds.push({ slot: hold.s.slot, starter: hold.s.p, bench: b });
-  }
-
-  // Close calls: what the Moneyballer compared and held, said with both numbers (closeCallsFor).
-  const closeCalls = closeCallsFor({
-    starters: open.filter((s) => !taken.has(s.i)).map((s) => ({ slot: s.slot, p: s.p })),
-    bench: bench.filter((b) => !used.has(b.id) && !roleHolds.some((h) => h.bench.id === b.id)),
-    fits,
-  });
-
-  // Matchups: starters left alone who face one of the stingiest defenses at their position.
   const defenses = buildDefenseTable({ matchupsByWeek, players: args.players, opponentsByWeek: args.schedule.opponentsByWeek, week: args.week });
-  const matchups: MatchupCall[] = [];
-  for (const o of open) {
-    if (taken.has(o.i) || !o.p.kickoff) continue;
-    const def = defenseFor(defenses, o.p.pos, o.p.kickoff.opponent);
-    if (!def || def.toughRank > TOUGH_RANK) continue;
-    let alt: LineupPlayer | null = null;
-    let altDef: DefenseRead | null = null;
-    for (const b of bench) {
-      if (used.has(b.id) || !healthy(b) || !fits(o.slot, b) || !b.ppg || !o.p.ppg || b.ppg.games < MIN_GAMES) continue;
-      if (b.ppg.raw < o.p.ppg.raw) continue;
-      const d = defenseFor(defenses, b.pos, b.kickoff?.opponent);
-      if (!d || d.toughRank < SOFT_RANK) continue;
-      if (!alt || b.ppg.shrunk > alt.ppg!.shrunk) { alt = b; altDef = d; }
+  /** One pass over the lineup, with `protect` as it stands. Starts from a clean slate each time. */
+  const solve = () => {
+    for (const set of [used, usedFa, droppedIds, owned, cutNamed]) set.clear();
+    satDown.length = 0;
+    openSpots = room.open;
+    cutAsked = false;
+    // Strategist first: holes, then game-time decisions.
+    const fixes: StrategistFix[] = [];
+    const fullHolds: FullRosterHold[] = [];
+    const missed: string[] = [];
+    /** Each hole and its direct answer: a fix, a full roster's hold, or a slot too late to fill. */
+    const holes: Array<{ i: number; slot: string; starter: LineupPlayer | null; kind: "cant_play" | "bye" | "empty"; fix?: StrategistFix; hold?: FullRosterHold; missed?: true }> = [];
+    const lockedOut: Array<{ slot: string; name: string; why: string }> = [];
+    const starterReads: Array<{ i: number; slot: string; p: LineupPlayer }> = [];
+    slots.forEach((slot, i) => {
+      const id = starters[i];
+      if (isEmpty(id)) {
+        owned.add(i);
+        // Every bench fit has already kicked off: Sleeper has locked them, so there is no move left to ask for.
+        if (!bestFor(slot) && bench.some((b) => fits(slot, b) && b.locked)) { holes.push({ i, slot, starter: null, kind: "empty", missed: true }); return; }
+        const { rep, fa, skip, passed } = holeFill(slot);
+        const none = !rep && !fa ? faMiss(slot) : null;
+        if (none?.full) { holes.push({ i, slot, starter: null, kind: "empty", hold: { kind: "empty", slot, starter: null, pos: none.pos, pass: none.full } }); return; }
+        holes.push({ i, slot, starter: null, kind: "empty", fix: { kind: "empty", slot, starter: null, replacement: rep, lock: rep ? rep.kickoff?.at ?? null : fa ? fa.kickoff : nextKick, freeAgent: fa, faNone: none, claimSkip: skip, faPassed: passed } });
+        return;
+      }
+      const p = read(id);
+      if (!p) return;
+      const cant = (p.injury && CANT_PLAY[p.injury]) || p.offRoster;
+      // A starter who can't play and whose game has kicked off is locked in by Sleeper: too late to change,
+      // and never "already optimal" (#293, #474: 12 Man. Sunday night, Jayden Daniels and Michael Penix Jr.
+      // listed Out in both QB slots while /home said "every lineup is set").
+      if (p.locked) {
+        if (cant) lockedOut.push({ slot, name: p.name, why: cant });
+        return;
+      }
+      if (cant || p.bye) {
+        owned.add(i);
+        const { rep, fa, skip, passed } = holeFill(slot, p);
+        const none = !rep && !fa ? faMiss(slot, p) : null;
+        const kind = cant ? "cant_play" : "bye";
+        if (none?.full) { holes.push({ i, slot, starter: p, kind, hold: { kind, slot, starter: p, pos: none.pos, pass: none.full } }); return; }
+        holes.push({ i, slot, starter: p, kind, fix: { kind, slot, starter: p, replacement: rep, lock: rep ? rep.kickoff?.at ?? null : fa ? fa.kickoff : nextKick, freeAgent: fa, faNone: none, claimSkip: skip, faPassed: passed } });
+        return;
+      }
+      starterReads.push({ i, slot, p });
+    });
+    // Every hole has its direct answer; now a slide where it is worth more, so two holes the bench fills directly
+    // are never answered with an extra step.
+    for (const h of holes) {
+      const via = slideInto(h.i, h.slot, slotReads);
+      if (via && (!h.fix || beatsFix(via.gain, h.fix))) {
+        if (h.fix?.replacement) used.delete(h.fix.replacement.id);
+        if (h.fix?.freeAgent) release(h.fix.freeAgent);
+        used.add(via.rep.id);
+        // The starter who moved over is spoken for: no swap, close call or second slide moves him again.
+        owned.add(via.slide.i);
+        fixes.push({
+          kind: h.kind, slot: h.slot, starter: h.starter, replacement: via.rep, slide: { player: via.slide.player, from: via.slide.from },
+          lock: minTime(via.rep.kickoff?.at, via.slide.player.kickoff?.at, h.starter?.kickoff?.at),
+        });
+      } else if (h.fix) fixes.push(h.fix);
+      else if (h.hold) fullHolds.push(h.hold);
+      else missed.push(h.slot);
     }
-    if (alt) used.add(alt.id);
-    matchups.push({ slot: o.slot, starter: o.p, def, alt, altDef, lock: alt ? minTime(o.p.kickoff.at, alt.kickoff?.at) : null });
+    for (const { i, slot, p } of starterReads) {
+      if (!p.injury || !GAME_TIME.has(p.injury) || !p.kickoff) continue;
+      owned.add(i);
+      const at = new Date(p.kickoff.at.getTime() - INACTIVES_LEAD_MIN * 60_000);
+      const ranked = rankFor(slot, at);
+      const rep = ranked[0] ?? null;
+      if (rep) used.add(rep.id);
+      const early = !!rep?.kickoff && rep.kickoff.at.getTime() < at.getTime();
+      const second = ranked[1];
+      const earlyCall = early
+        ? {
+            ...earlyCallFor(p, rep!),
+            runnerUp: second && ev(second) >= 0 && ev(rep!) - ev(second) < SWAP_GAP_PTS ? { name: second.name, value: ev(second), raw: second.ppg?.raw ?? null } : null,
+          }
+        : null;
+      const gtFa = rep ? null : freeAgentFor(slot, at, p);
+      fixes.push({
+        kind: "game_time", slot, starter: p, replacement: rep,
+        lock: minTime(p.kickoff.at, rep?.kickoff?.at),
+        inactives: { at, label: inactivesLabel(at, args.now) },
+        freeAgent: gtFa,
+        faNone: !rep && !gtFa ? faMiss(slot, p) : null,
+        claimSkip: rep ? null : claimSkip,
+        startFallback: !!earlyCall?.start,
+        earlyCall,
+        studKeep: !!rep && p.injury !== "Doubtful" && isStudKeep(p.ppg, rep.ppg),
+      });
+    }
+
+    // Moneyballer: greedy by z over the slots the Strategist left alone.
+    const open = starterReads.filter((s) => !owned.has(s.i) && s.p.pos && SKILL.has(s.p.pos));
+    const swaps: MoneyballSwap[] = [];
+    const taken = new Set<number>();
+    for (;;) {
+      let best: { s: (typeof open)[number]; b: LineupPlayer; e: SwapEdge } | null = null;
+      for (const s of open) {
+        if (taken.has(s.i)) continue;
+        for (const b of bench) {
+          if (used.has(b.id) || !healthy(b) || !fits(s.slot, b)) continue;
+          const e = swapEdge(s.p, b);
+          if (e?.clears && (!best || e.p_higher > best.e.p_higher)) best = { s, b, e };
+        }
+      }
+      if (!best) break;
+      taken.add(best.s.i);
+      used.add(best.b.id);
+      swaps.push({
+        slot: best.s.slot, starter: best.s.p, bench: best.b, p_higher: best.e.p_higher, basis: best.e.basis,
+        lock: minTime(best.s.p.kickoff?.at, best.b.kickoff?.at)!,
+      });
+    }
+
+    // A game-time fallback, once the swaps are known (#1041): the best of the bench left over and the starters the
+    // swaps bench, directly or by a slide. After the swaps, so a bench player who should start outright is never
+    // held back as somebody's fallback.
+    satDown.push(...swaps.map((x) => x.starter));
+    const lineupNow: SlotRead[] = open.map((s) => (taken.has(s.i) ? { ...s, p: swaps.find((x) => x.starter.id === s.p.id)!.bench } : s));
+    const slid = new Set<number>();
+    fixes.forEach((f, k) => {
+      if (f.kind !== "game_time" || f.startFallback) return;
+      const at = f.inactives!.at;
+      const direct = rankFor(f.slot, at).find((p) => p.kickoff!.at.getTime() >= at.getTime() && counted(p) && ev(p) > 0) ?? null;
+      const via = slideInto(slotReads.find((s) => s.p.id === f.starter!.id)!.i, f.slot, lineupNow.filter((s) => !slid.has(s.i)), at);
+      const pick = direct && (!via || via.gain - ev(direct) < SWAP_GAP_PTS) ? { rep: direct, slide: null, gain: ev(direct) } : via;
+      if (!pick || !beatsFix(pick.gain, f)) return;
+      if (f.replacement) used.delete(f.replacement.id);
+      if (f.freeAgent) release(f.freeAgent);
+      used.add(pick.rep.id);
+      if (pick.slide) slid.add(pick.slide.i);
+      fixes[k] = {
+        ...f, replacement: pick.rep, slide: pick.slide ? { player: pick.slide.player, from: pick.slide.from } : null,
+        freeAgent: null, faNone: null, claimSkip: null, earlyCall: null,
+        lock: minTime(f.starter!.kickoff?.at, pick.rep.kickoff?.at, pick.slide?.player.kickoff?.at),
+        studKeep: f.starter!.injury !== "Doubtful" && isStudKeep(f.starter!.ppg, pick.rep.ppg),
+      };
+    });
+
+    // Holds: a bench player the full-season rate would have swapped in, whose rate came while a teammate
+    // ahead of him was out and that teammate is back (Isaiah, 2026-12-02). Said as a hold, with why.
+    const roleHolds: RoleHold[] = [];
+    for (const b of bench) {
+      const rs = b.roleShift;
+      if (!rs || used.has(b.id) || !healthy(b) || !b.pos) continue;
+      const full = shrinkPpg(b.pos, rs.gamesAll, rs.rawAll);
+      let hold: { s: (typeof open)[number]; z: number } | null = null;
+      for (const s of open) {
+        if (taken.has(s.i) || !fits(s.slot, b)) continue;
+        const zFull = swapZ(s.p.ppg, full);
+        if (zFull != null && zFull >= SWAP_Z && (!hold || zFull > hold.z)) hold = { s, z: zFull };
+      }
+      if (hold) roleHolds.push({ slot: hold.s.slot, starter: hold.s.p, bench: b });
+    }
+
+    // Close calls: what the Moneyballer compared and held, said with both numbers (closeCallsFor).
+    const closeCalls = closeCallsFor({
+      starters: open.filter((s) => !taken.has(s.i)).map((s) => ({ slot: s.slot, p: s.p })),
+      bench: bench.filter((b) => !used.has(b.id) && !roleHolds.some((h) => h.bench.id === b.id)),
+      fits,
+    });
+
+    // Matchups: starters left alone who face one of the stingiest defenses at their position.
+    const matchups: MatchupCall[] = [];
+    for (const o of open) {
+      if (taken.has(o.i) || !o.p.kickoff) continue;
+      const def = defenseFor(defenses, o.p.pos, o.p.kickoff.opponent);
+      if (!def || def.toughRank > TOUGH_RANK) continue;
+      let alt: LineupPlayer | null = null;
+      let altDef: DefenseRead | null = null;
+      // A starter who covers a game-time call keeps his spot: the card never asks him to sit and to slide.
+      for (const b of slid.has(o.i) ? [] : bench) {
+        if (used.has(b.id) || !healthy(b) || !fits(o.slot, b) || !b.ppg || !o.p.ppg || b.ppg.games < MIN_GAMES) continue;
+        if (b.ppg.raw < o.p.ppg.raw) continue;
+        const d = defenseFor(defenses, b.pos, b.kickoff?.opponent);
+        if (!d || d.toughRank < SOFT_RANK) continue;
+        if (!alt || b.ppg.shrunk > alt.ppg!.shrunk) { alt = b; altDef = d; }
+      }
+      if (alt) used.add(alt.id);
+      matchups.push({ slot: o.slot, starter: o.p, def, alt, altDef, lock: alt ? minTime(o.p.kickoff.at, alt.kickoff?.at) : null });
+    }
+    return { fixes, fullHolds, missed, lockedOut, starterReads, open, swaps, taken, roleHolds, closeCalls, matchups };
+  };
+  // A cut depends on who the card starts, and the card's moves can depend on the cut. The first pass makes the moves
+  // with no cut. The next protects everyone those moves start and cuts from the rest. If a player it names as a cut
+  // (or as the cheapest one it refused) still plays, he is protected too and it runs again: the protected set only
+  // grows, so this ends.
+  let plan = solve();
+  if (cutAsked) {
+    // A bench player filling in for a hurt starter is left out here: the add may take that spot, and then he can be
+    // the cut (Europa: Pat Bryant in for Judkins, Jalen McMillan out). If a cut the next pass names still plays, the
+    // loop protects him.
+    const fills = new Set(plan.fixes.filter((f) => f.replacement).map((f) => f.replacement!.id));
+    protect = new Set([...playsAfterMoves(starterSet, plan)].filter((id) => !fills.has(id)));
+    for (;;) {
+      plan = solve();
+      const plays = playsAfterMoves(starterSet, plan);
+      if (![...cutNamed].some((id) => plays.has(id))) break;
+      protect = new Set([...protect, ...plays]);
+    }
   }
+  const { fixes, fullHolds, missed, lockedOut, starterReads, open, swaps, taken, roleHolds, closeCalls, matchups } = plan;
 
   let bestMatchup: { starter: LineupPlayer; def: DefenseRead } | null = null;
   for (const o of open) {

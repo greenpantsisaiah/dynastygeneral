@@ -19,7 +19,7 @@ import type { TradeItem } from "@/lib/decisions/items";
 import { claimStillOpen, loadEmailedClaims } from "@/lib/decisions/emailed-claims";
 import { loadEmailedTrades } from "@/lib/decisions/emailed";
 import { byLock, ctWhen, type CloseCall, type LeagueLineup, type LineupPanel } from "./lineup";
-import { andList, claimLineupNote, hasTooLate, namerFor, noFaFact, seasonLeaders, seasonLeaderLine, closeCallTitle, closeCallWhy, closeCallPct, isCoinFlip, slotName, collectMoves, earlyHoldLine, fullHoldLine, isEarlyHold, lineupHeader, lineupMoves, missedLeagues, missedLine, pendingChecks, playoffGamblerRead, roleHoldLine, tidy, endSentence, buttonLeagueName, type Move, type PendingCheck } from "./panel";
+import { andList, claimLineupNote, hasTooLate, namerFor, noFaFact, seasonLeaders, seasonLeaderLine, slideTail, closeCallTitle, closeCallWhy, closeCallPct, isCoinFlip, slotName, collectMoves, earlyHoldLine, fullHoldLine, isEarlyHold, lineupHeader, lineupMoves, missedLeagues, missedLine, pendingChecks, playoffGamblerRead, roleHoldLine, tidy, endSentence, buttonLeagueName, type Move, type PendingCheck } from "./panel";
 import { gameLeagues, LEAGUE_COLORS, stakesLine } from "./games";
 import { countNoun } from "@/lib/voice/count-noun";
 
@@ -111,9 +111,9 @@ export function ifOutRows(checks: PendingCheck[], autoSub: Set<string> = new Set
   const rows: Array<{ starter: string; by: string; acts: Array<{ league: string; act: string }> }> = [];
   for (const c of checks) {
     const act = c.replacement
-        ? autoSub.has(c.league)
+        ? autoSub.has(c.league) && !c.slide
           ? `start ${c.replacement} (auto-subs are on, so Sleeper can swap him in if ${c.starter} is ruled inactive)`
-          : `start ${c.replacement}`
+          : `start ${c.replacement}${slideTail(c.slide)}`
         : // The mockup's table verb: "add free agent DeMario Douglas (NE WR1), start him".
           c.freeAgent ? `add free agent ${c.freeAgent}, start ${c.startWho ?? "him"}` : noFaAct(c);
     const row = rows.find((r) => r.starter === c.starter && r.by === c.by);
