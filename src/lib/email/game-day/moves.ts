@@ -19,7 +19,7 @@ import type { TradeItem } from "@/lib/decisions/items";
 import { claimStillOpen, loadEmailedClaims } from "@/lib/decisions/emailed-claims";
 import { loadEmailedTrades } from "@/lib/decisions/emailed";
 import { byLock, ctWhen, type CloseCall, type LeagueLineup, type LineupPanel } from "./lineup";
-import { andList, claimLineupNote, hasTooLate, namerFor, noFaFact, seasonLeaders, seasonLeaderLine, closeCallTitle, closeCallWhy, closeCallPct, isCoinFlip, slotName, collectMoves, earlyHoldLine, fullHoldLine, isEarlyHold, lineupHeader, lineupMoves, missedLeagues, missedLine, pendingChecks, playoffGamblerRead, roleHoldLine, tidy, endSentence, buttonLeagueName, type Move, type PendingCheck } from "./panel";
+import { andList, claimLineupNote, hasTooLate, namerFor, noFaFact, seasonLeaders, seasonLeaderLine, closeCallTitle, closeCallWhy, closeCallPct, isCoinFlip, slotName, collectMoves, earlyHoldLine, fullHoldLine, isEarlyHold, lineupHeader, lineupMoves, heldSummary, nothingSettable, missedLeagues, missedLine, pendingChecks, playoffGamblerRead, roleHoldLine, tidy, endSentence, buttonLeagueName, type Move, type PendingCheck } from "./panel";
 import { gameLeagues, LEAGUE_COLORS, stakesLine } from "./games";
 import { countNoun } from "@/lib/voice/count-noun";
 
@@ -255,7 +255,10 @@ export function movesSummary(a: MovesArgs) {
   const checkPart = checkCount === 1 ? `1 check at ${checks[0].by}` : checkCount > 1 ? `${countNoun(checkCount, "check")}, first at ${checks[0].by}` : "";
   const lineupSummary = moves.length || checks.length
     ? [moves.length ? `${countNoun(moves.length, "move")} now` : "", checkPart].filter(Boolean).join(", ")
-    : missed.length ? (p.leagues.some((l) => lineupHeader(l).state === "late") ? "no change to make" : "nothing left to change") : "every lineup is set";
+    // The same "can anything still change" test as the headline (nothingSettable), and a held Out starter is a hold
+    // with its reason, never "every lineup is set" (#1038).
+    : missed.length ? (nothingSettable(p.leagues) ? "nothing left to change" : "no change to make")
+    : heldSummary(p.leagues) || (nothingSettable(p.leagues) ? "nothing left to change" : "every lineup is set");
   const waiverSummary = claims.length ? `${countNoun(claims.length, "claim")} from ${a.briefLabel ?? "the last brief"} ${claims.length === 1 ? "is" : "are"} still open` : "nothing to claim";
   const offers = trades.length ? `${countNoun(trades.length, "offer")} worth sending` : "nothing worth sending";
   const tradeSummary = open.length ? `open in ${open.length} of ${states.length} leagues, ${offers}` : states.length ? "closed in every league" : offers;

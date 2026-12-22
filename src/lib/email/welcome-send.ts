@@ -20,6 +20,7 @@
  * Every failure path logs a `[welcome-brief:*]` tag, so it becomes an incident.
  */
 
+import { emailReaderToken } from "@/lib/auth/home-preview";
 import { audienceConfigFromEnv, audienceFor, markForAudience } from "@/lib/email/audience";
 import { loadLeagueScout, type LeagueScout } from "@/lib/scout/league-scout";
 import { buildWelcomeReads, tradesInSeason, type WelcomeRead } from "@/lib/email/welcome-read";
@@ -142,6 +143,8 @@ export async function buildWelcomeBrief(args: {
   logTag: string;
   now?: Date;
   preview?: boolean;
+  /** Signed reader token for the recipient (`emailReaderToken`), so links open signed out. */
+  readerToken?: string | null;
 }): Promise<ComposedWelcome | { error: "nfl_state_unavailable" }> {
   const nfl = await getNflState();
   if (!nfl || !nfl.week) return { error: "nfl_state_unavailable" };
@@ -213,6 +216,8 @@ export function composeWelcomeFromLeagues(args: {
   mapKey?: string | null;
   /** Print the research findings awaiting Isaiah's yes (flag `welcome_wr_research`, off). */
   pendingResearch?: boolean;
+  /** Signed reader token for the recipient (`emailReaderToken`); never on a preview to someone else. */
+  readerToken?: string | null;
 }): ComposedWelcome {
   const ownerName = briefOwnerName(args.displayName, args.username);
   const model = buildTradeDeskModel({
@@ -239,6 +244,7 @@ export function composeWelcomeFromLeagues(args: {
     reads,
     readCards,
     season: args.season,
+    readerToken: args.readerToken,
   });
   const reads = args.scouts ? buildWelcomeReads(args.leagues, args.scouts, args.mapKey, { pendingResearch: args.pendingResearch }) : undefined;
   for (const m of sellMismatches(args.leagues, reads ?? [], args.scouts ?? new Map())) console.error("[welcome:sell-mismatch]", m);
@@ -360,6 +366,7 @@ export async function sendWelcomeBriefIfDue(userId: string): Promise<WelcomeOutc
       unsubscribeUrl: unsub,
       mailingAddress,
       logTag: "welcome-brief",
+      readerToken: emailReaderToken(userId, username, Date.now()),
     });
     if ("error" in brief) {
       console.error("[welcome-brief:nfl]", userId, brief.error);

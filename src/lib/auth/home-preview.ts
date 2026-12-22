@@ -14,7 +14,7 @@
  * usernames on our compute; the data behind it is public either way.
  */
 
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
 export const HOME_PREVIEW_COOKIE = "dg_home_preview";
 /** How long the preview lasts before the visitor is asked to sign in. */
@@ -81,4 +81,58 @@ export function readSignupEmail(token: string | undefined | null, now: number, k
   if (!Number.isFinite(expiresAt) || expiresAt <= now) return null;
   const email = Buffer.from(e, "base64url").toString("utf8");
   return email.length <= 254 && /^[^\s@]+@[^\s@]+$/.test(email) ? email : null;
+}
+
+/**
+ * Email reader link (incident: Dec 19 welcome resend, 2 Resend clicks and 0
+ * counted app views). A welcome email's links carry `r=<token>` so a reader
+ * who is not signed in on that device opens their own read instead of a
+ * sign-in wall, and the visit is counted against their account. Same
+ * reasoning as the preview cookie: it shows PUBLIC Sleeper data for the
+ * account's own username, grants no session, no account data, no writes.
+ *
+ * The token is opaque: AES-256-GCM over `userId:username:expiresAt` with a key
+ * derived from the server secret, so a forwardee, a log line or a screenshot
+ * shows neither the account id nor the username, and GCM's tag rejects any
+ * edit. The proxy (src/proxy.ts) moves a valid `r` into the HttpOnly
+ * EMAIL_READER_COOKIE and redirects to the same address without it, so the
+ * token never stays in the address bar, a bookmark or a shared link.
+ */
+export const EMAIL_READER_TTL_MS = 14 * 24 * 60 * 60 * 1000;
+export const EMAIL_READER_COOKIE = "dg_email_reader";
+
+function readerKey(key: string): Buffer {
+  return createHash("sha256").update(`email_reader_key:${key}`).digest();
+}
+
+export function emailReaderToken(userId: string, username: string, now: number, key = secret()): string | null {
+  if (!key || !userId || !username) return null;
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", readerKey(key), iv);
+  const body = Buffer.concat([cipher.update(`${userId}:${username}:${now + EMAIL_READER_TTL_MS}`, "utf8"), cipher.final()]);
+  return Buffer.concat([iv, body, cipher.getAuthTag()]).toString("base64url");
+}
+
+/** The emailed account, its Sleeper username and expiry, or null when missing, forged or expired. */
+export function readEmailReader(
+  token: string | undefined | null,
+  now: number,
+  key = secret(),
+): { userId: string; username: string; expiresAt: number } | null {
+  if (!key || !token || token.length > 512 || !/^[A-Za-z0-9_-]+$/.test(token)) return null;
+  const raw = Buffer.from(token, "base64url");
+  if (raw.length < 12 + 16 + 40) return null;
+  let decoded: string;
+  try {
+    const decipher = createDecipheriv("aes-256-gcm", readerKey(key), raw.subarray(0, 12));
+    decipher.setAuthTag(raw.subarray(raw.length - 16));
+    decoded = Buffer.concat([decipher.update(raw.subarray(12, raw.length - 16)), decipher.final()]).toString("utf8");
+  } catch {
+    return null;
+  }
+  const m = /^([0-9a-f-]{36}):([A-Za-z0-9_.-]{1,64}):(\d{10,16})$/i.exec(decoded);
+  if (!m) return null;
+  const expiresAt = Number(m[3]);
+  if (!Number.isFinite(expiresAt) || expiresAt <= now) return null;
+  return { userId: m[1], username: m[2], expiresAt };
 }
