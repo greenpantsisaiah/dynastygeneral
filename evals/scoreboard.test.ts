@@ -157,6 +157,9 @@ async function run() {
 
   const BANNED: Array<[RegExp, string]> = [
     [/\b(we|dg|dynasty general|engine v\d)\s+(beats?|wins?|dominate[sd]?|outperforms?)\b/i, "a win over a named source needs level 3 evidence (claims register)"],
+    [/\bv\d\s+(beats?|wins?|dominate[sd]?)\b/i, "a version win needs level 3 evidence too"],
+    [/wins and losses/i, "R-003: every cell, not wins and losses"],
+    [/\bbeat (it|us|v\d) by\b/i, "say scored higher: the sample cannot rank sources"],
     [/win is real|win convincingly/i, "the lead is inside its margin"],
     [/0\.05 to\s+±?0\.10/, "typed margin; use backtestMargins"],
     [/injury-driven busts|correctly downgrading/i, "MODEL_CARD 9.7: our engine shared those misses"],

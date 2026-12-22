@@ -38,7 +38,8 @@ const ROWS: Row[] = [
     detail: "Rankings or values scored against what happened",
     values: {
       dynasty_general: { tag: "Published", tone: "yes" },
-      keeptradecut: { tag: "Not published", tone: "no" },
+      // Searched 2026-12-21; re-verify quarterly (LEGAL_GUARDRAILS rule 5).
+      keeptradecut: { tag: "None found", tone: "no" },
       // LEGAL_GUARDRAILS.md: FantasyCalc publishes a performance analysis, and
       // FantasyPros publishes its experts' draft accuracy every July.
       fantasycalc: { tag: "Own analysis", tone: "yes" },

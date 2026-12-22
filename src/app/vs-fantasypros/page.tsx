@@ -6,7 +6,7 @@ import { backtestMargins, readScoreboard } from "@/lib/scoreboard/rows";
 export const metadata = {
   title: "Dynasty General vs FantasyPros",
   description:
-    "Dynasty General publishes its backtest, wins and losses. One decision per pick. Reads your league format off Sleeper. Comparison page reflecting public product observation.",
+    "Dynasty General publishes every cell of its backtest. One decision per pick. Reads your league format off Sleeper. Comparison page reflecting public product observation.",
   alternates: { canonical: "/vs-fantasypros" },
   // Claims steward 2026-11-23: the FantasyPros product observations on
   // this page date from 2026-05-05, past the LEGAL_GUARDRAILS rule 5
@@ -38,7 +38,7 @@ export default function VsFantasyProsPage() {
         <section className="border-b border-border-soft">
           <div className="mx-auto max-w-5xl px-6 py-12">
             <h2 className="text-2xl font-semibold tracking-tight text-foreground">
-              Our backtest is public. Wins and losses.
+              Our backtest is public, every cell.
             </h2>
             <p className="mt-3 text-base leading-relaxed text-muted">
               We backtest against named industry baselines and publish the
@@ -53,10 +53,12 @@ export default function VsFantasyProsPage() {
             <p className="mt-3 text-base leading-relaxed text-muted">
               That gap does not show we rank better. The 95% margin on each
               average is about ±{margins.average.toFixed(2)}, from 62 to 91 players per
-              cell, and one season drives it: v0 scored highest on 2024.
-              Both FantasyPros lists beat it by 0.07 on 2022, and
-              FantasyPros ADP beat it by 0.07 on 2023. Within a position,
-              FantasyPros ranked QBs and RBs better than we did. The
+              cell, and one season drives it: on 2024 v0 scored above
+              all three named baselines.
+              Both FantasyPros lists scored 0.07
+              higher on 2022, and FantasyPros ADP scored 0.07 higher on 2023.
+              Within QB and RB, FantasyPros' order scored higher than ours in
+              all three years. The
               scoreboard shows every cell.
             </p>
             <p className="mt-4 text-base">

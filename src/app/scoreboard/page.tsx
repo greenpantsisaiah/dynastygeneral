@@ -85,7 +85,7 @@ export default function ScoreboardPage() {
           <div className="mx-auto max-w-5xl px-6 pt-16 pb-12 sm:pt-24 sm:pb-16">
             <Ticker label={`Scoreboard · engine v0 + v1 backtest · run ${BACKTEST_RUN_DATE} · not the live engine`} />
             <h1 className="mt-6 max-w-3xl text-4xl font-semibold tracking-tight text-foreground sm:text-5xl">
-              Our backtest, wins and losses, with units.
+              Our backtest, every cell, with units.
             </h1>
             <p className="mt-6 max-w-3xl text-lg leading-relaxed text-muted">
               We backtest
@@ -289,9 +289,9 @@ export default function ScoreboardPage() {
                 the repository.
               </li>
               <li>
-                Per-position breakdown shows DG loses to FP within-position
-                on QB and RB across years; WR is roughly tied. The higher top-100 average comes from ranking quarterbacks above
-                where FantasyPros had them, not from better order within a
+                Within QB and RB, FantasyPros' order scored higher than ours in
+                all three years; WR is roughly tied. The 2026-05-07 diagnosis traces most of the higher top-100
+                average to ranking elite quarterbacks above where FantasyPros had them, not from better order within a
                 position. Our engine did not see the aging or injury busts
                 coming: it ranked McCaffrey, Aiyuk, Hill and Kupp about where
                 FantasyPros did in 2024 and shared those misses.
@@ -300,8 +300,8 @@ export default function ScoreboardPage() {
                 The horizon-gating thesis (that workload-dependent signals
                 like the bellcow boost should be horizon-gated) was
                 considered after the partial-coverage v1 result and
-                refuted by the full-coverage data. v1 wins biggest on
-                3-year cumulative. The boost is not horizon-gated.
+                refuted by the full-coverage data. v1's largest gain
+                over v0 is on 3-year cumulative (+0.051), inside the margin. The boost is not horizon-gated.
               </li>
               <li>
                 Sample sizes are small. The 95% margin is ±{margins.cellMin.toFixed(2)} to
