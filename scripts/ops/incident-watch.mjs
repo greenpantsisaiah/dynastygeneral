@@ -20,6 +20,7 @@
  *      DRY_RUN=1 (print, do not touch issues).
  */
 
+import { RED_CRONS, RED_INTEGRITY, RED_PATHS } from "./red-tier.mjs";
 import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, readdirSync, readFileSync } from "node:fs";
 import { advertisedUrls, redirectFault } from "./redirect-check.mjs";
@@ -94,10 +95,6 @@ const BAD_MARKERS = [
 // (issue #522, src/lib/ops/watch-kick.ts). "incident-watch-kick" is that kick.
 const CRON_MAX_GAP_HOURS = { "aar-notifications": 3, "weekly-brief": 24 * 8, "game-day": 24 * 8, "welcome-notice": 3, "incident-watch": 2, "incident-watch-kick": 3 };
 
-// Red tier (docs/team/INCIDENTS.md): money, trust, or every-user impact.
-const RED_CRONS = new Set(["weekly-brief", "game-day"]);
-const RED_INTEGRITY = new Set(["roster_identity_mismatch", "pool_missing_player", "pricing_unresolved"]);
-const RED_PATHS = [/^\/$/, /^\/home/, /signup/, /^\/auth/, /^\/api\/brief-signup/, /stripe|billing|checkout/];
 const RED_COUNT = 50;
 
 function sh(args, input) {
