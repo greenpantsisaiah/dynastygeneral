@@ -29,7 +29,7 @@ import { readChampionHistory } from "@/lib/strategy/posture/champion-history";
 import { classifyRosterPosture, rosterValueRank } from "@/lib/strategy/posture/detect";
 import { postureSeason } from "@/lib/strategy/posture/season";
 import { buildPlanRead, type PlanRead } from "@/lib/strategy/posture/plan-read";
-import { cheapestFuturePick, scoredFuturePickValues } from "@/lib/players/value-mode";
+import { leaguePickFloor } from "@/lib/players/value-mode";
 import { isBuildPlan } from "@/lib/strategy/posture/plan";
 import { managerLabel } from "@/lib/coach/league-identity";
 import type { TradeItem } from "@/lib/decisions/items";
@@ -446,23 +446,12 @@ export async function buildBriefLeagues(args: {
           });
           if (posture) {
             // The sell list's floor: the cheapest pick this league can trade, on the same scale (#988).
-            const snapForPicks = ctx.snapshot;
-            const pickFloor =
-              snapForPicks.league_type === "redraft"
-                ? null
-                : (cheapestFuturePick(
-                    await scoredFuturePickValues({
-                      isSuperflex: snapForPicks.format === "superflex" || snapForPicks.format === "2qb",
-                      isPpr: snapForPicks.scoring.includes("PPR"),
-                      isHalfPpr: snapForPicks.scoring.includes("half-PPR"),
-                      scoredById: ctx.pricedPool.playerValuesById,
-                    }).catch((err) => {
-                      console.error(`[${args.logTag}:pick-floor]`, lg.league_id, err instanceof Error ? err.message : err);
-                      return new Map<string, number>();
-                    }),
-                    snapForPicks.season,
-                    resolveRookieRounds(snapForPicks.draft.rounds),
-                  )?.value ?? null);
+            const pickFloor = await leaguePickFloor({
+              snap: { ...ctx.snapshot, rounds: resolveRookieRounds(ctx.snapshot.draft.rounds) },
+              leagueId: lg.league_id,
+              scoredById: ctx.pricedPool.playerValuesById,
+              logTag: args.logTag,
+            });
             plan = buildPlanRead({
               snap: ctx.snapshot,
               posture,
