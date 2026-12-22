@@ -151,7 +151,8 @@ export interface OwnerAlertDeps {
 export type OwnerAlertResult = { faults: number; sent: number; test: "sent" | "already" | "failed" | "no_store"; capped?: boolean };
 
 const PREFIX = "ops:owner-alert:";
-const TEST_KEY = `${PREFIX}test:v1`;
+/** v1 (2026-12-22) went to an address he does not read; v2 sends the test again. */
+const TEST_KEY = `${PREFIX}test:v2`;
 
 /** Sends the one-time test, then at most one email for the faults not yet reported today. */
 export async function runOwnerAlert(deps: OwnerAlertDeps): Promise<OwnerAlertResult> {
