@@ -78,7 +78,8 @@ export interface CoachLineupCall {
   auto_sub: boolean;
 }
 
-const defenseLine = (d: DefenseRead) => `${rankPhrase(d)} points allowed to the position in this league`;
+// "the 2nd-fewest points to WRs in this league": the position named once, "allowed" never doubled (Gate 7 note on #1078).
+const defenseLine = (d: DefenseRead, pos: string | null | undefined) => `${rankPhrase(d)} points to ${pos ? `${pos}s` : "the position"} in this league`;
 
 /**
  * What a lineup points-a-game number counts. The inflection card's "Averaging
@@ -133,10 +134,10 @@ export function coachLineupCall(l: LeagueLineup, week: number): CoachLineupCall 
       };
     }),
     matchups: l.matchups.map((m) => ({
-      slot: slotName(m.slot), starter: m.starter.name, position: m.starter.pos, opponent: m.starter.kickoff?.opponent ?? null, allowed: defenseLine(m.def),
-      alt: m.alt ? { name: m.alt.name, opponent: m.alt.kickoff?.opponent ?? null, allowed: m.altDef ? defenseLine(m.altDef) : null } : null,
+      slot: slotName(m.slot), starter: m.starter.name, position: m.starter.pos, opponent: m.starter.kickoff?.opponent ?? null, allowed: defenseLine(m.def, m.starter.pos),
+      alt: m.alt ? { name: m.alt.name, opponent: m.alt.kickoff?.opponent ?? null, allowed: m.altDef ? defenseLine(m.altDef, m.alt.pos) : null } : null,
     })),
-    best_matchup: l.bestMatchup ? { starter: l.bestMatchup.starter.name, position: l.bestMatchup.starter.pos, opponent: l.bestMatchup.starter.kickoff?.opponent ?? null, allowed: defenseLine(l.bestMatchup.def) } : null,
+    best_matchup: l.bestMatchup ? { starter: l.bestMatchup.starter.name, position: l.bestMatchup.starter.pos, opponent: l.bestMatchup.starter.kickoff?.opponent ?? null, allowed: defenseLine(l.bestMatchup.def, l.bestMatchup.starter.pos) } : null,
     auto_sub: !!l.autoSub,
   };
 }
