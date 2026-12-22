@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { SiteNav } from "@/components/site-nav";
 import { Ticker } from "@/components/ui/ticker";
+import { backtestMargins, readScoreboard } from "@/lib/scoreboard/rows";
 
 export const metadata = {
   title: "Dynasty General vs FantasyPros",
   description:
-    "Dynasty General publishes its backtest, wins and losses. One decision per pick. Reads your league format off Sleeper. Comparison page reflecting public product observation.",
+    "Dynasty General publishes every cell of its backtest. One decision per pick. Reads your league format off Sleeper. Comparison page reflecting public product observation.",
   alternates: { canonical: "/vs-fantasypros" },
   // Claims steward 2026-11-23: the FantasyPros product observations on
   // this page date from 2026-05-05, past the LEGAL_GUARDRAILS rule 5
@@ -14,6 +15,7 @@ export const metadata = {
 };
 
 export default function VsFantasyProsPage() {
+  const margins = backtestMargins(readScoreboard(), [2022, 2023, 2024]);
   return (
     <>
       <SiteNav />
@@ -36,7 +38,7 @@ export default function VsFantasyProsPage() {
         <section className="border-b border-border-soft">
           <div className="mx-auto max-w-5xl px-6 py-12">
             <h2 className="text-2xl font-semibold tracking-tight text-foreground">
-              Our backtest is public. Wins and losses.
+              Our backtest is public, every cell.
             </h2>
             <p className="mt-3 text-base leading-relaxed text-muted">
               We backtest against named industry baselines and publish the
@@ -49,15 +51,15 @@ export default function VsFantasyProsPage() {
               live engine.
             </p>
             <p className="mt-3 text-base leading-relaxed text-muted">
-              The honest read, published in full on the scoreboard: that
-              average win is a cross-position result, and it is mixed year
-              to year. In 2024 we dominated because consensus rankings
-              collapsed on injury-driven busts. On the 2022 and 2023 longer
-              horizons FantasyPros edged us by 0.02 to 0.06, and
-              within-position FantasyPros still ranks QBs and RBs at least
-              as well as we do. Sample sizes are 60 to 90 pairs per cell,
-              so the confidence band is roughly 0.05 to 0.10. We show the
-              wins and the losses, with units.
+              That gap does not show we rank better. The 95% margin on each
+              average is about ±{margins.average.toFixed(2)}, from 62 to 91 players per
+              cell, and one season drives it: on 2024 v0 scored above
+              all three named baselines.
+              Both FantasyPros lists scored 0.07
+              higher on 2022, and FantasyPros ADP scored 0.07 higher on 2023.
+              Within QB and RB, FantasyPros' order scored higher than ours in
+              all three years. The
+              scoreboard shows every cell.
             </p>
             <p className="mt-4 text-base">
               <Link

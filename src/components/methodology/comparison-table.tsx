@@ -34,17 +34,20 @@ type Row = {
 
 const ROWS: Row[] = [
   {
-    dimension: "Public backtest",
-    detail: "Spearman vs actual production, multiple horizons",
+    dimension: "Public accuracy results",
+    detail: "Rankings or values scored against what happened",
     values: {
       dynasty_general: { tag: "Published", tone: "yes" },
-      keeptradecut: { tag: "Not published", tone: "no" },
-      fantasycalc: { tag: "Not published", tone: "no" },
-      fantasypros: { tag: "Internal only", tone: "no" },
+      // Searched 2026-12-21; re-verify quarterly (LEGAL_GUARDRAILS rule 5).
+      keeptradecut: { tag: "None found", tone: "no" },
+      // LEGAL_GUARDRAILS.md: FantasyCalc publishes a performance analysis, and
+      // FantasyPros publishes its experts' draft accuracy every July.
+      fantasycalc: { tag: "Own analysis", tone: "yes" },
+      fantasypros: { tag: "Expert accuracy, yearly", tone: "yes" },
     },
   },
   {
-    dimension: "Cohort calibration",
+    dimension: "Cohort tuning",
     detail: "Real-roster percentile thresholds",
     values: {
       dynasty_general: { tag: "n=82, 5 leagues", tone: "yes" },
