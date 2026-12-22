@@ -105,7 +105,7 @@ const CEILINGS: Record<string, { ceiling: number; target: number }> = {
   "docs/team/OWNER_RULES.md": { ceiling: 34_164, target: 8_000 },
   "docs/team/RUBRICS.md": { ceiling: 16_814, target: 8_000 },
   "docs/team/QUALITY_BAR.md": { ceiling: 17_591, target: 10_000 },
-  "docs/team/FRUSTRATION_CODEBOOK.md": { ceiling: 19_957, target: 10_000 },
+  "docs/team/FRUSTRATION_CODEBOOK.md": { ceiling: 9_861, target: 10_000 },
   "docs/team/CHARTER.md": { ceiling: 11_628, target: 8_000 },
   // The Coach prompt (SYSTEM_PROMPT + COACH_CONTRACT). Target: a core of
   // about 20K plus modules the route picks by question type and season.

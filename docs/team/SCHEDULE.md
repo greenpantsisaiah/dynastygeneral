@@ -25,7 +25,7 @@ All times America/Chicago. Manage them at claude.ai/code/routines (Isaiah's "sch
 |---|---|---|---|
 | Stats steward | `stats-steward` | Tuesday 6:09 am | Resolved predictions, calibration, lab note; findings as issues |
 | Coach quality | `coach-quality` | Tuesday 1:03 pm | Test-set growth, blind score; failures as issues |
-| Trade advisor | `trade-advisor` | Wednesday 12:08 pm | Seller-flag scoring, one improvement spec as a `ready`-candidate issue |
+| Trade advisor | `trade-advisor` | OFF since 2026-12-08 (was Wednesday 12:08 pm); not graded while off (#1006) | Seller-flag scoring, one improvement spec as a `ready`-candidate issue |
 | Claims steward | `claims-steward` | Thursday 6:02 am | Claims register, vetoes, legal checklist |
 | Marketing lead (quality and experiments) | `marketing-lead` | Thursday 1:19 pm | Site scored against benchmark pages, funnel by source, one flagged experiment |
 | Growth: paid | `growth-paid` | Friday 12:07 pm | Test pipeline inside stop rules |
