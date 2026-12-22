@@ -99,7 +99,8 @@ const ROLE_TARGET = 4_000;
 const CEILINGS: Record<string, { ceiling: number; target: number }> = {
   // Generated index; full entries live in docs/canonical/*.md (checked below).
   "CANONICAL_SOURCES.md": { ceiling: 15_040, target: 15_040 },
-  "INVARIANTS.md": { ceiling: 48_887, target: 15_000 },
+  // Generated index; the rules live in docs/invariants/*.md (checked below).
+  "INVARIANTS.md": { ceiling: 5_178, target: 5_178 },
   "REDESIGN_INTENTIONS.md": { ceiling: 62_380, target: 20_000 },
   "MODEL_LIVE_PLAN.md": { ceiling: 47_211, target: 20_000 },
   "BRAND_VOICE.md": { ceiling: 8_142, target: 7_399 },
@@ -159,6 +160,13 @@ const canonDir = join(ROOT, "docs/canonical");
 for (const f of readdirSync(canonDir).filter((f) => f.endsWith(".md"))) {
   const size = read(join(canonDir, f)).length;
   check(`docs/canonical/${f} is ${size} chars (max ${DOMAIN_MAX})`, size <= DOMAIN_MAX, "split the file by domain");
+}
+
+// Invariant parts: same rule as the canonical domain files.
+const invDir = join(ROOT, "docs/invariants");
+for (const f of readdirSync(invDir).filter((f) => f.endsWith(".md"))) {
+  const size = read(join(invDir, f)).length;
+  check(`docs/invariants/${f} is ${size} chars (max ${DOMAIN_MAX})`, size <= DOMAIN_MAX, "split the part by topic");
 }
 
 // Role files without a ceiling entry must stay within the 4K target.
