@@ -1123,7 +1123,7 @@ export function buildLeagueLineup(args: {
               const nm = shortNamer([...[...rosterIds, ...reserve].map((id) => playerName(id, args.players.get(id))), addName]);
               const [cv, av] = valuePair(c.value, addValue);
               // Out of the race the order is value for the coming seasons, so the words say that, not "lowest trade value".
-              if (c.value_ahead != null) return `worth the least for the coming seasons: ${nm(c.name)} ${cv}, ${nm(addName)} ${av} on today's trade value`;
+              if (c.value_ahead != null) return `worth least for next season: ${nm(c.name)} ${cv}, ${nm(addName)} ${av} today`;
               return `the lowest trade value you can cut: ${nm(c.name)} ${cv}, ${nm(addName)} ${av}`;
             })()
           : "first in the drop order";

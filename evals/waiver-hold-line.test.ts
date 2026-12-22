@@ -92,7 +92,10 @@ async function main() {
   console.log("\n4. Every projected-points figure names its window (#868)");
   const texts = [...[...lines.values()].flat(), ...claimText];
   const figures = texts.flatMap((t) => t.match(/projected for [\d.]+ points[^,.;"]*/g) ?? []);
-  check("the replay printed projected-points figures to check", figures.length > 0, figures.length);
+  // The figures this replay used to print were for out-of-race dynasty teams, which now argue from next season
+  // (OR38, evals/next-season-moves.test.ts), so the one builder of the phrase is checked on its own too.
+  const { projectedPtsLine } = await import("../src/lib/roster/roster-room");
+  figures.push(projectedPtsLine({ weeks: 2, of: 2, perWeek: 9.3 }) ?? "none", projectedPtsLine({ weeks: 1, of: 1, perWeek: 7.2 }) ?? "none");
   for (const f of figures) check(`"${f}" names its window`, /points (a week over the next \d+ weeks|in the coming week)$/.test(f), f);
   check("thomas798354 · 777.: no line tells him to keep Brevyn Spann-Ford", !/Keep Brevyn Spann-Ford/.test(thomas), thomas);
 

@@ -47,7 +47,8 @@ async function brief(counts: boolean) {
   me.players = me.players.filter((id) => id !== RUDOLPH);
   me.starters = me.starters.map((id) => (id === RUDOLPH ? PICKENS : id));
   // Week 15 is a consolation game for this team; with the playoffs set to start in week 16, the same week counts.
-  if (counts) lg.league.settings = { ...lg.league.settings, playoff_week_start: 16 };
+  // It counts only for a team still in the race (OR38: a decided dynasty team's adds are for next season), so every team makes these playoffs.
+  if (counts) lg.league.settings = { ...lg.league.settings, playoff_week_start: 16, playoff_teams: lg.rosters.length };
   const restore = installSnapshotFetch(snap, { sleeperWeeks: true });
   const log = console.log;
   try {
