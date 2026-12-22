@@ -102,6 +102,8 @@ export function userSuppliedNames(m: Pick<TradeDeskModel, "ownerName" | "leagues
     const r = l.week?.result;
     if (r?.kind === "h2h") add(r.opp_label);
     for (const n of l.week?.managers ?? []) add(n);
+    // In the fantasy playoffs a league has no week read, so its managers come from its rosters (#1067).
+    for (const n of Object.keys(l.playersByManager ?? {})) add(n);
     for (const sh of l.week?.shifts ?? []) {
       add(sh.manager);
       add(sh.injury?.player);
@@ -228,6 +230,14 @@ export function repeatedSentences(body: string, facts?: LeagueFacts): string[] {
   return [...new Set(sentences.filter((s, i) => sentences.indexOf(s) !== i && !isSharedPlayoffLine(s) && !(facts && isHonestCrossLeagueRepeat(s, count(s), facts))))];
 }
 
+/**
+ * The first line that prints a value of zero ("worth 0", "0 points"), or null. A zero that is only part of
+ * a number is not one: "15.0 points a game" and "about 0.5" raised three false alarms in one send (#1063, #1065, #1066).
+ */
+export function zeroValueLine(body: string): string | null {
+  return body.match(/[^\n]{0,60}(?:(?<![\d.,])0 (?:value )?(?:points|pts)\b|(?:about|worth) 0\b(?!\.\d))[^\n]{0,20}/)?.[0].trim() ?? null;
+}
+
 /** Sentence to the leagues whose own section prints it. */
 export type LeagueFacts = Map<string, Set<string>>;
 
@@ -241,6 +251,11 @@ export type LeagueFacts = Map<string, Set<string>>;
  * a different league's own section and the sentence is a fact (leagueFacts
  * keeps only those). A fact printed twice inside one league, or echoed
  * again by the hero, still counts as a repeat.
+ *
+ * What a league's own card says about that league (its plan's move, its waiver
+ * check, a graded call quoted back) is a fact even with no number in it: the
+ * repair cut a second league's "No waiver claim clears the bar" line, and the
+ * opening of its quoted call in the plain-text copy (2026-12-22 send, #1064, #1068, #1070).
  */
 export function isHonestCrossLeagueRepeat(sentence: string, occurrences: number, facts: LeagueFacts): boolean {
   return (facts.get(sentence)?.size ?? 0) >= occurrences;
@@ -256,11 +271,11 @@ export function isFactSentence(sentence: string, names: string[]): boolean {
   return /\d/.test(sentence) || names.some((n) => n.length >= 3 && sentence.includes(n));
 }
 
-export function leagueFacts(m: Pick<TradeDeskModel, "plans">, items: DecisionItem[], names: string[]): LeagueFacts {
+export function leagueFacts(m: Pick<TradeDeskModel, "plans"> & { leagues?: TradeDeskModel["leagues"] }, items: DecisionItem[], names: string[]): LeagueFacts {
   const out: LeagueFacts = new Map();
-  const add = (league: string, raw: string | null | undefined) => {
+  const add = (league: string, raw: string | null | undefined, own = false) => {
     if (!raw) return;
-    for (const s of raw.split(SENTENCE_END).map((x) => x.trim()).filter((x) => x && isFactSentence(x, names))) {
+    for (const s of raw.split(SENTENCE_END).map((x) => x.trim()).filter((x) => x && (own || isFactSentence(x, names)))) {
       const set = out.get(s) ?? new Set<string>();
       set.add(league);
       out.set(s, set);
@@ -274,8 +289,18 @@ export function leagueFacts(m: Pick<TradeDeskModel, "plans">, items: DecisionIte
   }
   for (const e of m.plans?.entries ?? []) {
     const c = e.card;
-    for (const raw of [c.means, c.ranks, c.definitionLine, c.lineupNote, c.verdictLine, c.statLine, c.move.text, c.rootLine]) add(e.leagueId, raw);
+    for (const raw of [c.means, c.ranks, c.definitionLine, c.lineupNote]) add(e.leagueId, raw);
+    for (const raw of [c.verdictLine, c.statLine, c.move.text, c.rootLine]) add(e.leagueId, raw, true);
   }
+  for (const x of m.plans?.middles ?? []) for (const raw of [x.line, x.slots]) add(x.leagueId, raw, true);
+  for (const e of m.plans?.seasons ?? []) {
+    const c = e.card;
+    // The email prints the move after a bold "Move." or "Hold.", so its first sentence starts with a capital.
+    const move = c.move.text.replace(/^(Move|Hold): /, "").replace(/^./, (x) => x.toUpperCase());
+    for (const raw of [c.means, c.standing, c.path, c.rooms, move]) add(e.leagueId, raw, true);
+  }
+  // A graded call prints in quotation marks, so its first sentence carries the opening one.
+  for (const l of m.leagues ?? []) for (const c of l.lookBack?.checked ?? []) for (const raw of [`"${c.quote}"`, c.did, c.why]) add(l.leagueId, raw, true);
   return out;
 }
 
@@ -360,8 +385,8 @@ export function lintTradeDesk(args: {
   const ours = withoutNames(body, names);
   if (/(^|[^\d.<>])(0|100)%/.test(ours)) f.push("a 0% or 100% probability (use <2% / >98%)");
   // Quote the line, so a blocked send names it (2026-12-02: "a zero value line" alone could not be traced).
-  const zero = body.match(/[^\n]{0,60}(?:\b0 (?:value )?(?:points|pts)\b|about 0\b|worth 0\b)[^\n]{0,20}/);
-  if (zero) f.push(`a zero value line: "${zero[0].trim()}"`);
+  const zero = zeroValueLine(body);
+  if (zero) f.push(`a zero value line: "${zero}"`);
   // OR18 (#316): the look-back grades only final scores and says "games", so neither phrase ever reaches a reader.
   const notFinal = body.match(/[^\n]{0,40}\b(?:not final|final games)\b[^\n]{0,20}/i);
   if (notFinal) f.push(`look-back on unfinished scores: "${notFinal[0].trim()}"`);
