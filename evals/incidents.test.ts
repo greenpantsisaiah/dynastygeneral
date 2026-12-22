@@ -8,13 +8,17 @@
  * incidents and the recorder's own tags never re-enter; (3) every
  * integrity kind has a plain-language user line with no engine vocabulary
  * or em dash; (4) the canonical fantasy position resolves two-way players;
- * (5) the cron wrapper records a 5xx and a throw.
+ * (5) the cron wrapper records a 5xx and a throw; (6) a fault reads back
+ * from the store as the text it was logged with, through the real client.
  */
 
-import { fingerprintOf, incidentFromConsoleArgs, withCronIncidents, recordIncident, __setIncidentStore, admitClientIncident, CLIENT_ERROR_NEW_PER_HOUR } from "../src/lib/ops/incidents";
+import { fingerprintOf, incidentFromConsoleArgs, withCronIncidents, recordIncident, readIncidents, __setIncidentStore, admitClientIncident, CLIENT_ERROR_NEW_PER_HOUR } from "../src/lib/ops/incidents";
 import { isSameOriginBeacon, routeKeyFor } from "../src/lib/ops/client-error-guard";
 import { classifyRequestError } from "../src/lib/ops/request-errors";
 import { readFileSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { Redis } from "@upstash/redis";
 import { userFacingIntegrityNote, userFacingIntegrityNotes, type IntegrityIssue, type IntegrityKind } from "../src/lib/players/integrity";
 import { playerPosition } from "../src/lib/strategy/archetypes/schema";
 
@@ -43,6 +47,40 @@ function fakeStore() {
     return api;
   };
   return { store: { pipeline: pipe, set: async () => "OK" } as never, hashes, writes };
+}
+
+/** An Upstash REST endpoint over an in-memory store, so the real client's own parsing is under test. */
+async function fakeUpstash() {
+  const hashes = new Map<string, Map<string, string>>();
+  const members: string[] = [];
+  const run = ([cmd, ...a]: string[]): unknown => {
+    const h = hashes.get(a[0]) ?? new Map<string, string>();
+    switch (cmd.toLowerCase()) {
+      case "hsetnx": if (!h.has(a[1])) h.set(a[1], a[2]); hashes.set(a[0], h); return 1;
+      case "hincrby": h.set(a[1], String(Number(h.get(a[1]) ?? 0) + Number(a[2]))); hashes.set(a[0], h); return Number(h.get(a[1]));
+      case "hset": for (let i = 1; i < a.length; i += 2) h.set(a[i], a[i + 1]); hashes.set(a[0], h); return 1;
+      case "hgetall": return [...h].flat();
+      case "zadd": members.push(a[2]); return 1;
+      case "zrange": return members;
+      case "expire": return 1;
+      default: throw new Error(`fakeUpstash: ${cmd}`);
+    }
+  };
+  // The client asks for base64 replies (Upstash-Encoding), so strings go back encoded.
+  const enc = (v: unknown): unknown => (typeof v === "string" ? Buffer.from(v).toString("base64") : Array.isArray(v) ? v.map(enc) : v);
+  const server = createServer((req, res) => {
+    let raw = "";
+    req.on("data", (c) => (raw += c));
+    req.on("end", () => {
+      const b64 = req.headers["upstash-encoding"] === "base64";
+      const one = (c: unknown[]) => { const r = run(c.map(String)); return { result: b64 ? enc(r) : r }; };
+      const body = JSON.parse(raw) as unknown[];
+      res.setHeader("content-type", "application/json");
+      res.end(JSON.stringify(req.url?.endsWith("/pipeline") ? (body as unknown[][]).map(one) : one(body)));
+    });
+  });
+  await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
+  return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, close: () => server.close() };
 }
 
 async function main() {
@@ -109,6 +147,29 @@ async function main() {
   const h = [...fake.hashes.values()].find((x) => x.key === "/x");
   check("throttled writes keep an honest count", fake.writes.length - before === 2 && Number(h?.count) === 6, `writes=${fake.writes.length - before} count=${h?.count}`);
   __setIncidentStore(undefined);
+
+  console.log("a fault reads back as it was logged, through the real Upstash client (#1093, #1094)");
+  const upstash = await fakeUpstash();
+  __setIncidentStore(new Redis({ url: upstash.url, token: "t", retry: false, enableTelemetry: false }));
+  const logged = [
+    ["[coach:lineup-matchup]", JSON.stringify({ leagueId: "1360709342365519872", players: ["Tank Bigsby"] })],
+    ["[coach:trade-closed]", JSON.stringify({ leagueId: "1360709342365519872", reason: null })],
+    ["[some:list]", JSON.stringify(["a", "b"])],
+    ["[some:number]", "42"],
+    ["[my-league:slow]", "scout took 4694 ms (over 3000 ms)"],
+  ];
+  for (const line of logged) await recordIncident(incidentFromConsoleArgs(line)!);
+  await recordIncident({ source: "integrity", key: "position_unknown", message: "1 player", context: { league: "x", n: 1 } });
+  const back = (await readIncidents(0)) ?? [];
+  check("every fault reads back", back.length === logged.length + 1, `${back.length}`);
+  for (const [tag, text] of logged) {
+    const got = back.find((r) => `[${r.key}]` === tag)?.message;
+    check(`${tag} keeps its message`, got === text, got);
+  }
+  check("context reads back as JSON text", back.find((r) => r.source === "integrity")?.context === '{"league":"x","n":1}', back.find((r) => r.source === "integrity")?.context);
+  check("no context reads back empty", back.find((r) => r.key === "some:number")?.context === "");
+  __setIncidentStore(undefined);
+  upstash.close();
 
   // Client-error beacon abuse guards (issue #162).
   const hdr = (o: Record<string, string>) => new Headers(o);
