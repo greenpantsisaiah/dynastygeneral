@@ -17,6 +17,9 @@
  * headline cannot disagree. Locked by `evals/scoreboard.test.ts`.
  */
 
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
 export type ScoreRow = {
   loss_function: string;
   model_version: string;
@@ -155,4 +158,41 @@ export function headlineAverages(
     out.push({ model_version, years: opts.years, spearman_avg, by_year });
   }
   return out.sort((a, b) => b.spearman_avg - a.spearman_avg);
+}
+
+/** The published rows, read once for every page that prints a backtest number (server only). */
+export function readScoreboard(): ScoreRow[] {
+  try {
+    return parseScoreboardCsv(readFileSync(resolve(process.cwd(), "data/scoreboard/scoreboard_v1.csv"), "utf8"));
+  } catch (err) {
+    console.error("[scoreboard:read]", err);
+    return [];
+  }
+}
+
+/**
+ * Half-width of the 95% interval on one Spearman value: Fisher z with the
+ * Bonett and Wright (2000) standard error, sqrt((1 + r^2 / 2) / (n - 3)).
+ * CANONICAL for every margin printed beside a backtest score. The pages used
+ * to type "0.05 to 0.10", which is half or less of the real width at n = 62 to 91.
+ */
+export function spearmanMargin(r: number, n: number): number {
+  const half = 1.96 * Math.sqrt((1 + (r * r) / 2) / (n - 3));
+  const z = Math.atanh(r);
+  return (Math.tanh(z + half) - Math.tanh(z - half)) / 2;
+}
+
+/** The margins the pages print, over the published 1QB dynasty cells. */
+export function backtestMargins(rows: ScoreRow[], years: number[]): { cellMin: number; cellMax: number; average: number } {
+  const models = new Set(headlineAverages(rows, { format: "1qb", years }).map((h) => h.model_version));
+  const cells = dedupeNewest(rows).filter(
+    (r) => r.loss_function.startsWith("dynasty_v0_") && r.format === "1qb" && models.has(r.model_version) && years.includes(Number(r.prediction_year)),
+  );
+  const margins = cells.map((r) => ({ model: r.model_version, m: spearmanMargin(Number(r.spearman), Number(r.n_pairs)) }));
+  // Three independent years: the average's margin is the root sum of squares over the count.
+  const averages = [...models].map((model) => {
+    const ms = margins.filter((x) => x.model === model).map((x) => x.m);
+    return Math.sqrt(ms.reduce((a, m) => a + m * m, 0)) / ms.length;
+  });
+  return { cellMin: Math.min(...margins.map((x) => x.m)), cellMax: Math.max(...margins.map((x) => x.m)), average: Math.max(...averages) };
 }

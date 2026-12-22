@@ -7,6 +7,7 @@
  * Moved verbatim from src/app/api/coach/[leagueId]/route.ts (2026-12-04).
  */
 
+import { buildLiveOffer, type LiveOffer } from "./live-offer";
 import { isThisSeasonOnly } from "@/lib/email/build-brief";
 import { recordLabel, sortedStandings, standingLabel } from "@/lib/strategy/standings";
 import { flagOn } from "@/lib/flags/server";
@@ -28,6 +29,7 @@ import {
   rosterRoom,
   type DropCandidate,
   type RosterRoom,
+  recentScoredPhrase,
   wontScoreLine,
 } from "@/lib/roster/roster-room";
 import { dropVoices, type DropVoices } from "@/lib/roster/drop-voices";
@@ -49,6 +51,7 @@ import {
 } from "@/lib/sleeper";
 import { resolveDraftState } from "@/lib/sleeper/draft-state";
 import { fetchSeasonMatchups, loadContendOrSellVerdict } from "@/lib/strategy/verdict/load";
+import { PLAYOFF_ODDS_PROMPT, loadCoachPlayoffOdds } from "@/lib/coach/playoff-odds";
 import { lastCompletedWeek } from "@/lib/strategy/verdict/weeks";
 import { loadProjectedReader, recentProductionReader } from "@/lib/players/recent-production";
 import type { ContendOrSellVerdict } from "@/lib/strategy/verdict/compose";
@@ -58,7 +61,7 @@ import {
   orderOpponentRosters,
 } from "@/lib/strategy/opponents/observe";
 import { buildOpponentTradeHistory } from "@/lib/strategy/opponents/trade-history";
-import { resolveRookieRounds } from "@/lib/players/future-picks";
+import { draftSlotBasisFor, resolveRookieRounds } from "@/lib/players/future-picks";
 import { roundsYouHold, yourPicksHeldByOthers, type HolderStake } from "@/lib/players/pick-stakes";
 import {
   groupNotesByOpponent,
@@ -113,41 +116,8 @@ import { keepStartersOffTaxi } from "@/lib/coach/taxi-advisable";
 // mobile only, because a malformed stored play failed strict whole-body
 // validation while the desktop's localStorage was clean.
 
-// Contend-or-sell prompt section. Appended ONLY when the
-// contend_or_sell_verdict flag is on, so Coach with the flag off is
-// identical to main (charter Coach gate: turning the flag on needs a
-// Coach test-set run).
-export const CONTEND_OR_SELL_PROMPT = `
-
-### Keep going or sell (cite the verdict, never your own odds)
-
-\`<current_state>.contend_or_sell\` is the contend-or-sell verdict the
-board renders: simulated \`title_pct\` and \`playoff_pct\`,
-\`rank_by_title_odds\` of \`teams\` (ranked on the printed odds;
-when \`tied_by_title_odds\` is above 0 that many other teams print the
-same odds, so say "tied for" that place, never "2nd best" beside an
-equal number), the sell candidates (value lost by
-August per the age curve, weekly points lost, \`title_delta\` if sold,
-ranked \`buyers\` with reasons), and three \`voices\` (the Moneyballer,
-the Gambler, the Strategist; call them by these names) with a \`headline\` and \`consensus\` flag. When the
-user asks whether to keep pushing, sell, or who to trade with, present the
-voices as a debate, name where they agree or split, and cite the numbers
-exactly. Never give a bare verdict without the reasoning. These are
-registered hypotheses (\`prediction_types\`), not validated results; say
-"the simulation gives you" not "you will." When \`horizon\` is
-"this_season" (a redraft league) rosters reset after the season: there
-are no sell candidates and no offseason value, so never tell the user to
-sell for future value or cite value lost by August; judge any trade on
-this season's weekly points. \`contender_premium\` is unknown
-and priced at 0: never tell the user a contender should pay above market.
-When \`contend_or_sell\` is null, do not state title or playoff odds as
-numbers; reason qualitatively from the standings and roster.
-When \`contend_or_sell.trade_window.open\` is false (best ball league, or
-the trade deadline has passed), the user CANNOT trade: never recommend
-selling, buying, or a trade partner in this league. Cite the odds, state
-\`trade_window.label\`, and in best ball do not suggest waiver or lineup
-moves either (there are none).
-`;
+export { CONTEND_OR_SELL_PROMPT } from "./contend-or-sell-prompt";
+import { CONTEND_OR_SELL_PROMPT } from "./contend-or-sell-prompt";
 
 // Coach voice extension. Layered onto SYSTEM_PROMPT so the existing
 // "no em dash, sharp dynasty coach" identity is preserved.
@@ -168,12 +138,12 @@ the name yet in chat.
 
 ## This week's lineup (read from \`me.lineup_call\`, never refused)
 
-\`me.lineup_call\` is this week's lineup call, the same one /home's lineup
-card and the Game Day email print. For any question about this week's
+\`me.lineup_call\` is this week's lineup call, the one /home's lineup
+card and Game Day print. For any question about this week's
 lineup, a start/sit, or "what should I change", OPEN with it: when
 \`verb\` is "Fix", give \`verdict\` (or each line of \`moves\`) as the
 call, with the lock time; when "Check", name the game-time call and the
-fallback; when "Open", say the lineup is set and nothing changes. Never
+fallback (\`if_out\`); when "Open", say the lineup is set and nothing changes. Never
 say the lineup, the matchup or this week is not in your context while
 \`me.lineup_call\` is present, and never offer a different start/sit
 than \`moves\` unless a fact in \`<current_state>\` breaks it (say which).
@@ -192,11 +162,12 @@ value is for 2027"). In a trade question, either use the status as leverage
 that as the reason.
 Model the other side: before any trade ask, say what the other manager wants
 and why, from their record, plan and roster. When \`opponents[i].holds_your_picks\`
-is present, that manager owns one of YOUR own picks and gains every time you
-lose (\`motive\` says how much). Never tell the user to ask that manager for
+is present, that manager owns one of YOUR own picks and gains when it lands
+higher (\`motive\` says what moves it in this league: losses, or under max
+points a roster that scores less; \`moved_by\` names which). Never tell the user to ask that manager for
 that pick back: they are trading for it to land higher. Name the motive in one
 sentence, take the ask from their other players and picks, and price the deal
-at the player's value plus what a weaker lineup this season adds to that pick
+at the player's value plus what a weaker season for you adds to that pick
 (the gap between its early and middle price in \`picks\`). If they hold your
 pick and you are losing, a player who would cost you points this season is
 worth more to them than to anyone else: say so and ask for that premium.
@@ -222,7 +193,11 @@ Questionable. Say it is the user's call, not a move, and never recommend
 the other side as a change the engine makes. \`swaps\` holds the
 moves in \`moves\` with the engine's numbers: when the user asks why, lead
 with its points expected and chance (\`why\`), and name Sleeper's
-projections only as what it blended, never as the reason. Anyone else who is
+projections only as what it blended, never as the reason. When a swap or a
+close call carries \`blind_spot\` (a player whose last games came with the
+lead at his position out), say it in the same answer, in its words: the
+engine does not weigh that role change on its own. It never changes the
+call; say what it does not see, not a different move. Anyone else who is
 hurt is on the bench or in a reserve slot, so say that (never "three
 starters are out" when one is). With no \`me.lineup_call\` (best ball, a
 skipped week) there is no lineup to read, so call no one a starter: name
@@ -679,6 +654,7 @@ record from a manager's trade habits, and never move one team's record
 onto another. A seller's motive follows from his standing: a team in a
 playoff spot selling a future 1st is buying for this title run.
 
+${PLAYOFF_ODDS_PROMPT}
 A player entry with \`role_opening\` has a starter ahead of him on his
 NFL team's depth chart who is out (IR, Out, PUP, suspended). That is a
 real, current role change: name it when the player is in a trade or
@@ -1145,6 +1121,8 @@ export type CoachPrompt =
       guards: string;
       identities: ReturnType<typeof managerIdentities>;
       rosteredPlayers: RosteredPlayer[];
+      /** The trade the user named this turn, priced (null when none), for the post-model direction check (#761). */
+      liveOffer: LiveOffer | null;
       leagueState: ReturnType<typeof buildLeagueState>;
       nextPickLabel: string | null;
       standingCallName: string | null;
@@ -1267,13 +1245,17 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
   // them, so a veteran who lost his job reads the same here as in the brief.
   const coachMatchups =
     coachNflState?.season_type === "regular"
-      ? await fetchSeasonMatchups(league).catch((err) => {
+      ? await fetchSeasonMatchups(league, coachNflState.week != null ? Number(coachNflState.week) : null).catch((err) => {
           console.error("[coach:matchups]", err instanceof Error ? `${err.message}\n${err.stack}` : err);
           return null;
         })
       : null;
+  const coachMe = snapshot.rosters.find((r) => r.is_me);
+  const coachPlayoffOddsPromise = coachMe
+    ? loadCoachPlayoffOdds({ league, rosters, labelRosters: snapshot.rosters, myRosterId: coachMe.roster_id, nflWeek: coachNflState?.week != null ? Number(coachNflState.week) : null, seasonType: coachNflState?.season_type ?? null, matchupsByWeek: coachMatchups, now: args.now })
+    : Promise.resolve(null);
   const coachResultsWeek = coachMatchups && coachNflState?.week != null
-    ? lastCompletedWeek({ nflWeek: coachNflState.week, matchupsByWeek: coachMatchups, now: new Date() })
+    ? lastCompletedWeek({ nflWeek: coachNflState.week, matchupsByWeek: coachMatchups, now: args.now ?? new Date() })
     : null;
   // Sleeper's projections for the next weeks: the forward "will he score"
   // fact the drop order reads (roster-room.ts). Best effort; unknown on failure.
@@ -1696,7 +1678,8 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
   const pickStakes = me
     ? yourPicksHeldByOthers({
         myRosterId: me.roster_id,
-        rosters: standingRows,
+        rosters: snapshot.rosters,
+        basis: draftSlotBasisFor(snapshot),
         tradedPicks: snapshot.draft.traded_picks,
         season: snapshot.season,
         rounds: resolveRookieRounds(snapshot.draft.rounds),
@@ -1944,6 +1927,7 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
   }
 
   const coachLineup = await coachLineupPromise;
+  const coachPlayoffOdds = await coachPlayoffOddsPromise;
   // A player this week's lineup starts is never advised onto taxi.
   if (coachLineup.call) myPlayersResolved = keepStartersOffTaxi(myPlayersResolved, coachLineup.call.starters.map((s) => s.name));
   const contextPayload = {
@@ -2001,7 +1985,7 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
             lost_job: c.lost_role,
             hurt_no_return: !!c.no_return,
             projected_points_a_week: c.projected && c.projected.of > 0 ? Math.round(c.projected.perWeek * 10) / 10 : null,
-            recent_games: c.recent ? `scored in ${c.recent.scored} of his last ${c.recent.known} weeks` : null,
+            recent_games: c.recent ? recentScoredPhrase(c.recent) : null,
             why_no_points: c.lost_role || c.no_return ? wontScoreLine(c) : null,
           })),
           // The three analysts' drop picks from drop_candidates (one
@@ -2403,6 +2387,7 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
           : null,
         }
       : {}),
+    playoff_odds: coachPlayoffOdds, // #324, null outside the fantasy playoffs
     nfl_draft_live: isNflDraftWindowActive(),
   };
 
@@ -2509,6 +2494,18 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
     fetchedAt: rostersFetchedAt,
   });
   const identityBlock = identityCheck ? `\n\n${identityCheck}\n` : "";
+  // The trade the user named, both sides priced from the live rosters
+  // (#761: Coach called Isaiah's Loveland ask "lopsided in his favor" while
+  // its own sums had Isaiah receiving 52% more). Read after the reply by the
+  // route's direction check only: shown to the model as a block, it lost the
+  // paired gate on every trade row (see live-offer.ts).
+  const liveOffer = buildLiveOffer({
+    message,
+    players: rosteredPlayers,
+    identities,
+    myRosterId: me?.roster_id ?? null,
+    valueOf: (id) => playerValueMap.get(id)?.value,
+  });
   // Prompt-cache layout (flag `coach_state_cache`). "on" moves the
   // <current_state> snapshot into a cached system block so follow-up
   // turns read it at about a tenth of the input rate; the final user
@@ -2527,6 +2524,7 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
     guards,
     identities,
     rosteredPlayers,
+    liveOffer,
     leagueState,
     nextPickLabel: pickApproach?.my_pick_label ?? null,
     standingCallName: decision?.recommendation.name ?? null,

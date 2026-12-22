@@ -9,10 +9,11 @@
  * which documents the rules).
  */
 
-import type { PlanRead } from "./plan-read";
+import { planSells, sellFor, type PlanRead } from "./plan-read";
 import { isBuildPlan, ordinal, planDefinition, planJob, planJobFor, planJobLine, planLineupNoteFor, planMeansFor, planName, planVerdict, seasonSetLine, type PlanVerdict } from "./plan";
 import { formatOdds } from "@/lib/strategy/verdict/format-odds";
-import { slotLabel } from "@/lib/players/future-picks";
+import { slotBasisWords, slotLabel } from "@/lib/players/future-picks";
+import { endSentence } from "@/lib/voice/end-sentence";
 import { isContending, titleRace } from "@/lib/strategy/verdict/title-race";
 import { countNoun, joinList, pluralize } from "@/lib/voice/count-noun";
 
@@ -35,6 +36,8 @@ export interface PlanClock {
   inBracket?: boolean;
   /** A team still in the title race: its path (playoffPath(...).line), printed in the hold in place of "Playoffs start". */
   pathLine?: string | null;
+  /** This week's game has started (`hasStarted`): the lineup is no longer the week's lever (#979). */
+  gameStarted?: boolean;
   /** The league's trade rules did not load this week, so whether trades are open is unknown: the move says so. */
   noRead?: boolean;
   /**
@@ -109,10 +112,11 @@ export function pickSlotsLine(p: PlanRead, leagueName?: string | null): string |
   const picks = p.nextFirsts;
   if (picks.length === 0) return null;
   const where = leagueName ? ` in ${leagueName.trim()}` : "";
-  const shown = picks.slice(0, 3).map((x) => `${slotLabel(x.slot)} (${x.from ? `from ${x.from}` : "your own"}, ${x.record})`);
+  const shown = picks.slice(0, 3).map((x) => `${slotLabel(x.slot)} (${x.from ? `from ${x.from}` : "your own"}, ${x.standing})`);
   const more = picks.length > 3 ? ` and ${picks.length - 3} more` : "";
   const items = picks.length > 3 ? `${shown.join(", ")}${more}` : list(shown);
-  return `By current standings${where}, your ${picks[0].season} 1st${picks.length === 1 ? " projects" : "s project"} ${items}.`;
+  const basis = slotBasisWords(p.slotBasis ?? "record");
+  return `${basis[0].toUpperCase()}${basis.slice(1)}${where}, your ${picks[0].season} 1st${picks.length === 1 ? " projects" : "s project"} ${items}.`;
 }
 
 export function buildPlanCard(source: PlanRead, clock: PlanClock): PlanCard {
@@ -145,8 +149,16 @@ export function buildPlanCard(source: PlanRead, clock: PlanClock): PlanCard {
         break;
       case "leak": {
         const lead = p.mostFirsts ? "The most future 1sts in the league" : plural(p.firsts, "future 1st");
-        const gone = p.leaks.map((l) => `your own ${l.season} 1st (${l.holder} has it)`);
-        verdictLine = `${lead}, but not ${gone.length > 2 ? `${list(gone.slice(0, 2))} or ${gone.length - 2} more` : gone.join(" or ")}.`;
+        // The leak's cost is its slot (#845): the next draft's own 1st names where it projects, on the league's basis.
+        const own = p.ownNextFirst;
+        const slotOf = (season: string) =>
+          own?.slot && own.season === season ? `, the projected ${slotLabel(own.slot)} ${slotBasisWords(p.slotBasis ?? "record")}` : "";
+        // One leak ends on the holder as its own sentence: a manager label carries parentheses, so "(X (handle) has it)" nests.
+        const one = p.leaks.length === 1 ? p.leaks[0] : null;
+        const gone = p.leaks.map((l) => `your own ${l.season} 1st${slotOf(l.season)} (${l.holder} has it)`);
+        verdictLine = one
+          ? `${lead}, but not your own ${one.season} 1st${slotOf(one.season)}. ${endSentence(`${one.holder} has it`)}`
+          : `${lead}, but not ${gone.length > 2 ? `${list(gone.slice(0, 2))} or ${gone.length - 2} more` : gone.join(" or ")}.`;
         break;
       }
       case "ahead":
@@ -188,7 +200,9 @@ export function buildPlanCard(source: PlanRead, clock: PlanClock): PlanCard {
     stat.push(`${nth(p.futureRank, p.totalTeams)} in future picks.`);
   }
   if (build && p.heldFirsts.length > 0) {
-    stat.push(p.heldFirsts.length === 1 ? "One comes from another team, so its losses help you." : `${p.heldFirsts.length} come from other teams, so their losses help you.`);
+    // Under max points a loss moves nothing; a lower-scoring roster does (#786 design-qa).
+    const helps = p.slotBasis === "max_points" ? ["its low scoring helps you", "their low scoring helps you"] : ["its losses help you", "their losses help you"];
+    stat.push(p.heldFirsts.length === 1 ? `One comes from another team, so ${helps[0]}.` : `${p.heldFirsts.length} come from other teams, so ${helps[1]}.`);
   }
   if (category === "rebuilder" && p.keep.length) stat.push(`Young core: ${list(p.keep.map(person))}.`);
   // The room is trade capital; the sell list below is past-peak players from any room, so never "that is what you sell" ahead of an RB (QA 2026-12-15, Europa).
@@ -198,7 +212,9 @@ export function buildPlanCard(source: PlanRead, clock: PlanClock): PlanCard {
   // Move or hold.
   let move: PlanCard["move"];
   let pickSlots: string | null = null;
-  const sellTail = p.sell.length && category !== "rebuilder" && build ? ` Then sell ${list(p.sell.map(person))} for picks.` : "";
+  const sells = planSells(p);
+  // Printed only with trades closed (below), so a team built to win sells after its season, never during it.
+  const sellTail = sells.length ? ` ${build || clock.outOfRace ? "Then" : "After the season,"} sell ${list(sells.map(person))}${sellFor(p.pickFloor)}.` : "";
   const lg = clock.leagueName ? `in ${clock.leagueName.trim()}, ` : "";
   if (clock.noRead) {
     move = { kind: "hold", text: `Hold: ${lg}Sleeper settings did not load this week, so trades could not be checked.` };
@@ -212,7 +228,7 @@ export function buildPlanCard(source: PlanRead, clock: PlanClock): PlanCard {
     const reopen = clock.reopenLabel ? ` and reopen about ${clock.reopenLabel}` : "";
     // A team out of the title race has no lineup lever left this season; its picks are the stake (pick-slot line below).
     // No game this week (a bye, or the title already won): no lineup lever either (#717).
-    const lever = !build && !clock.outOfRace && !clock.noGame ? ` This week's lever is the lineup.${clock.playoffWeekStart && !clock.inBracket ? ` Playoffs start week ${clock.playoffWeekStart}.` : ""}` : "";
+    const lever = !build && !clock.outOfRace && !clock.noGame && !clock.gameStarted ? ` This week's lever is the lineup.${clock.playoffWeekStart && !clock.inBracket ? ` Playoffs start week ${clock.playoffWeekStart}.` : ""}` : "";
     // Trades closed: the picks are the plan's stake until they reopen, so name where they land (#258 AC 3).
     // A contender's own late 1st is not the story; a build, a team out of the race, or a team holding another team's 1st is.
     const picksMatter = build || p.nextFirsts.some((x) => x.from) || (clock.playoffPct != null && clock.playoffPct < 0.02) || !!clock.outOfRace;
@@ -239,7 +255,8 @@ export function buildPlanCard(source: PlanRead, clock: PlanClock): PlanCard {
     move = { ...move, text: `${move.text.replace(lever, "")} Your path: ${clock.pathLine}${had ? lever : ""}` };
   }
 
-  const rootLine = p.rootAgainst.length
+  // Rooting for a loss only moves a pick in a league that drafts by record (#786 design-qa: off under max points).
+  const rootLine = p.rootAgainst.length && p.slotBasis !== "max_points"
     ? `This week: root for ${list(p.rootAgainst)} to lose. You hold their ${p.heldFirsts.find((h) => p.rootAgainst.includes(h.from))?.season ?? ""} ${pluralize(p.rootAgainst.length, "1st")}.`
     : null;
 
@@ -248,12 +265,12 @@ export function buildPlanCard(source: PlanRead, clock: PlanClock): PlanCard {
   return {
     name: planName(category),
     chip: p.windowYear ? `${planName(category)} · window ${p.windowYear}` : planName(category),
-    means: planMeansFor({ category, season_reason: p.seasonReason, season_decided: p.seasonDecided }),
+    means: planMeansFor({ category, season_reason: p.seasonReason, season_decided: p.seasonDecided, future_capital: { rank_total: p.totalTeams } }),
     ranks: ranksLine(p),
     // A plan the season moved prints why the season decides it, never the ranks definition its ranks contradict (#615).
     definitionLine: p.seasonReason
       ? `${seasonSetLine(category, p.seasonReason, p.seasonDecided)}; ${ranksLine(p).replace(/^You are /, "you are ").replace(/\.$/, "")}.`
-      : `${planName(category)} means ${planDefinition(category)}, and ${ranksLine(p).replace(/^You are /, "you are ").replace(/\.$/, "")}.`,
+      : `${planName(category)} means ${planDefinition(category, { totalTeams: p.totalTeams })}, and ${ranksLine(p).replace(/^You are /, "you are ").replace(/\.$/, "")}.`,
     lineupNote: planLineupNoteFor(category, { outOfRace: outNow }),
     job: planJobFor(category, { outOfRace: outNow, tradesClosed: clock.tradesClosed, reopenLabel: clock.reopenLabel }),
     jobLine: planJobLine(category, { outOfRace: outNow, tradesClosed: clock.tradesClosed, reopenLabel: clock.reopenLabel }),
@@ -267,8 +284,8 @@ export function buildPlanCard(source: PlanRead, clock: PlanClock): PlanCard {
 }
 
 /** The "All six plans" line: "Tank: bottom third in both roster value and future picks (or bottom 3 in value). Collect picks and young players." */
-export function planLine(category: Parameters<typeof planName>[0]): string {
-  return `${planName(category)}: ${planDefinition(category)}. ${planJob(category)}`;
+export function planLine(category: Parameters<typeof planName>[0], opts: { totalTeams?: number | null } = {}): string {
+  return `${planName(category)}: ${planDefinition(category, opts)}. ${planJob(category)}`;
 }
 
 /** How many other leagues one sentence can name before the footer counts by plan instead. */

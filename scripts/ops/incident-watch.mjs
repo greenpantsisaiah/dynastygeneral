@@ -11,7 +11,8 @@
  * 3b. Flags a failing snapshot refresh PR or a stale real-league snapshot
  *    on main (snapshot-watch.mjs) before it turns CI red everywhere.
  * 4. Opens ONE GitHub issue per fingerprint (label `incident`), updates
- *    the counts on an open one, and reopens a closed one that recurred.
+ *    the counts on an open one, and reopens a closed one that recurred,
+ *    without the failed fix's labels, so on-call works it (recurrence.mjs).
  *    Red-tier incidents also get `interrupt` and are assigned to the owner.
  *
  * Env: PROD_URL, HEALTH_TOKEN, GH_TOKEN, GITHUB_REPOSITORY, OWNER_LOGIN,
@@ -22,7 +23,9 @@
 import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, readdirSync, readFileSync } from "node:fs";
 import { advertisedUrls, redirectFault } from "./redirect-check.mjs";
+import { requeueArgs } from "./recurrence.mjs";
 import { failedRefreshes, snapshotAgeFault } from "./snapshot-watch.mjs";
+import { skipFreshRun } from "./watch-cadence.mjs";
 
 const env = process.env;
 // The apex domain 307-redirects to www. fetch drops the Authorization header
@@ -86,7 +89,10 @@ const BAD_MARKERS = [
 ];
 
 // Max hours between clean runs before a cron counts as stopped.
-const CRON_MAX_GAP_HOURS = { "aar-notifications": 3, "weekly-brief": 24 * 8, "game-day": 24 * 8, "welcome-notice": 3 };
+// "incident-watch" is this script's own stamp (end of main): a gap over 2 hours
+// means GitHub dropped the schedule and the Vercel kick did not cover it
+// (issue #522, src/lib/ops/watch-kick.ts). "incident-watch-kick" is that kick.
+const CRON_MAX_GAP_HOURS = { "aar-notifications": 3, "weekly-brief": 24 * 8, "game-day": 24 * 8, "welcome-notice": 3, "incident-watch": 2, "incident-watch-kick": 3 };
 
 // Red tier (docs/team/INCIDENTS.md): money, trust, or every-user impact.
 const RED_CRONS = new Set(["weekly-brief", "game-day"]);
@@ -196,7 +202,7 @@ function issueBody(inc, sev) {
 }
 
 function findIssue(fp) {
-  const out = sh(["issue", "list", "--label", "incident", "--state", "all", "--search", `"incident:${fp}" in:body`, "--json", "number,state,closedAt", "--limit", "5"]);
+  const out = sh(["issue", "list", "--label", "incident", "--state", "all", "--search", `"incident:${fp}" in:body`, "--json", "number,state,closedAt,labels", "--limit", "5"]);
   const list = JSON.parse(out || "[]");
   return list.find((i) => i.state === "OPEN") ?? list[0] ?? null;
 }
@@ -241,16 +247,28 @@ function upsertIssue(inc) {
   const closedAt = Date.parse(existing.closedAt || "");
   if (Number.isFinite(closedAt) && inc.last_seen > closedAt) {
     sh(["issue", "reopen", String(existing.number)]);
-    sh(["issue", "edit", String(existing.number), "--body-file", "-"], body);
+    sh(requeueArgs(existing.number, (existing.labels ?? []).map((l) => l.name)), body);
     sh(["issue", "comment", String(existing.number), "--body", `Recurred after close: ${inc.count} occurrence(s), last ${fmtTime(inc.last_seen)}. The fix did not hold; on-call re-opens the investigation.`]);
     return { action: "reopened", sev, url: `#${existing.number}` };
   }
   return { action: "closed-no-recurrence", sev };
 }
 
+/** True when the kick ran after the watch's gap passed its limit, so it logged the gap itself. */
+function kickLoggedGap(lastWatchMs, lastKickMs, maxH) {
+  return typeof lastWatchMs === "number" && typeof lastKickMs === "number" && lastKickMs > lastWatchMs + maxH * 3_600_000;
+}
+
 async function main() {
   const log = await readLog();
   console.log(`incident log: ${log.note}`);
+  // Piggyback runs (after ci, on push to main) cover the hours GitHub drops
+  // the schedule; when the watch ran recently they exit (watch-cadence.mjs).
+  const event = env.GITHUB_EVENT_NAME || "";
+  if (skipFreshRun({ event, lastRunMs: log.cron["incident-watch"], nowMs: Date.now() })) {
+    console.log(`skip: ${event} run, the watch last ran ${fmtTime(log.cron["incident-watch"])}`);
+    return;
+  }
   const incidents = [...log.incidents];
 
   // Probes, signed out. One retry so a single network blip is not an incident.
@@ -270,7 +288,18 @@ async function main() {
     const last = log.cron[name];
     if (typeof last === "number" && Date.now() - last > maxH * 3_600_000) {
       const now = Date.now();
-      incidents.push({ fingerprint: fnv1a(`cron-stale|${name}`), source: "cron", key: name, message: `cron ${name} has not finished cleanly since ${fmtTime(last)} (allowed gap ${maxH}h)`, context: "{}", count: 1, first_seen: last, last_seen: now, commit: "" });
+      // One fault, one issue (#944, #945): the Vercel kick logs its own
+      // `[incident-watch:gap]` (with why it could not restart the watch) on
+      // any run after the gap passed 2 hours. When it did, that logged
+      // incident is the report; a second heartbeat issue is noise.
+      if (name === "incident-watch" && kickLoggedGap(last, log.cron["incident-watch-kick"], maxH)) {
+        console.log(`cron ${name}: last ok ${fmtTime(last)} (gap reported by the kick)`);
+        continue;
+      }
+      const message = name === "incident-watch"
+        ? `[incident-watch:gap] the incident watch last ran ${fmtTime(last)} (allowed gap ${maxH}h): detection was off in between. Check the Vercel cron /api/cron/incident-watch and GH_WATCH_TOKEN.`
+        : `cron ${name} has not finished cleanly since ${fmtTime(last)} (allowed gap ${maxH}h)`;
+      incidents.push({ fingerprint: fnv1a(`cron-stale|${name}`), source: "cron", key: name, message, context: "{}", count: 1, first_seen: last, last_seen: now, commit: "" });
     }
     console.log(`cron ${name}: last ok ${typeof last === "number" ? fmtTime(last) : "never stamped"}`);
   }
@@ -287,6 +316,10 @@ async function main() {
     console.log(`email approvals unreachable: ${err?.message ?? err}`);
   }
   for (const a of approvals) {
+    if (a.standing_down) {
+      console.log(`email ${a.email}: off until the regular season (${a.standing_down}), no notice due`);
+      continue;
+    }
     console.log(`email ${a.email}: deployed ${a.deployed}, send ${a.slot}, notice ${a.notice_sent ? "sent" : "missing"}${a.held ? ", HELD" : ""}${a.alert ? " (ALERT)" : ""}`);
     if (!a.alert) continue;
     const now = Date.now();
@@ -459,6 +492,19 @@ async function main() {
   const summary = `${incidents.length} incident(s) in the last ${WINDOW_HOURS}h window.\n${lines.join("\n")}`;
   console.log(summary);
   if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, `## Incident watch\n\n${log.note}\n\n${summary}\n`);
+  await stampRun();
+}
+
+// The watch's own heartbeat (issue #522): the Vercel kick dedupes on it and
+// the next run flags a gap over 2 hours. A dry run does not count as a run.
+async function stampRun() {
+  if (DRY || !HEALTH_TOKEN) return;
+  try {
+    const res = await fetchT(`${PROD_URL}/api/ops/incidents`, { method: "POST", headers: { authorization: `Bearer ${HEALTH_TOKEN}` } });
+    console.log(`watch heartbeat: ${res.ok ? "stamped" : `POST /api/ops/incidents returned ${res.status}`}`);
+  } catch (err) {
+    console.log(`watch heartbeat not stamped: ${err?.message ?? err}`);
+  }
 }
 
 main().catch((err) => {

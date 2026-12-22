@@ -47,7 +47,10 @@ export function ScoutUsernameForm({ submitLabel, hash }: { submitLabel: string; 
   }
 
   return (
-    <form noValidate onSubmit={onSubmit} onFocus={onStart} onInput={() => setProblem(null)} className="mt-6 max-w-md">
+    // action + method: a tap before this script loads (about 2 s on a slow phone in an
+    // in-app browser) still opens the league through /api/scout-go, not a reload.
+    <form noValidate action="/api/scout-go" method="get" onSubmit={onSubmit} onFocus={onStart} onInput={() => setProblem(null)} className="mt-6 max-w-md">
+      {hash ? <input type="hidden" name="at" value={hash} /> : null}
       <label className="block">
         <span className="sr-only">Sleeper username</span>
         <input

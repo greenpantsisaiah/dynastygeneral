@@ -161,3 +161,23 @@ export function validateRegistry(
   }
   return problems;
 }
+
+/** Days before expiry at which CI starts warning (#266): a month's notice before a flag turns every PR red. */
+export const EXPIRY_WARN_DAYS = 30;
+
+/**
+ * Flags that expire within `days` of `today` (both YYYY-MM-DD), soonest
+ * first. Already expired flags are `validateRegistry`'s failure, not a
+ * warning, so they are left out here.
+ */
+export function flagsNearExpiry(
+  registry: FlagRegistry,
+  today: string,
+  days: number = EXPIRY_WARN_DAYS,
+): { key: string; expires: string; daysLeft: number }[] {
+  const t = Date.parse(`${today}T00:00:00Z`);
+  return Object.entries(registry)
+    .map(([key, def]) => ({ key, expires: def.expires, daysLeft: Math.round((Date.parse(`${def.expires}T00:00:00Z`) - t) / 86_400_000) }))
+    .filter((f) => Number.isFinite(f.daysLeft) && f.daysLeft >= 0 && f.daysLeft <= days)
+    .sort((a, b) => a.daysLeft - b.daysLeft);
+}

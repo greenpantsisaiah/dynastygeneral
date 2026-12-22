@@ -102,9 +102,18 @@ export type InflectionResolution = {
   story_a_label: string; // e.g., "Continued bellcow"
   story_b_label: string; // e.g., "Cliff"
   // Heuristic probabilities (Phase 1). Phase 2 will replace with fitted
-  // logistic-regression posteriors. Always sum to 1.0 (rounded).
-  p_story_a: number;
-  p_story_b: number;
+  // logistic-regression posteriors. Always sum to 1.0 (rounded). Null on a
+  // rookie whose season is decided (no games left): the outcome is a fact
+  // the card states in words, never odds (#797), so no surface or Coach
+  // can print one.
+  p_story_a: number | null;
+  p_story_b: number | null;
+  // True on a rookie card whose season is decided (`productionSplit`
+  // decided). The read is `in_season_read.current_read`, in words.
+  season_decided?: boolean;
+  // True on a rookie card that can still reach 3 games but is short at his
+  // pace: no odds, the card states what he needs (`seasonShortRead`).
+  season_short?: boolean;
   // Calibration honesty fields. Tells the user how confident we are in
   // the bifurcation itself, not just the call.
   confidence_summary: {
@@ -197,6 +206,21 @@ export type InflectionInputs = {
     years_exp: number | null;
     is_rookie: boolean;
   }>;
+  // The NFL room from Sleeper's depth charts (same team, same position,
+  // every player with a depth slot, rostered in this league or not). The
+  // rookie card counts established players ahead of him from this, so one
+  // rookie reads one room in every league (#797). Absent = fall back to
+  // same_team_same_position.
+  nfl_room?: Array<{
+    player_id: string;
+    years_exp: number | null;
+    depth_chart_order?: number | null;
+    injury_status?: string | null;
+    status?: string | null;
+  }> | null;
+  // His own slot on that depth chart; the room counts only players ahead of
+  // him (lower order) who can play (design-qa on #933). Null when unlisted.
+  nfl_depth_order?: number | null;
   // Draft pick number (overall, 1-262) when available. Surfaces draft
   // capital for rookies.
   draft_pick_overall: number | null;
@@ -219,8 +243,11 @@ export type InflectionInputs = {
     // points a game of the last rostered starter, and which one that is.
     line_ppg?: number | null;
     line_slots?: number | null;
-    // Regular-season games he has left (gamesLeftThisSeason).
+    // Regular-season games he has left (gamesLeftThisSeason), a rate.
     games_left?: number | null;
+    // Regular-season weeks he can still play (weeksLeftThisSeason); decides
+    // whether 3 games are still reachable.
+    weeks_left?: number | null;
   } | null;
   // Compounding-news count (RB-specific signal we already extract). Used
   // as a partial proxy for "new role uncertainty." More-developed

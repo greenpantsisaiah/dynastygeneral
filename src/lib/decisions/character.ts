@@ -22,6 +22,9 @@ import { classifyRosterPosture, rosterValueRank } from "@/lib/strategy/posture/d
 import { planName } from "@/lib/strategy/posture/plan";
 import { roomCalls, type TeamBuild } from "@/lib/strategy/build/bands";
 import { fmtPct, printedPct } from "@/lib/email/trade-desk/league-week";
+import { gameChancePhrase } from "@/lib/strategy/verdict/format-odds";
+import { BEFORE_GAMES } from "@/lib/strategy/verdict/playoff-path";
+import { hasStarted, scoreWords, type GameClock } from "@/lib/decisions/game-clock";
 import type { LeagueKind } from "@/lib/email/trade-desk/model";
 import { managerLabel } from "@/lib/coach/league-identity";
 import { isContending, titleRace, type TitleRace } from "@/lib/strategy/verdict/title-race";
@@ -62,6 +65,8 @@ export interface LeagueCharacter {
      * the team has no game this week (out, champion).
      */
     game: { line: string; win_pct: number | null } | null;
+    /** Set once this week's game is played (`settleLeague`): the chance it carried before, for the tile order only. */
+    decided?: { title_pct: number | null };
   } | null;
 }
 
@@ -345,13 +350,15 @@ export interface TeamTile {
   move?: string | null;
   /** Probabilities 0..1 with display text from `fmtPct`. */
   playoff: { pct: number; label: string } | null;
+  /** Printed playoff change since the results week (`playoffDelta`), set by `withPlayoffChange` (#657). */
+  playoffChange?: { delta: number; week: number } | null;
   /**
    * In a fantasy playoff week: the tile is a bracket read. Playoff odds are
    * gone (the field is set), title odds show only on the title path, and the
    * sentence carries the record and where the team sits (#324).
    */
   inBracket?: boolean;
-  /** This week's bracket game, with the chance to win it when known ("Playoffs, round 1 vs X: win and you advance. 80% to win this game."). */
+  /** This week's bracket game, with the chance to win it when known ("Playoffs, round 1 vs X: win and you advance. 80% to win this game by season strength."). */
   game?: string | null;
   title: { pct: number; label: string } | null;
   best: RoomRead | null;
@@ -386,12 +393,16 @@ export interface TeamTile {
 
 const KIND_CHIP: Record<LeagueKind, string> = { dynasty: "Dynasty", keeper: "Keeper", redraft: "Redraft", best_ball: "Best ball" };
 
-/** "Playoffs, round 1 vs X: win and you advance. 80% to win this game." The game line is `playoffStatusLine`'s; the chance prints through `fmtPct`. */
-function gameLine(g: { line: string; win_pct: number | null }): string {
-  return g.win_pct != null ? `${g.line} ${fmtPct(g.win_pct)} to win this game.` : g.line;
+/** "Playoffs, round 1 vs X: win and you advance. 80% to win this game by season strength." The game line is `playoffStatusLine`'s; the chance prints through `fmtPct`. Once the game starts the clock replaces the chance (#979). */
+function gameLine(g: { line: string; win_pct: number | null }, clock?: GameClock | null): string {
+  if (clock && hasStarted(clock)) {
+    const score = scoreWords(clock);
+    return `${g.line} ${clock.state === "final" ? "Played" : "In progress"}${score ? `: ${score}` : ""}.${g.win_pct != null ? ` The title chance below is ${BEFORE_GAMES}.` : ""}`;
+  }
+  return g.win_pct != null ? `${g.line} ${gameChancePhrase(g.win_pct, { style: "symbol" }).replace(/^./, (c) => c.toUpperCase())}.` : g.line;
 }
 
-export function teamTile(leagueId: string, leagueName: string, c: LeagueCharacter): TeamTile | null {
+export function teamTile(leagueId: string, leagueName: string, c: LeagueCharacter, clock?: GameClock | null): TeamTile | null {
   const me = c.me;
   if (!me && !c.strongest && !c.posture && !c.bracket) return null;
   const bracketTitle = !me && c.bracket?.title_pct != null ? c.bracket.title_pct : null;
@@ -407,7 +418,7 @@ export function teamTile(leagueId: string, leagueName: string, c: LeagueCharacte
     move: null,
     playoff: me ? pct(me.playoff_pct) : null,
     inBracket: !me && !!c.bracket,
-    game: !me && c.bracket?.game ? gameLine(c.bracket.game) : null,
+    game: !me && c.bracket?.game ? gameLine(c.bracket.game, c.bracket.kind === "bye" || c.bracket.decided ? null : clock) : null,
     title: me ? pct(me.title_pct) : bracketTitle != null ? pct(bracketTitle) : null,
     best: c.strongest,
     thinnest: c.weakest,
@@ -428,7 +439,7 @@ export function teamTile(leagueId: string, leagueName: string, c: LeagueCharacte
             race: titleRace(me.title_pct, r.title_pct),
           }
         : null,
-    order: me?.title_pct ?? bracketTitle ?? -1,
+    order: me?.title_pct ?? bracketTitle ?? c.bracket?.decided?.title_pct ?? -1,
   };
 }
 
@@ -445,4 +456,43 @@ export function attachFirstMove(
     .filter((i) => i.kind === "trade" && i.league_id === tile.leagueId)
     .sort((a, b) => b.priority - a.priority)[0];
   return { ...tile, move: args.lineupMove ?? trade?.title ?? null };
+}
+
+/** A league's change in its printed playoff chance since the results week (`playoffDelta`). */
+export type PlayoffChange = { delta: number; now: number; week: number };
+
+/**
+ * The tile's "Playoffs ▲5 wk 13" (#657). Set only when the change is for the
+ * same printed chance the tile shows, so the arrow never disagrees with the
+ * number beside it; nothing when the chance is 0% both weeks.
+ */
+export function withPlayoffChange(t: TeamTile, change: PlayoffChange | null | undefined): TeamTile {
+  if (!t.playoff || !change || t.inBracket) return t;
+  if (printedPct(t.playoff.pct) !== printedPct(change.now)) return t;
+  // No move prints nothing, as in the week table (design-qa on #894).
+  if (change.delta === 0) return t;
+  return { ...t, playoffChange: { delta: change.delta, week: change.week } };
+}
+
+
+/**
+ * /home's team tiles, best order first: one builder for the page and the
+ * offline render, so a screenshot and the test read the same tiles (#657).
+ */
+export function homeTeamTiles(
+  leagues: ReadonlyArray<{ leagueId: string; leagueName: string; character?: LeagueCharacter | null }>,
+  args: {
+    items: ReadonlyArray<{ kind: string; league_id: string | null; title: string; priority: number }>;
+    firstMoves?: Record<string, string | null> | null;
+    playoffChanges?: Record<string, PlayoffChange | null>;
+    /** Each league's game against the clock (`gameClockFor`). */
+    clockOf?: (leagueId: string) => GameClock;
+  },
+): TeamTile[] {
+  return leagues
+    .flatMap((l) => {
+      const t = l.character ? teamTile(l.leagueId, l.leagueName, l.character, args.clockOf?.(l.leagueId)) : null;
+      return t ? [attachFirstMove(withPlayoffChange(t, args.playoffChanges?.[l.leagueId]), { lineupMove: args.firstMoves?.[l.leagueId] ?? null, items: args.items })] : [];
+    })
+    .sort((a, b) => b.order - a.order);
 }

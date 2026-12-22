@@ -186,7 +186,7 @@ async function main() {
   });
   check("an injured starter fires a claim for a healthy, rostered-on-a-team FA", claims.length === 1 && claims[0].add.name === "Good FA" && claims[0].reasonKind === "stash", JSON.stringify(claims[0]?.add));
   check("the drop is the lowest-value bench player there", claims[0]?.drop?.name === "Backup QB" && claims[0]?.gain === 7);
-  check("an IR starter with healthy cover reads as a value stash, not a hole", claims[0]?.reason === "Star QB is on IR, but you still have 1 healthy QB for 1 starting spot, so Good FA is a value stash, not a lineup fix.", claims[0]?.reason);
+  check("an IR starter with healthy cover reads as bench depth, not a hole (no age on file: never a stash, #983)", claims[0]?.reason === "Star QB is on IR, but you still have 1 healthy QB for 1 starting spot, so Good FA is bench depth, not a lineup fix.", claims[0]?.reason);
   const none = waiverClaims({
     leagueId: "L1", leagueName: "Lg", settings: {}, myPlayerIds: ["q2", "w1"], reserveIds: [], taxiIds: [], starterReqs: { QB: 1 }, startable: { QB: 1 },
     available: [facts.get("fa3")!], facts: (id) => facts.get(id), valueOf: (id) => vals[id],
@@ -212,14 +212,14 @@ async function main() {
   check("no healthy TE fires an empty-slot claim, even for a low-value TE", te.length === 1 && te[0].reasonKind === "empty_slot" && te[0].add.name === "Waiver TE", JSON.stringify(te[0]));
   check("the empty-slot reason names both hurt TEs", te[0]?.reason === "No healthy TE to start: Brock Bowers (Out) and Backup TE (IR) can't start.", te[0]?.reason);
   check("the drop comes from the bench at any position, never the hurt TE", te[0]?.drop?.name === "Deep RB", te[0]?.drop?.name);
-  check("the drop says why, and names the close second", /lowest-value player on your .+ bench/.test(te[0]?.dropWhy ?? "") && te[0]?.dropAlt?.name === "Bench RB", JSON.stringify([te[0]?.dropWhy, te[0]?.dropAlt]));
+  check("the drop says why, and names the close second", /is your lowest-value bench player in [^.]+\./.test(te[0]?.dropWhy ?? "") && te[0]?.dropAlt?.name === "Bench RB", JSON.stringify([te[0]?.dropWhy, te[0]?.dropAlt]));
   // 2026-12-02 Send now: the same lowest bench player in two leagues rendered one
   // sentence twice, and a 0-value drop read "0 value points"; both blocked briefs.
   const twin = (name: string) => waiverClaims({
     leagueId: name, leagueName: name, settings: {}, myPlayerIds: ["t1", "t2", "r1", "r2", "r3", "w2"], reserveIds: [], taxiIds: [],
     starterReqs: { RB: 1, WR: 1, TE: 1 }, startable: { RB: 1, WR: 1, TE: 1 }, available: [tf.get("fte")!], facts: (id) => tf.get(id), valueOf: (id) => (id === "r3" ? 0.2 : tv[id]),
   })[0]?.dropWhy ?? "";
-  check("the same drop in two leagues reads as two different sentences", twin("Europa") !== twin("Dynasty Disasters") && twin("Europa").includes("your Europa bench"), twin("Europa"));
+  check("the same drop in two leagues reads as two different sentences", twin("Europa") !== twin("Dynasty Disasters") && twin("Europa").includes("lowest-value bench player in Europa."), twin("Europa"));
   check("a drop worth under 1 never reads as 0 value points", twin("Europa").includes("under 1 value point") && !/\b0 value points\b/.test(twin("Europa")), twin("Europa"));
   const open = waiverClaims({
     leagueId: "L2", leagueName: "12 Man.", settings: {}, myPlayerIds: ["t1", "t2", "r1", "r2", "r3", "w2"], reserveIds: [], taxiIds: [],
@@ -375,7 +375,7 @@ async function main() {
     // design-qa round 2 on #317.
     const lb = (t: string) => t.slice(t.indexOf(`WEEK ${wk}, CHECKED`), t.indexOf("WORTH CLAIMING") > 0 ? t.indexOf("WORTH CLAIMING") : undefined);
     // The send day comes from GAME_DAY_CRON (Saturday since 2026-12-05); the Friday Hold notice is never named.
-    check("look-back names the game-day send day, never the notice day", !/Friday's game-day|Sunday's game-day/.test(brief.text) && (dm.leagues.some((l) => l.lookBack?.checked?.length) || /Grading starts with Saturday's game-day email/.test(brief.text)));
+    check("look-back names the game-day send day, never the notice day", !/Friday's game-day|Sunday's game-day/.test(brief.text) && (dm.leagues.some((l) => l.lookBack?.checked?.length) || /The next ones come with Saturday's game-day email/.test(brief.text)));
     check("look-back copy never says 'we' for the model", !/\b(we|We|us|our|ours)\b/.test(lb(brief.text)), (lb(brief.text).match(/[^.]*\b(we|We|us|our|ours)\b[^.]*\./) ?? [""])[0]);
     check("QA flags a removed section that comes back", approvedSections(dm, brief.html + "Lineups in hindsight").some((x) => /removed section is back/.test(x)));
     const graded = dm.leagues.some((l) => (l.lookBack?.checked ?? []).length > 0);
@@ -383,7 +383,7 @@ async function main() {
     const claimLine = dm.claims?.length ? `${dm.claims.length === 1 ? "1 claim" : `${dm.claims.length} claims`} worth making: add ${dm.claims[0].add.name}` : null;
     if (claimLine && dm.cards.length === 0) check("the hero names the first claim, like the subject", brief.text.includes(claimLine) && brief.subject.includes(dm.claims![0].add.name), brief.subject);
     for (const c of dm.claims ?? []) {
-      if (c.reasonKind === "stash") check(`${c.leagueName}: an out starter with healthy cover is a stash, not a hole`, /still have \d+ healthy [A-Z]+s? for \d+ starting spots?, so .+ is a value stash, not a lineup fix\.$/.test(c.reason), c.reason);
+      if (c.reasonKind === "stash") check(`${c.leagueName}: an out starter with healthy cover is a stash or bench depth, not a hole`, /still have \d+ healthy [A-Z]+s? for \d+ starting spots?, so .+ is (a stash|bench depth), not a lineup fix\.$/.test(c.reason), c.reason);
       // #626: who starts is the lineup engine's call, so a claim reason never names a healthy
       // rostered player as a starter (Dynasty Disasters, Dec 12: "Woody Marks and Mike Washington Jr.
       // start at RB either way" beside "Start Woody Marks for Tank Bigsby" and Strange over Washington Jr.).
@@ -401,7 +401,7 @@ async function main() {
     const { rankedOutLine } = await import("../src/lib/email/trade-desk/waivers");
     const eqLine = rankedOutLine({ leagueName: "A", add: { name: "X Y", value: 10 } as never, drop: null, position: "WR", gain: 5 }, [{ leagueName: "12 Man.", add: { name: "Greg Dulcich" } as never, gain: 5 }]);
     const kindLine = rankedOutLine({ leagueName: "Imaginary Football", add: { name: "Baker Mayfield", value: 12 } as never, drop: null, position: "QB", gain: 5, reasonKind: "thin" }, [{ leagueName: "Europa", add: { name: "Pat Freiermuth" } as never, gain: 4, reasonKind: "stash" }]);
-    check("#739: a larger gain cut by claim kind says the kind, never \"same size\"", !/same size/.test(kindLine) && /more than the 4-point gain from Pat Freiermuth in Europa, but the brief caps its claims and puts a stash for a hurt starter ahead of a room upgrade\.$/.test(kindLine), kindLine);
+    check("#739: a larger gain cut by claim kind says the kind, never \"same size\"", !/same size/.test(kindLine) && /more than the 4-point gain from Pat Freiermuth in Europa, but the brief caps its claims and puts cover for a hurt starter ahead of a room upgrade\.$/.test(kindLine), kindLine);
     check("#643: an equal-gain ranked-out line reads as a gain", /same size first, Greg Dulcich in 12 Man\. \(5-point gain\)\.$/.test(eqLine) && !/first \(5 value points\)/.test(eqLine), eqLine);
     // #647: an injured player who is the key injury on several rows prints once, and outlook moves lead.
     const shiftRows = allShifts(dm, Number.POSITIVE_INFINITY);
@@ -420,6 +420,13 @@ async function main() {
     const headline = shiftsHeadline(shiftRows, dm);
     check("#647/OR20: the shifts headline lists no injury and names no injured player", !/Key injur/.test(headline) && ![...repeated].some((p) => headline.includes(p)) && !shiftRows.some((r) => r.injury && headline.includes(r.injury.player)) && statusRecital(headline) === null, headline);
     const shown = allShifts(dm);
+    // #196 design QA: inside each outlook group, a row with a move for you is never cut while a row
+    // without one is shown (12 Man. no-move rows cut Texas Mustangs' "Offer Tyler Allgeier for Dak Prescott").
+    const { forYou } = await import("../src/lib/email/trade-desk/render");
+    const group = (r: { from?: unknown; to?: unknown }) => !!(r.from && r.to);
+    const cut = shiftRows.slice(shown.length);
+    const wrongCut = cut.filter((r) => forYou(r, dm) !== null && shown.some((x) => group(x) === group(r) && forYou(x, dm) === null));
+    check("#196: a shift row with a move is never cut for a no-move row in its outlook group", wrongCut.length === 0, wrongCut.map((r) => `${r.league}: ${r.manager} ${r.why}`).join(" | "));
     const firstSaid = new Map<string, number>();
     shown.forEach((r, i) => { if (r.repeatedInjury && r.why.includes(`${r.repeatedInjury.player} is `)) firstSaid.set(r.repeatedInjury.player, (firstSaid.get(r.repeatedInjury.player) ?? 0) + 1); });
     check("#647/OR20: a repeated injury prints once, inside a shown row", [...repeated].every((p) => (firstSaid.get(p) ?? 0) <= 1), JSON.stringify([...firstSaid]));

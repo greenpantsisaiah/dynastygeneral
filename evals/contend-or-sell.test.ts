@@ -130,12 +130,12 @@ const rp = replacementPpg(byWeek, 1, ["bench1"], 3, null);
 check("replacement ppg reads bench points", rp.ppg === 7.5, JSON.stringify(rp));
 
 console.log("\n── decay reads the canonical age curve ──");
-const old = offseasonValueDecay({ value: 40, position: "WR", age: 33 });
+const old = offseasonValueDecay({ value: 40, position: "WR", age: 33, years: 0.75 });
 const expect = 40 * (1 - ageRetention("WR", 33.75) / ageRetention("WR", 33));
 check("33yo WR loses value by August", old.value_lost > 0 && near(old.value_lost, expect, 1e-9));
-const kid = offseasonValueDecay({ value: 60, position: "WR", age: 23 });
+const kid = offseasonValueDecay({ value: 60, position: "WR", age: 23, years: 0.75 });
 check("23yo WR does not decay", kid.value_lost <= 0);
-check("unknown age is no change", offseasonValueDecay({ value: 30, position: "RB", age: null }).value_lost === 0);
+check("unknown age is no change", offseasonValueDecay({ value: 30, position: "RB", age: null, years: 0.75 }).value_lost === 0);
 
 console.log("\n── buyers ──");
 const buyers = rankBuyers({
@@ -147,12 +147,12 @@ const buyers = rankBuyers({
     { roster_id: 1, label: "me", title_pct: 0.02, playoff_pct: 0.1, startable_at_pos: 0, starters_at_pos: 3 },
     { roster_id: 2, label: "deep contender", title_pct: 0.3, playoff_pct: 0.9, startable_at_pos: 6, starters_at_pos: 3 },
     { roster_id: 3, label: "thin contender", title_pct: 0.25, playoff_pct: 0.85, startable_at_pos: 2, starters_at_pos: 3 },
-    { roster_id: 4, label: "thin rebuilder", title_pct: 0.01, playoff_pct: 0.05, startable_at_pos: 1, starters_at_pos: 3 },
+    { roster_id: 4, label: "thin rebuilder", title_pct: 0, playoff_pct: 0.01, startable_at_pos: 1, starters_at_pos: 3 },
   ],
 });
 check("seller excluded", buyers.every((x) => x.roster_id !== 1));
 check("thin contender ranks first", buyers[0].roster_id === 3, buyers.map((x) => x.label).join(", "));
-check("rebuilder ranks last", buyers[buyers.length - 1].roster_id === 4);
+check("a team out of the playoffs ranks last, even with the bigger hole", buyers[buyers.length - 1].roster_id === 4);
 
 console.log("\n── a contending seller never sells to its title rival (#274) ──");
 // The Final Countdown shape: the seller is 4th at 13.6% in a 12-team league
@@ -168,7 +168,8 @@ const race = [
 const contenderBuyers = rankBuyers({ position: "RB", sellerRosterId: 3, seller: { title_pct: 0.136, teams: 12 }, rosters: race });
 const ahead = new Set([10, 12, 9]);
 check("no team ahead of a contending seller is a buyer", contenderBuyers.every((b) => !ahead.has(b.roster_id)), contenderBuyers.map((b) => b.label).join(", "));
-check("teams behind it still are", contenderBuyers.map((b) => b.roster_id).join(",") === "6,5", contenderBuyers.map((b) => b.label).join(", "));
+// Both are under an average team's share, so the bigger hole leads (#196: need first, then title chance).
+check("teams behind it still are, the bigger hole first", contenderBuyers.map((b) => b.roster_id).join(",") === "5,6", contenderBuyers.map((b) => b.label).join(", "));
 const leaderBuyers = rankBuyers({
   position: "RB",
   sellerRosterId: 10,
@@ -204,6 +205,8 @@ const vArgs: Parameters<typeof buildContendOrSellVerdict>[0] = {
   rosterId: 8,
   sims: 3000,
   seed: 3,
+  // A fixed clock (late November, about 0.73 years to August 20): the composer has no fallback clock (#908).
+  now: new Date("2026-11-25T18:00:00Z"),
   players: [
     { player_id: "old", name: "Old WR", position: "WR", age: 33, value: 35, ppg_started: 16, weeks_started: 9, replacement_ppg: 8 },
     { player_id: "young", name: "Young WR", position: "WR", age: 23, value: 80, ppg_started: 18, weeks_started: 10, replacement_ppg: 8 },
@@ -219,7 +222,8 @@ if (v.ok) {
   check("young player is never in the sell package", !V.package.player_ids.includes("young"));
   check("old WR is in the sell package", V.package.player_ids.includes("old"));
   check("selling starters lowers title odds", V.package.title_delta < 0);
-  check("buyers carry simulated title odds", V.candidates[0].buyers.every((b) => b.title_pct > 0 || b.roster_id <= 3));
+  // The buyer rows came in at 0% / 0%; every named buyer must carry the simulator's odds instead.
+  check("buyers carry simulated odds", V.candidates[0].buyers.every((b) => b.playoff_pct > 0), V.candidates[0].buyers.map((b) => `${b.label} ${b.playoff_pct}`).join("; "));
   check("contender premium is labelled unknown", V.contender_premium.value === 0 && V.contender_premium.status === "unknown");
   check("three voices on the panel", V.panel.voices.length === 3);
   check("every cited prediction type is registered", V.provenance.prediction_types.every((id) => predictionType(id) !== undefined), V.provenance.prediction_types.filter((id) => !predictionType(id)).join(","));
@@ -279,7 +283,7 @@ console.log("\n── redraft: this season only, no offseason value (design QA o
     check("redraft: no voice leans sell", R.panel.voices.every((x) => STANCE_SCORE[x.stance] >= 0), R.panel.voices.map((x) => x.stance).join(","));
     const text = R.panel.voices.map((x) => x.line).join(" ");
     check("redraft: no offseason / August / value-drop copy", !/offseason|August|value drop|value point|loses value|next season to build/.test(text.replace("no next season", "")), text);
-    check("redraft: no decay prediction type cited", !R.provenance.prediction_types.includes("offseason_value_decay@v1"));
+    check("redraft: no decay prediction type cited", !R.provenance.prediction_types.includes("offseason_value_decay@v2"));
     check("redraft: same odds as the dynasty run (season sim unchanged)", v.ok && near(R.odds.title_pct, v.verdict.odds.title_pct, 1e-9));
   }
   const dyn = buildContendOrSellVerdict({ ...vArgs, leagueType: "dynasty" });

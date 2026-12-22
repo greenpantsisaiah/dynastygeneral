@@ -156,7 +156,8 @@ export function TeamIdentityPanel({
         </div>
       )}
 
-      {/* Forward projection */}
+      {/* Forward projection: hidden when no starter was priced (rank 0, #965). */}
+      {data.forward.lineup_talent_rank > 0 && (
       <div className="border-t border-border-soft px-5 py-4">
         <div className="flex items-baseline justify-between gap-2">
           <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-muted-2">
@@ -188,6 +189,7 @@ export function TeamIdentityPanel({
           </div>
         )}
       </div>
+      )}
     </section>
   );
 }

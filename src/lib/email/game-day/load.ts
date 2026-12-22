@@ -5,16 +5,19 @@
  * never silently dropped.
  */
 
-import { getLeagueUsers, getLeaguesForUser, getLosersBracket, getMatchups, getRosters, getUserByUsername, getWinnersBracket } from "@/lib/sleeper";
+import { getLeagueUsers, getLeaguesForUser, getRosters, getUserByUsername } from "@/lib/sleeper";
 import { isRosterOwnedBy } from "@/lib/sleeper/roster-identity";
 import { playoffStatus } from "@/lib/sleeper/playoff-status";
 import { loadPlayoffOdds, teamPlayoffOdds } from "@/lib/strategy/verdict/playoff-odds";
 import { fetchSeasonMatchups, loadSimPlayers, playoffSettings } from "@/lib/strategy/verdict/load";
+import { loadLiveBrackets } from "@/lib/strategy/verdict/live-bracket";
 import { buildLeagueLineup, type FreeAgentCandidate, type LeagueLineup, type LineupPanel, type PlayoffTeamOdds } from "./lineup";
 import { resolveDraftState } from "@/lib/sleeper/draft-state";
 import { buildLeagueContext } from "@/lib/engine/league-context";
 import { loadWaiverPool } from "@/lib/email/trade-desk/waiver-pool";
-import { fetchWeekPoints, fetchWeekProjections, RECENT_WEEKS } from "@/lib/players/recent-production";
+import { recOf } from "@/lib/players/league-scoring";
+import { fetchWeekPoints, fetchWeekProjections, loadProjectedReader, RECENT_WEEKS, type ProjectedWeeks } from "@/lib/players/recent-production";
+import { getHardStarterReqs } from "@/lib/engine/roster-fit";
 import { fetchNflSchedule, type WeekSchedule } from "./schedule";
 import { tradeWindow } from "@/lib/strategy/verdict/trade-window";
 import { buildFormatRulesFromSnapshot } from "@/lib/engine/llm-contract";
@@ -59,7 +62,7 @@ export async function loadLineupPanel(args: {
     const name = lg.name.trim();
     userNames.add(name);
     try {
-      const [rosters, users, matchupsByWeek] = await Promise.all([getRosters(lg.league_id), getLeagueUsers(lg.league_id), fetchSeasonMatchups(lg)]);
+      const [rosters, users, matchupsByWeek] = await Promise.all([getRosters(lg.league_id), getLeagueUsers(lg.league_id), fetchSeasonMatchups(lg, args.week)]);
       for (const n of leagueUserNames(users)) userNames.add(n);
       const myRoster = rosters.find((r) => isRosterOwnedBy(r, su.user_id));
       rosterStates.push({
@@ -84,9 +87,7 @@ export async function loadLineupPanel(args: {
       let playoffOdds: PlayoffTeamOdds | null = null;
       if (args.week >= ps.playoffWeekStart) {
         const mine = rosters.find((r) => isRosterOwnedBy(r, su.user_id));
-        const [winners, losers, weekRows] = await Promise.all([getWinnersBracket(lg.league_id), getLosersBracket(lg.league_id), getMatchups(lg.league_id, args.week)]);
-        // fetchSeasonMatchups stops at the regular season; this week's lineups live in the playoff week's rows.
-        matchupsByWeek[args.week] = weekRows;
+        const { winners, losers } = await loadLiveBrackets({ league: lg, nflWeek: args.week, rosters, matchupsByWeek, now: args.now });
         playoff = mine
           ? playoffStatus({
               week: args.week,
@@ -107,25 +108,44 @@ export async function loadLineupPanel(args: {
       // pool, so the email and the lineup page agree on the pickup. A failed
       // read names no free agent; the move still says "a free agent".
       let freeAgents: FreeAgentCandidate[] | undefined;
-      // Free agents' recent production (Sleeper weekly stats, this league's reception points): only a player
+      // The scoring value seam, so a full roster's add names the brief's drop (#837).
+      let playerValue: ((id: string) => number | undefined) | undefined;
+      let starterReqs: ReturnType<typeof getHardStarterReqs> | undefined;
+      let projectedOf: ((id: string) => ProjectedWeeks | null) | undefined;
+      // Free agents' recent production (Sleeper weekly stats, scored with this league's scoring): only a player
       // with a role is named (design-qa on #332). A failed fetch is an unknown week, not a zero.
-      const rec = Number((lg.scoring_settings as Record<string, unknown> | undefined)?.rec ?? 0);
+      // One scale with the season rate (league matchup points): Sleeper's lines scored with this league's
+      // own scoring_settings (leagueStatPoints), not a default points field (Isaiah, 777., 2026-12-20).
+      const scoring = lg.scoring_settings as Record<string, unknown> | undefined;
+      // The drop gate's "will he play" read keeps reception points only (a 1-point threshold, scale-free).
+      const rec = recOf(scoring);
       const statsByWeek = new Map<number, Map<string, number>>();
-      for (let w = args.week - 1; w >= Math.max(1, args.week - RECENT_WEEKS); w--) statsByWeek.set(w, await fetchWeekPoints(args.season, w, rec));
+      for (let w = args.week - 1; w >= Math.max(1, args.week - RECENT_WEEKS); w--) statsByWeek.set(w, await fetchWeekPoints(args.season, w, scoring));
       // Sleeper's projection for this week feeds the start/sit math (PROJ_BLEND, backtest PR #467). An empty
       // or short map leaves the season rate alone; fetchWeekProjections logs the failed read.
-      const projections = await fetchWeekProjections(args.season, args.week, rec);
+      const projections = await fetchWeekProjections(args.season, args.week, scoring);
       try {
         const draftState = await resolveDraftState(lg.league_id, su.user_id);
         const ctx = await buildLeagueContext({ league: lg, rosters, users, draftState, mySleeperUserId: su.user_id });
         const tw = tradeWindow(buildFormatRulesFromSnapshot(ctx.snapshot), args.week);
         tradeStates.push({ leagueId: lg.league_id, leagueName: name, open: tw.open, deadlineWeek: tw.deadline_week });
-        freeAgents = (await loadWaiverPool({ available: ctx.pricedPool.available, valueOf: (id) => ctx.pricedPool.playerValuesById[id] })).pool;
+        playerValue = (id) => ctx.pricedPool.playerValuesById[id];
+        // The drop order's other inputs, read the way Coach reads them for me.drop_candidates (build-prompt.ts),
+        // so Game Day's cut and Coach's agree (#837 design-qa).
+        starterReqs = getHardStarterReqs(ctx.snapshot);
+        projectedOf = await loadProjectedReader({ season: args.season, afterWeek: args.week - 1, rec }).catch((err) => {
+          console.error(`[${args.logTag}:projections]`, lg.league_id, err instanceof Error ? `${err.message}\n${err.stack}` : err);
+          return undefined;
+        });
+        freeAgents = (await loadWaiverPool({ available: ctx.pricedPool.available, valueOf: playerValue })).pool;
       } catch (err) {
         console.error(`[${args.logTag}:free-agents]`, lg.league_id, err instanceof Error ? `${err.message}\n${err.stack}` : err);
       }
       const res = buildLeagueLineup({
         freeAgents,
+        playerValue,
+        starterReqs,
+        projectedOf,
         claimAdds: claimAdds.get(lg.league_id) ?? [],
         statsByWeek,
         projections,

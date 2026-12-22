@@ -11,8 +11,9 @@
  * - Only the stats steward changes `status`, and only with evidence in
  *   `status_evidence` (a lab note or ledger query). Never move a bar after
  *   seeing data: a new bar is a new `version`.
- * - Rows are logged to the `prediction_log` ledger (migration pending,
- *   red tier). Until the ledger exists, every type below is `hypothesis`.
+ * - Rows are logged to the `prediction_log` ledger (migration 0024), or to
+ *   a CSV frozen by commit in docs/team/ledger/predictions until a job
+ *   writes that type.
  * - Planned enforcement: the product may only show a number whose type is
  *   registered here (CI check requested from an engineer, modelled on the
  *   canonical-source lints in evals/anti-patterns.test.ts).
@@ -26,7 +27,8 @@ export type PredictionStatus =
   | "validated"
   | "retired";
 
-export type ScoringRule = "brier" | "log_loss" | "rmse" | "spearman" | "hit_rate";
+/** `rps`: ranked probability score, Brier for an ordered outcome such as a seed. */
+export type ScoringRule = "brier" | "log_loss" | "rmse" | "rps" | "spearman" | "hit_rate";
 
 export interface PredictionType {
   /** `<name>@v<N>`; a changed bar or metric is a new version. */
@@ -194,6 +196,58 @@ export const PREDICTION_TYPES: PredictionType[] = [
     notes: "In-bracket only: from playoff_week_start until the final, loadPlayoffOdds (src/lib/strategy/verdict/playoff-odds.ts). title_odds@v2 still owns the regular season. Same weekly model and known-absence correction as v2; the change is the bracket (byes, decided matches, reseeding by standings for leagues with playoff_seed_type 1, placement games off the title path). Issue #324. Rare-event outcome: expect wide intervals.",
   },
   {
+    id: "seed_odds@v1",
+    title: "Projected seed: probability of each playoff seed before the bracket is posted",
+    label: "projected seed",
+    theory:
+      "Until playoff_week_start Sleeper posts no bracket, so a team has no seed or opponent line. The season simulator already orders every simulated regular season by wins, then points for, which is how Sleeper seeds. Counting those orders gives a seed distribution, and the same schedule and scoring information that made playoff_odds@v2 beat the standings should beat reading the standings as final.",
+    sources: ["Brier 1950 (strictly proper scoring rule)", "Epstein 1969 (ranked probability score)"],
+    metric:
+      "For each team, a probability in [0, 1] for each outcome 1 to playoff_teams plus missed, summing to 1. To be computed by simulateSeason (src/lib/strategy/verdict/season-sim.ts), which does not return seeds yet.",
+    resolution_rule:
+      "Resolves the day Sleeper posts the league's winners bracket. Outcome is the team's seed by regular-season wins (a tie is half), then points for (bracketSeeds), or missed when the roster is not in the bracket.",
+    baseline:
+      "Standings as final: probability 1 on the seed today's standings give (bracketSeeds), or on missed.",
+    scoring: ["rps"],
+    success_bar: {
+      provisional:
+        "Over at least 200 resolved team-seasons from at least 20 leagues, ranked probability score lower than baseline with the paired bootstrap 90% CI of the difference, resampled by league, excluding zero.",
+      validated:
+        "Over at least 600 resolved team-seasons across two seasons, ranked probability skill vs baseline >= 0.05 with 95% CI, resampled by league, excluding zero.",
+    },
+    logging: ["shadow_weekly"],
+    status: "hypothesis",
+    bar_registered: "2026-12-22",
+    status_evidence: "",
+    notes:
+      "Registered for #667 before any row exists. The 2026 brackets are already posted, so the first rows are the 2027 season's. Seeds within a league are not independent, so intervals resample leagues.",
+  },
+  {
+    id: "bye_odds@v1",
+    title: "P(first-round bye): probability a team gets a playoff bye before the bracket is posted",
+    label: "bye odds",
+    theory:
+      "The bye goes to the top seeds, so it is seed_odds@v1 summed over the seeds that skip round 1. It is registered apart because it is the number a manager acts on and it has a yes or no outcome.",
+    sources: ["Brier 1950 (strictly proper scoring rule)"],
+    metric:
+      "Probability in [0, 1] that the team skips round 1 of the winners bracket. Leagues whose bracket has no bye are out of scope. To be computed by simulateSeason, which does not return byes yet.",
+    resolution_rule:
+      "Resolves the day Sleeper posts the league's winners bracket. Outcome 1 if the roster is set in a round 2 match and in no round 1 match, else 0.",
+    baseline: "Standings as final: 1 if today's standings (bracketSeeds) put the team in a bye seed, else 0.",
+    scoring: ["brier", "log_loss"],
+    success_bar: {
+      provisional:
+        "Over at least 200 resolved team-seasons from at least 20 leagues, Brier lower than baseline with the paired bootstrap 90% CI of the difference, resampled by league, excluding zero.",
+      validated:
+        "Over at least 600 resolved team-seasons across two seasons, Brier skill vs baseline >= 0.05 with 95% CI, resampled by league, excluding zero, and every decile bin with n >= 30 within 10 percentage points of observed frequency.",
+    },
+    logging: ["shadow_weekly"],
+    status: "hypothesis",
+    bar_registered: "2026-12-22",
+    status_evidence: "",
+    notes: "Registered for #667 before any row exists; first rows are the 2027 season's.",
+  },
+  {
     id: "title_odds_delta@v1",
     title: "Delta title odds: change in P(title) a proposed move (trade, add, lineup) causes",
     theory:
@@ -294,11 +348,40 @@ export const PREDICTION_TYPES: PredictionType[] = [
         "Over two offseasons, RMSE reduction >= 5% vs no-change with 95% CI excluding zero, and Spearman(predicted, realized) > 0.2.",
     },
     logging: ["shadow_weekly", "surfaced_advice"],
-    status: "hypothesis",
+    status: "retired",
     bar_registered: "2026-11-24",
-    status_evidence: "",
+    status_evidence: "Superseded by offseason_value_decay@v2 on 2026-12-20 (#908, horizon from the log date to August 20 instead of a fixed 0.75 years). No row was ever logged under v1: no shadow job writes this type yet.",
     notes:
       "Computed by offseasonValueDecay (src/lib/strategy/verdict/decay.ts). Drives the 'value kept by selling' side of the contend-or-sell rule; until provisional, copy must say 'expected by the age curve', not 'will lose'.",
+  },
+  {
+    id: "offseason_value_decay@v2",
+    title: "Offseason value decay: share of a player's market value gone by the August keeper deadline if held",
+    label: "offseason value drop",
+    theory:
+      "Selling before the offseason is only right if held value actually shrinks. The canonical age curve (ageRetention, src/lib/players/age-curve.ts) predicts the retained share as ageRetention(age + t) / ageRetention(age), where t is the years from the log date to the next August 20 (offseasonYears, src/lib/strategy/verdict/decay.ts). The market already prices age, so this may double count; that is the hypothesis under test.",
+    sources: [
+      "RESEARCH_CORPUS.md age-curve section (Apex peak-age series, Northwestern 2020 RB)",
+      "negative-results.md (prior signals failed to beat the market)",
+    ],
+    metric:
+      "Predicted ratio in (0, 1.5) of FantasyCalc normalized value on the next August 20 after the log date to value on the log date, for every rostered player with value >= 10.",
+    resolution_rule:
+      "Resolves on the FantasyCalc snapshot nearest August 20 following the log date (within 5 days, else voided). Players who retire or are cut score as ratio 0.",
+    baseline: "No change: predicted ratio 1.0 for every player.",
+    scoring: ["rmse", "spearman"],
+    success_bar: {
+      provisional:
+        "Over at least 1,000 resolved player rows from at least 2 weekly cohorts, RMSE lower than no-change with paired bootstrap 90% CI excluding zero.",
+      validated:
+        "Over two offseasons, RMSE reduction >= 5% vs no-change with 95% CI excluding zero, and Spearman(predicted, realized) > 0.2.",
+    },
+    logging: ["shadow_weekly", "surfaced_advice"],
+    status: "hypothesis",
+    bar_registered: "2026-12-20",
+    status_evidence: "",
+    notes:
+      "Supersedes v1 (#908): the age curve now runs over the same gap the metric scores, log date to the next August 20, instead of a fixed 0.75 years, which overstated every drop more as the offseason went on (about 0.6 years in late December, 0.25 in May). Computed by offseasonValueDecay (src/lib/strategy/verdict/decay.ts). Drives the 'value kept by selling' side of the contend-or-sell rule; until provisional, copy must say 'expected by the age curve', not 'will lose'.",
   },
   {
     id: "matchup_win_odds@v1",
@@ -349,6 +432,31 @@ export const PREDICTION_TYPES: PredictionType[] = [
     status_evidence: "",
     notes:
       "Registered 2026-12-12 before any row is scored, at the stats steward's request on PR #584 (the weekly brief prints it as 'N% to win this game' on a bracket row). Playoff games are few per league (at most 3 per team per season), so they are pooled with v1 for the bars; a v1-only result does not move this type on its own. Until provisional, copy should not present the number as more than a lean, same as v1.",
+  },
+  {
+    id: "matchup_win_odds@v3",
+    title: "P(win this playoff game) from this week's two lineups as set",
+    theory:
+      "matchup_win_odds@v2 reads each team's season scoring mean, so a starter projected for 0 points this week (on a bye, ruled out, a stale lineup) moves nothing. Summing Sleeper's projections over the lineups actually set, a 0-projected starter replaced by his best bench fit at the same position, should track this week's game better than the season mean when the two disagree. The start/sit backtest (#467, #914) found Sleeper's projection the best per-player number we have; recency, usage and matchup terms on top only added noise.",
+    sources: ["Brier 1950 (strictly proper scoring rule)", "scripts/backtest-start-sit.ts (PR #467, PR #914)"],
+    metric:
+      "Probability in [0, 1] that the roster outscores its title-path opponent this week: normCdf((mine.expected - theirs.expected) / (weekly_sd * sqrt 2)), lineupGameRead (src/lib/strategy/verdict/lineup-game.ts), weekly_sd from scoreModel. Read at the Game Day send (Saturday). Title-path games with projections only.",
+    resolution_rule:
+      "Same as matchup_win_odds@v2: the day after the round's last Monday game, outcome 1 if the roster advances from that bracket match, 0 if not.",
+    baseline: "matchup_win_odds@v2 on the same game (the printed number). Secondary: coin flip.",
+    scoring: ["brier", "log_loss"],
+    success_bar: {
+      provisional:
+        "Over at least 200 prospectively logged games (pooled with regular-season rows once the read covers them) in which v3 and v2 differ by at least 10 percentage points, Brier lower than matchup_win_odds@v2 on the same games with the paired bootstrap 90% CI of the difference excluding zero, AND favorite-side bins with n >= 50 within 8 percentage points of observed frequency. Until then the number is not printed; surfaces print the v2 chance labelled 'by season strength' and name the opponent's 0-projected starters as facts.",
+      validated:
+        "Over at least 800 prospectively logged games across two seasons, Brier skill vs matchup_win_odds@v2 >= 0.01 with 95% CI excluding zero, and every favorite-side decile bin with n >= 50 within 5 percentage points.",
+    },
+    logging: ["shadow_weekly"],
+    status: "hypothesis",
+    bar_registered: "2026-12-20",
+    status_evidence: "",
+    notes:
+      "Registered 2026-12-20 for #861 slice 3 (OR39), before any row is scored; the stats steward may tighten the bar before the first row. Shadow only: computed on every title-path Game Day lineup (WeekGame.playoff.lineups) and never printed. Playoff games are few, so a bar will likely need regular-season rows too; extending the read to regular-season games is the stats steward's call when the bar is set.",
   },
   {
     id: "contender_premium@v1",

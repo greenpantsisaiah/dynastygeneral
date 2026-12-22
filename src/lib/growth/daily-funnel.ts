@@ -117,6 +117,11 @@ export type DailyFunnelInput = {
    */
   emailClicks?: ProductEventRead[] | null;
   /**
+   * `product_events` coach_turn rows over the span (every account), the
+   * cross-check on chat_history. null = unreadable; omitted = not loaded.
+   */
+  coachTurns?: ProductEventRead[] | null;
+  /**
    * First moment funnel visits, form steps, campaigns and message-test arms
    * count (default FUNNEL_CLEAN_SINCE, issue #639). Tests pass 0.
    */
@@ -143,7 +148,20 @@ export type DayStats = {
   paid_monthly: number | null;
   paid_yearly: number | null;
   active: number | null;
+  /** Coach questions from real accounts (the number the report leads with). */
   coach_questions: number;
+  /**
+   * Coach questions from team, test and agent accounts (Isaiah, Minhaj,
+   * reviewers). Printed beside the real count so "0" never reads as
+   * "Coach saved nothing" when the founder asked questions himself.
+   */
+  coach_questions_team: number;
+  /**
+   * Coach turns the route logged as `product_events` coach_turn (every
+   * account). Compared with the chat_history rows above: more turns than
+   * saved questions means chat history is dropping turns. null = not loaded.
+   */
+  coach_turns_logged: number | null;
   sent: Record<EmailType, number>;
 };
 
@@ -165,6 +183,13 @@ export type EmailEngagement = {
 /** One campaign's form steps over the report span (issue #461). */
 export type CampaignFunnel = FunnelTally & { campaign: string };
 
+/**
+ * One ad (utm_campaign + utm_content) over the report span, for ads that
+ * reached the league scout: the Dec 21 team-type message test reads its three
+ * ads (nine, plan, card) on real dynasty players, not every username typed.
+ */
+export type AdFunnel = FunnelTally & { campaign: string; content: string };
+
 export type DailyFunnel = {
   generated_at: string;
   /**
@@ -177,6 +202,8 @@ export type DailyFunnel = {
   days: DayStats[];
   /** Per utm_campaign over the whole span, most visits first; null when not collecting. */
   campaigns: CampaignFunnel[] | null;
+  /** Per ad (campaign + utm_content) with any scout step, most visits first; null when not collecting. */
+  ads: AdFunnel[] | null;
   /** Homepage message test (bet 1): one row per arm with any traffic, null when not collecting. */
   message_test: ArmReadout[] | null;
   /** Central day the arm counts start (the later of the window start and the clean-data cutoff). */
@@ -218,10 +245,44 @@ const asType = (kind: string): EmailType | null => {
   const k = emailKindOf(kind);
   return k === "weekly_brief" || k === "game_day" || k === "welcome" ? k : null;
 };
+/**
+ * The Coach count for one day: real accounts first, then the team's own
+ * questions beside it, so the founder's questions are visibly excluded on
+ * purpose rather than missing (Isaiah, 2026-12-21: "I know I asked the coach
+ * questions").
+ */
+export function coachLine(d: Pick<DayStats, "coach_questions" | "coach_questions_team">): string {
+  const real = `${countNoun(d.coach_questions, "Coach question")} from real accounts`;
+  return d.coach_questions_team > 0 ? `${real} (${d.coach_questions_team} more from the team and test accounts, not counted)` : real;
+}
+
+/**
+ * When the Coach route logged more turns than chat_history saved, chat
+ * history is dropping questions and every Coach count reads low. null when
+ * the two agree or the turn log was not read.
+ */
+export function coachGapLine(d: Pick<DayStats, "coach_questions" | "coach_questions_team" | "coach_turns_logged">): string | null {
+  if (d.coach_turns_logged == null) return null;
+  const saved = d.coach_questions + d.coach_questions_team;
+  if (d.coach_turns_logged <= saved) return null;
+  return `**Coach count is low:** Coach answered ${d.coach_turns_logged} turns but chat history saved ${saved} questions, so some questions are missing from this count.`;
+}
+
 /** Label for visits that carry no utm_campaign tag. */
 export const NO_CAMPAIGN = "no campaign tag";
 /** Campaign rows printed in the morning report. */
 export const MAX_REPORT_CAMPAIGNS = 5;
+/** Ads listed in the league scout by-ad table. */
+export const MAX_REPORT_ADS = 8;
+
+/**
+ * The dynasty count cell: the tagged count, plus how many result views were
+ * written before the tag (migration 0026) so a 0 never reads as "no dynasty
+ * players" when the rows simply were not tagged yet.
+ */
+export function dynastyCell(t: { dynasty_results: number; scout_untagged: number }): string {
+  return t.scout_untagged > 0 ? `${t.dynasty_results} (${t.scout_untagged} not tagged)` : String(t.dynasty_results);
+}
 
 const OPENED = new Set(["opened", "clicked"]);
 
@@ -285,6 +346,8 @@ export function buildDailyFunnel(input: DailyFunnelInput): DailyFunnel {
       paid_yearly: paidDay ? paidDay.yearly : null,
       active,
       coach_questions: input.coach.filter((m) => realIds.has(m.user_id) && inWin(Date.parse(m.created_at), w)).length,
+      coach_questions_team: input.coach.filter((m) => !realIds.has(m.user_id) && inWin(Date.parse(m.created_at), w)).length,
+      coach_turns_logged: input.coachTurns ? input.coachTurns.filter((e) => inWin(Date.parse(e.created_at), w)).length : null,
       sent,
     };
   });
@@ -376,6 +439,26 @@ export function buildDailyFunnel(input: DailyFunnelInput): DailyFunnel {
       .sort((a, b) => b.visits - a.visits || a.campaign.localeCompare(b.campaign));
   }
 
+  // Per ad (utm_content) inside a campaign, for ads that reached the scout.
+  let ads: AdFunnel[] | null = null;
+  if (cleanEvents) {
+    const byAd = new Map<string, { campaign: string; content: string; evs: FunnelEventRow[] }>();
+    for (const e of cleanEvents) {
+      if (!inWin(Date.parse(e.created_at), span)) continue;
+      const content = (e.utm_content ?? "").toLowerCase();
+      if (!content) continue;
+      const campaign = e.utm_campaign || NO_CAMPAIGN;
+      const key = `${campaign}\u0000${content}`;
+      const g = byAd.get(key) ?? { campaign, content, evs: [] };
+      g.evs.push(e);
+      byAd.set(key, g);
+    }
+    ads = [...byAd.values()]
+      .map((g) => ({ campaign: g.campaign, content: g.content, ...tallyFunnel(g.evs) }))
+      .filter((a) => a.scouted > 0 || a.scout_results > 0)
+      .sort((a, b) => b.visits - a.visits || a.campaign.localeCompare(b.campaign) || a.content.localeCompare(b.content));
+  }
+
   // Homepage message test (bet 1): the same step count, split by arm.
   let message_test: ArmReadout[] | null = null;
   const armSinceMs = Math.max(span.start, cleanSince);
@@ -440,6 +523,7 @@ export function buildDailyFunnel(input: DailyFunnelInput): DailyFunnel {
     timezone: FUNNEL_TZ,
     days,
     campaigns,
+    ads,
     message_test,
     message_test_since: centralDay(armSinceMs),
     clean_since: cleanSince > span.start ? centralDay(cleanSince + 3_600_000) : null,
@@ -559,10 +643,11 @@ export function visitsLine(f: Pick<DailyFunnel, "clean_since">, y: DayStats, bef
  * counts only.
  */
 /**
- * `extra` holds sections built outside this file (the "Who signed up" read,
- * `signup-cohort.ts`), printed after the campaign tables.
+ * `extra` holds sections built outside this file (the spend pace,
+ * `spend-pace.ts`, and the "Who signed up" read, `signup-cohort.ts`),
+ * printed after the campaign tables.
  */
-export function renderDailyMarkdown(f: DailyFunnel, extra: { cohort?: string } = {}): string {
+export function renderDailyMarkdown(f: DailyFunnel, extra: { cohort?: string; spend?: string; mau?: string } = {}): string {
   const full = f.days.filter((d) => !d.partial);
   const y = full[full.length - 1];
   const before = full[full.length - 2] ?? null;
@@ -597,8 +682,13 @@ export function renderDailyMarkdown(f: DailyFunnel, extra: { cohort?: string } =
       : `${y.paid_new} new${y.paid_new ? ` (${y.paid_monthly} monthly, ${y.paid_yearly} yearly)` : ""}${y.checkouts_started != null ? ` from ${y.checkouts_started} checkouts opened` : ""}`;
   L.push(`- **Pro starts:** ${paidLine}. 7 days: ${n(sum(last7, (d) => d.paid_new))}.`);
   L.push(`- **Visits:** ${visitsLine(f, y, before, last7)}`);
-  if (y.active != null) L.push(`- **Used the app:** ${y.active} accounts${change(y.active, before?.active ?? null)}, ${y.coach_questions} Coach questions.`);
-  else L.push(`- **Coach questions:** ${y.coach_questions}${change(y.coach_questions, before?.coach_questions ?? null)}.`);
+  const coach = coachLine(y);
+  if (y.active != null) L.push(`- **Used the app:** ${y.active} accounts${change(y.active, before?.active ?? null)}, ${coach}.`);
+  else L.push(`- **Coach:** ${coach}${change(y.coach_questions, before?.coach_questions ?? null)}.`);
+  const gap = coachGapLine(y);
+  if (gap) L.push(`- ${gap}`);
+  // FantasyCalc free-use limit (#583), built in fantasycalc-mau.ts.
+  if (extra.mau) L.push(`- ${extra.mau}`);
   const heldTotal = EMAIL_TYPES.reduce((a, t) => a + (f.held_without_send?.[t] ?? 0), 0);
   L.push(
     `- **Held, still not sent:** ${heldTotal === 0 ? "nobody" : EMAIL_TYPES.filter((t) => f.held_without_send[t] > 0).map((t) => `${f.held_without_send[t]} ${t === "weekly_brief" ? EMAIL_LABEL[t] : EMAIL_LABEL[t].toLowerCase()}`).join(", ")}${heldTotal ? ". Names and reasons are in the email practice run and on the next Send now result; Send now reaches them once the check is fixed" : ""}.`,
@@ -616,8 +706,8 @@ export function renderDailyMarkdown(f: DailyFunnel, extra: { cohort?: string } =
     if (detail) {
       // Scouted a league / Saw the email ask (#778): where the scout ad leaks,
       // before the username lookup or after the scouted league rendered.
-      L.push(`| Campaign | Visits | Stayed ${ENGAGED_SECONDS}s or scrolled | On a phone | In an app's browser | Started form | Scouted a league | Saw the email ask | Tapped sign up | Looked up, no email | Results |`);
-      L.push("|---|---|---|---|---|---|---|---|---|---|---|");
+      L.push(`| Campaign | Visits | Stayed ${ENGAGED_SECONDS}s or scrolled | On a phone | In an app's browser | Started form | Scouted a league | Saw the email ask | Typed a username with a dynasty league | Tapped sign up | Looked up, no email | Results |`);
+      L.push("|---|---|---|---|---|---|---|---|---|---|---|---|");
     } else {
       L.push("| Campaign | Visits | Started form | Tapped sign up | Results |");
       L.push("|---|---|---|---|---|");
@@ -625,10 +715,22 @@ export function renderDailyMarkdown(f: DailyFunnel, extra: { cohort?: string } =
     for (const c of f.campaigns.slice(0, MAX_REPORT_CAMPAIGNS)) {
       L.push(
         detail
-          ? `| ${c.campaign} | ${c.visits} | ${c.engaged} | ${c.phone} | ${c.in_app} | ${c.form_starts} | ${c.scouted} | ${c.scout_results} | ${c.submits} | ${c.lookups} | ${resultsLine(c.results)} |`
+          ? `| ${c.campaign} | ${c.visits} | ${c.engaged} | ${c.phone} | ${c.in_app} | ${c.form_starts} | ${c.scouted} | ${c.scout_results} | ${dynastyCell(c)} | ${c.submits} | ${c.lookups} | ${resultsLine(c.results)} |`
           : `| ${c.campaign} | ${c.visits} | ${c.form_starts} | ${c.submits} | ${resultsLine(c.results)} |`,
       );
     }
+  }
+  if (f.ads && f.ads.length > 0) {
+    L.push("");
+    L.push(`**League scout by ad, since ${dayName(f.clean_since ?? f.days[0].day)}**`);
+    L.push("");
+    L.push("| Campaign | Ad | Visits | Scouted a league | Saw the email ask | Typed a username with a dynasty league | Tapped sign up |");
+    L.push("|---|---|---|---|---|---|---|");
+    for (const a of f.ads.slice(0, MAX_REPORT_ADS)) {
+      L.push(`| ${a.campaign} | ${a.content} | ${a.visits} | ${a.scouted} | ${a.scout_results} | ${dynastyCell(a)} | ${a.submits} |`);
+    }
+    L.push("");
+    L.push("A dynasty username has at least one dynasty or keeper league on Sleeper, read when the scouted league page renders. Counted once per visit.");
   }
   if (f.message_test && f.message_test.length > 0) {
     L.push("");
@@ -650,6 +752,10 @@ export function renderDailyMarkdown(f: DailyFunnel, extra: { cohort?: string } =
     L.push(
       `**Homepage message test:** no arm visits counted since ${dayName(f.message_test_since)}. The ${MESSAGE_TEST_CAMPAIGN} visits above carry no arm tag; the table fills once an arm ad runs again.`,
     );
+  }
+  if (extra.spend) {
+    L.push("");
+    L.push(extra.spend);
   }
   if (extra.cohort) {
     L.push("");

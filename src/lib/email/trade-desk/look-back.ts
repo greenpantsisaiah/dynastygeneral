@@ -20,6 +20,7 @@
 import { endSentence } from "@/lib/voice/end-sentence";
 import type { SleeperMatchup, SleeperPlayer } from "@/lib/sleeper/schemas";
 import { isOut } from "./waivers";
+import { GAME_FINAL_HOURS } from "@/lib/decisions/game-clock";
 import type { TradeItem } from "@/lib/decisions/items";
 import { isStudKeep, shrinkPpg, type PpgRead } from "@/lib/email/game-day/lineup";
 import type { WeekSchedule } from "@/lib/email/game-day/schedule";
@@ -430,7 +431,7 @@ export function checkedTradeCall(c: CallReceipt): CheckedCall {
 // ---------- final scores only (OR18, #316) ----------
 
 /** How long after its kickoff an NFL game is treated as finished (a game runs about 3 hours 15 minutes). */
-export const GAME_FINAL_HOURS = 4;
+export { GAME_FINAL_HOURS };
 
 export type FinalRead = { final: true } | { final: false; reason: string };
 

@@ -22,7 +22,8 @@
  */
 
 import { dropPointsWords, type VerdictHorizon } from "./decay";
-import { formatOdds, formatShare, printedPct } from "./format-odds";
+import { formatOdds, formatShare, oddsPointsWords, printedPct } from "./format-odds";
+import { countNoun } from "@/lib/voice/count-noun";
 
 /**
  * Title odds against an average team's share, compared AS PRINTED. The line
@@ -90,7 +91,6 @@ export const DEFAULT_TITLE_WORTH = 100;
 // Odds print through the one canonical (#255); shares are definitions.
 const pct = (p: number) => formatOdds(p);
 const share = (p: number) => formatShare(p);
-const pts = (v: number) => `${Math.round(v)}`;
 
 /**
  * Optional per-card context. With it, every sentence a voice says names
@@ -145,7 +145,7 @@ export function moneyball(f: VoiceFacts, titleWorth = DEFAULT_TITLE_WORTH, ctx?:
   const oddsClause =
     Math.round(lost * 100) < 1
       ? "barely moves your chance to win the league (under 1 point)"
-      : `costs ${Math.round(lost * 100)} points of league-win chance, worth ${pts(cost)} value points at ${titleWorth} per title`;
+      : `costs ${oddsPointsWords(lost)} of league-win chance, worth ${countNoun(Math.round(cost), "value point")} at ${titleWorth} per title`;
   // Name what the number is: the offseason drop avoided, not the player's
   // value (2026-11-26: "keeps about 4" read against "worth about 24").
   const keptClause = Math.round(gain) < 1

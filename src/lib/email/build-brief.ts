@@ -6,28 +6,31 @@
  * (BUILD_SPEC PR 1: "Every league the user is in, no cap").
  */
 
-import { getLeagueUsers, getLeaguesForUser, getLosersBracket, getMatchups, getRosters, getUserByUsername, getWinnersBracket } from "@/lib/sleeper";
+import { getLeagueUsers, getLeaguesForUser, getRosters, getTransactions, getUserByUsername, getWinnersBracket } from "@/lib/sleeper";
+import { onWaiversMap, waiverClearDays } from "@/lib/sleeper/waiver-clear";
 import { playoffResult, playoffStatus, playoffStatusLine } from "@/lib/sleeper/playoff-status";
 import { eliminatedFacts, eliminatedRead, offseasonDrops, playerFacts } from "@/lib/email/trade-desk/eliminated";
 import type { SleeperLeague } from "@/lib/sleeper/schemas";
 import { resolveDraftState } from "@/lib/sleeper/draft-state";
 import { buildLeagueContext } from "@/lib/engine/league-context";
-import { fetchSeasonMatchups, loadContendOrSellVerdict, loadSimPlayers, playoffSettings } from "@/lib/strategy/verdict/load";
+import { fetchSeasonMatchups, loadContendOrSellVerdict, loadSimPlayers, noReadNote, playoffSettings } from "@/lib/strategy/verdict/load";
 import { loadPlayoffOdds, teamPlayoffOdds } from "@/lib/strategy/verdict/playoff-odds";
 import { bracketSeeds } from "@/lib/strategy/verdict/bracket-sim";
+import { loadLiveBrackets } from "@/lib/strategy/verdict/live-bracket";
 import { lastCompletedWeek } from "@/lib/strategy/verdict/weeks";
 import { buildLeagueWeek } from "@/lib/email/trade-desk/league-week";
-import { tradeWindow } from "@/lib/strategy/verdict/trade-window";
 import { buildFormatRulesFromSnapshot } from "@/lib/engine/llm-contract";
+import { leagueMoveSwitches } from "@/lib/strategy/verdict/trade-window";
 import type { DeskLeague, DeskOffseason, DeskPlayoff, LeagueKind } from "@/lib/email/trade-desk/model";
 import { calcStanding } from "@/lib/strategy/standings";
-import { projectedDraftSlots } from "@/lib/players/future-picks";
-import { isOffseasonType } from "@/lib/email/offseason-brief";
+import { draftSlotBasisFor, projectedDraftSlots, resolveRookieRounds } from "@/lib/players/future-picks";
+import { isOffseasonType, seasonPhase } from "@/lib/strategy/verdict/season-phase";
 import { buildLeagueCharacter, type LeagueCharacter } from "@/lib/decisions/character";
 import { readChampionHistory } from "@/lib/strategy/posture/champion-history";
 import { classifyRosterPosture, rosterValueRank } from "@/lib/strategy/posture/detect";
 import { postureSeason } from "@/lib/strategy/posture/season";
 import { buildPlanRead, type PlanRead } from "@/lib/strategy/posture/plan-read";
+import { leaguePickFloor } from "@/lib/players/value-mode";
 import { isBuildPlan } from "@/lib/strategy/posture/plan";
 import { managerLabel } from "@/lib/coach/league-identity";
 import type { TradeItem } from "@/lib/decisions/items";
@@ -38,12 +41,12 @@ import { resolvePlayers } from "@/lib/players/cache";
 import { getHardStarterReqs } from "@/lib/engine/roster-fit";
 import { classifyLeagueBuilds, type TeamBuild } from "@/lib/strategy/build/classify";
 import { playerPosition } from "@/lib/strategy/archetypes/schema";
-import { waiverClaims, type ClaimHold, type WaiverClaim } from "@/lib/email/trade-desk/waivers";
+import { kickoffLookup, waiverClaims, type ClaimHold, type WaiverClaim } from "@/lib/email/trade-desk/waivers";
 import { loadProjectedReader, recentProductionReader } from "@/lib/players/recent-production";
 import { loadWaiverPool } from "@/lib/email/trade-desk/waiver-pool";
 import { fetchNflSchedule } from "@/lib/email/game-day/schedule";
 import type { SleeperPlayer } from "@/lib/sleeper/schemas";
-import { titleField, type TitleField } from "@/lib/strategy/posture/season-plan";
+import { titleField, isOneSeasonKind, type TitleField } from "@/lib/strategy/posture/season-plan";
 
 export function leagueKind(lg: SleeperLeague): LeagueKind {
   const s = (lg.settings ?? {}) as Record<string, unknown>;
@@ -82,6 +85,8 @@ export async function buildBriefLeagues(args: {
   /** Game-day calls emailed last week (loadPreviousGameDayCalls), graded in the look-back. */
   lastGameDayCalls?: GameDayCallRow[];
 }): Promise<BriefBuild> {
+  // One clock for the whole build: the results week, the verdict and every Age watch read it (#908).
+  const now = args.now ?? new Date();
   const leagues: DeskLeague[] = [];
   // Each league reads its OWN finished week (a mid-week brief can see one league's
   // week final and another's not yet); the brief's header week is the one every
@@ -104,10 +109,13 @@ export async function buildBriefLeagues(args: {
         getRosters(lg.league_id),
         getLeagueUsers(lg.league_id),
         resolveDraftState(lg.league_id, su.user_id),
-        fetchSeasonMatchups(lg),
+        fetchSeasonMatchups(lg, args.seasonType === "regular" ? args.nflWeek : null),
       ]);
-      const resultsWeek = lastCompletedWeek({ nflWeek: args.nflWeek, matchupsByWeek, now: args.now });
+      const resultsWeek = lastCompletedWeek({ nflWeek: args.nflWeek, matchupsByWeek, now });
       leagueWeeks.push(resultsWeek);
+      // One read per league: the waiver gate and the bracket line judge the same bracket (#1029).
+      let bracketsOnce: ReturnType<typeof loadLiveBrackets> | null = null;
+      const liveBrackets = () => (bracketsOnce ??= loadLiveBrackets({ league: lg, nflWeek: args.nflWeek, rosters, matchupsByWeek, now }));
       const ctx = await buildLeagueContext({ league: lg, rosters, users, draftState, mySleeperUserId: su.user_id });
       // One players map for the verdict and the league week (#297): rostered
       // plus every past matchup player, so both print the page's odds.
@@ -121,11 +129,15 @@ export async function buildBriefLeagues(args: {
         playersMap: players,
         matchupsByWeek,
         resultsWeek,
+        now,
       });
       const { playoffWeekStart, playoffTeams, medianGame } = playoffSettings(lg);
       // One trade window per league, read from its own rules and not from the verdict, which stands
       // down in the fantasy playoffs (#587). The week's labels and the plan card both read it.
-      const leagueTradeWindow = tradeWindow(buildFormatRulesFromSnapshot(ctx.snapshot), args.nflWeek);
+      // After the regular season the window comes from the season type, not the week (season-phase.ts, #264).
+      const leagueTradeWindow = seasonPhase({ seasonType: args.seasonType, nflWeek: args.nflWeek, rules: buildFormatRulesFromSnapshot(ctx.snapshot) }).window;
+      // Count only, once per league per brief: a best-ball league with trades on is the case #410 opened (no user data).
+      if (buildFormatRulesFromSnapshot(ctx.snapshot).best_ball && !leagueMoveSwitches(buildFormatRulesFromSnapshot(ctx.snapshot)).tradesOff) console.info("[trade-window] best ball with trades on", lg.league_id);
       const resultRows = matchupsByWeek[resultsWeek] ?? [];
       // Built after the plan (below), so a seller line never offers a build plan's young core (design-qa #438).
       const weekFor = async (protectedIds: Set<string>) =>
@@ -173,7 +185,7 @@ export async function buildBriefLeagues(args: {
             myRow: myResultRow,
             schedule: await scheduleFor(resultsWeek),
             teamOf: (id) => (teamPlayers.get(id) as { team?: string | null } | undefined)?.team ?? null,
-            now: args.now ?? new Date(),
+            now,
           });
           if (!finalRead.final) console.error("[lookback:not-final]", lg.league_id, `week ${resultsWeek}`, finalRead.reason);
         }
@@ -213,26 +225,39 @@ export async function buildBriefLeagues(args: {
       } catch (err) {
         console.error(`[${args.logTag}:look-back]`, lg.league_id, err instanceof Error ? `${err.message}\n${err.stack}` : err);
       }
-      // Waiver pickups ("Worth claiming"): best ball sets itself, and a
-      // finished season has no waivers worth naming.
+      // Waiver pickups ("Worth claiming"): skipped where the league turns adds off (best ball does not imply it, #410),
+      // and a finished season has no waivers worth naming.
       let waivers: WaiverClaim[] = [];
       const waiverHolds: ClaimHold[] = [];
       let waiversChecked = false;
+      const addsOff = leagueMoveSwitches(buildFormatRulesFromSnapshot(ctx.snapshot)).addsOff;
+      let seasonDone = false;
       try {
         const me = ctx.snapshot.rosters.find((r) => r.is_me);
         const eliminated = res.ok && res.verdict.odds.playoff_pct < 0.02 && base.kind === "redraft";
-        if (me && base.kind !== "best_ball" && args.seasonType === "regular" && !eliminated) {
+        if (me && !addsOff && args.seasonType === "regular" && !eliminated) {
           const valueOf = (id: string): number | undefined => ctx.pricedPool.playerValuesById[id];
           const { pool, fact } = await loadWaiverPool({ available: ctx.pricedPool.available, valueOf, extraIds: me.player_ids });
           // In the fantasy playoffs, a week with no title game (bye, out, consolation) gets no this-week lineup call.
           let thisWeekCounts = true;
+          let forWeek: number | null = null;
           if (resultsWeek + 1 >= playoffWeekStart) {
-            const [winners, losers] = await Promise.all([getWinnersBracket(lg.league_id), getLosersBracket(lg.league_id)]);
+            const { winners, losers } = await liveBrackets();
             const roundType = Number((lg.settings as Record<string, unknown> | undefined)?.playoff_round_type ?? 0);
             const st = playoffStatus({ playoffWeekStart, roundType, rosterId: me.roster_id, winners, losers, week: resultsWeek + 1 });
             thisWeekCounts = st.kind === "alive" || st.kind === "unknown";
+            // A one-season league (redraft or best ball) out of the title race has nothing left to build: no claim,
+            // not even a stash (#410 design QA: a consolation best-ball league topped the brief with an add).
+            if (isOneSeasonKind(base.kind) && (st.kind === "consolation" || st.kind === "eliminated" || st.kind === "champion")) seasonDone = true;
+            // A bye checks waivers for the next game's week (#818: "say the check is for week 16").
+            if (st.kind === "bye" && st.next) forWeek = st.next.week;
           }
-          waivers = waiverClaims({
+          const projectedOf = await loadProjectedReader({
+            season: args.season,
+            afterWeek: resultsWeek,
+            rec: Number((lg.scoring_settings as Record<string, unknown> | undefined)?.rec ?? 0),
+          });
+          const claimsFrom = (avail: typeof pool, holds: ClaimHold[]) => waiverClaims({
             leagueId: lg.league_id,
             leagueName: base.leagueName,
             settings: lg.settings as Record<string, unknown> | undefined,
@@ -241,30 +266,62 @@ export async function buildBriefLeagues(args: {
             taxiIds: me.taxi_player_ids ?? [],
             starterReqs: getHardStarterReqs(ctx.snapshot),
             startable: me.startable_counts,
-            available: pool,
+            available: avail,
             facts: fact,
             valueOf,
             rosterSpots: Array.isArray(lg.roster_positions) ? lg.roster_positions.length : null,
             // The same recent weeks the seller line reads, so a veteran who lost his job is the drop.
             recentOf: recentProductionReader({ matchupsByWeek, throughWeek: resultsWeek }),
             // Sleeper's projections for the next weeks: who will not score (season-ending IR, lost job).
-            projectedOf: await loadProjectedReader({
-              season: args.season,
-              afterWeek: resultsWeek,
-              rec: Number((lg.scoring_settings as Record<string, unknown> | undefined)?.rec ?? 0),
-            }),
+            projectedOf,
             // This season's rate on this roster for the week ahead: the lineup panel's read, so a claim's
             // expected points equal the lineup row's for the same player (OR39, #860).
             ppgOf: (id, pos) => {
               const g = seasonPpg(matchupsByWeek as Parameters<typeof seasonPpg>[0], me.roster_id, id, resultsWeek + 1);
               return shrinkPpg(pos, g.games, g.raw);
             },
-            onHold: (h) => waiverHolds.push(h),
+            onHold: (h) => holds.push(h),
             lineupIds: me.starter_player_ids ?? [],
             thisWeekCounts,
+            forWeek,
             rosterPositions: Array.isArray(lg.roster_positions) ? (lg.roster_positions as string[]) : null,
           });
-          waiversChecked = true;
+          // A player dropped inside waiver_clear_days is still on waivers after the run (#849): read the drops of the
+          // last two legs, mark each claim on him, and never make a this-week lineup claim on a player who clears after his game.
+          let onWaivers = new Map<string, { at: string; label: string }>();
+          const clearDays = waiverClearDays(lg.settings as Record<string, unknown> | undefined);
+          if (clearDays) {
+            try {
+              const legs = [resultsWeek, resultsWeek + 1].filter((w) => w > 0);
+              const tx = (await Promise.all(legs.map((w) => getTransactions(lg.league_id, w)))).flat();
+              onWaivers = onWaiversMap({ transactions: tx, clearDays, now });
+            } catch (err) {
+              console.error(`[${args.logTag}:waiver-clear]`, lg.league_id, err instanceof Error ? `${err.message}\n${err.stack}` : err);
+            }
+          }
+          // Each add's kickoff in the week the claim is for: after the waiver run the add's by-when (#796).
+          const kickoffOf = kickoffLookup(await scheduleFor(resultsWeek + 1));
+          const mark = (cs: WaiverClaim[]) => cs.map((c) => ({ ...c, addKickoff: c.add.team ? kickoffOf(c.add.team) : null, onWaiversUntil: onWaivers.get(c.add.id) ?? null }));
+          const lateForLineup = (c: WaiverClaim) =>
+            !!c.onWaiversUntil && !!c.addKickoff && Date.parse(c.onWaiversUntil.at) > Date.parse(c.addKickoff.at) && (c.reasonKind === "empty_slot" || (c.reasonKind === "thin" && c.startsThisWeek === true));
+          let holds: ClaimHold[] = [];
+          // Re-run until no lineup claim names a player who clears after his game: the next free agent at the
+          // emptied position can clear late too (design-qa on #956, Dynasty Disasters TE). Each pass blocks at
+          // least one more player, so the loop ends; the cap is the pool size.
+          // A finished one-season league (#410) gets no claims and no checked line.
+          if (!seasonDone) {
+            const blocked = new Set<string>();
+            waivers = mark(claimsFrom(pool, holds));
+            for (let pass = 0; pass < pool.length; pass++) {
+              const late = waivers.filter(lateForLineup).map((c) => c.add.id).filter((id) => !blocked.has(id));
+              if (!late.length) break;
+              for (const id of late) blocked.add(id);
+              holds = [];
+              waivers = mark(claimsFrom(pool.filter((p) => !blocked.has(p.id)), holds));
+            }
+            waiverHolds.push(...holds);
+          }
+          waiversChecked = !seasonDone;
         }
       } catch (err) {
         console.error(`[${args.logTag}:waivers]`, lg.league_id, err instanceof Error ? `${err.message}\n${err.stack}` : err);
@@ -272,7 +329,13 @@ export async function buildBriefLeagues(args: {
       // Fantasy playoffs: when the week ahead is a bracket week, say where this
       // team stands in the bracket (and how its last playoff game went) in
       // place of the season odds (#238; design-qa PR #241).
-      let note: string | undefined = res.ok ? undefined : `No read this week (${res.reason}).`;
+      // The engine's reason goes to the log; the reader gets a plain fact (#883).
+      const hasMyRoster = ctx.snapshot.rosters.some((r) => r.is_me);
+      // A commissioner with no team is a normal Sleeper state: a warning, not an incident (design-qa on #895).
+      if (!hasMyRoster) console.warn(`[${args.logTag}:no-roster]`, lg.league_id, "Sleeper lists the reader in this league but no roster is theirs");
+      let note: string | undefined = res.ok
+        ? undefined
+        : (noReadNote({ hasMyRoster, totalTeams: ctx.snapshot.total_teams, nflWeek: args.nflWeek, seasonType: args.seasonType, playoffWeekStart, resultsWeek }) ?? undefined);
       let playoff: DeskPlayoff | null = null;
       let field: TitleField | null = null;
       if (args.seasonType === "regular" && resultsWeek + 1 >= playoffWeekStart) {
@@ -280,11 +343,8 @@ export async function buildBriefLeagues(args: {
         if (me) {
           const roundType = Number((lg.settings as Record<string, unknown> | undefined)?.playoff_round_type ?? 0);
           const played = resultsWeek >= playoffWeekStart;
-          const [winners, losers, rows] = await Promise.all([
-            getWinnersBracket(lg.league_id),
-            getLosersBracket(lg.league_id),
-            played ? getMatchups(lg.league_id, resultsWeek) : Promise.resolve([]),
-          ]);
+          const { winners, losers } = await liveBrackets();
+          const rows = played ? (matchupsByWeek[resultsWeek] ?? []) : [];
           const bracket = { playoffWeekStart, roundType, rosterId: me.roster_id, winners, losers };
           const st = playoffStatus({ ...bracket, week: resultsWeek + 1 });
           const opp = st.opponentRosterId != null ? ctx.snapshot.rosters.find((r) => r.roster_id === st.opponentRosterId) : undefined;
@@ -300,6 +360,7 @@ export async function buildBriefLeagues(args: {
               week: resultsWeek + 1,
               valueOf: (id) => ctx.pricedPool.playerValuesById[id],
               playerOf: (id) => playerFacts(players.get(id)),
+              now,
             });
             const read = eliminatedRead({ ...facts, kind: base.kind, reopenLabel: null });
             line = read.line;
@@ -385,6 +446,13 @@ export async function buildBriefLeagues(args: {
             build: builds.find((b) => b.isMe) ?? null,
           });
           if (posture) {
+            // The sell list's floor: the cheapest pick this league can trade, on the same scale (#988).
+            const pickFloor = await leaguePickFloor({
+              snap: { ...ctx.snapshot, rounds: resolveRookieRounds(ctx.snapshot.draft.rounds) },
+              leagueId: lg.league_id,
+              scoredById: ctx.pricedPool.playerValuesById,
+              logTag: args.logTag,
+            });
             plan = buildPlanRead({
               snap: ctx.snapshot,
               posture,
@@ -400,6 +468,7 @@ export async function buildBriefLeagues(args: {
               valueOf,
               rooms: character ? { strongest: character.strongest, weakest: character.weakest } : null,
               odds: res.ok ? { me: res.verdict.odds, league: res.verdict.league_odds } : null,
+              pickFloor,
             });
           }
         } catch (err) {
@@ -415,9 +484,11 @@ export async function buildBriefLeagues(args: {
             snap: ctx.snapshot,
             rosters,
             winners: await getWinnersBracket(lg.league_id),
+            tradesOpen: leagueTradeWindow.open,
             plan,
             valueOf: (id) => ctx.pricedPool.playerValuesById[id],
             playerOf: (id) => playerFacts(players.get(id)),
+            now,
           });
         } catch (err) {
           console.error(`[${args.logTag}:offseason]`, lg.league_id, err instanceof Error ? `${err.message}\n${err.stack}` : err);
@@ -454,6 +525,7 @@ export async function buildBriefLeagues(args: {
         waivers,
         waiverHolds,
         waiversChecked,
+        addsOff,
         rosteredIds: ctx.snapshot.rosters.flatMap((r) => r.player_ids),
         offseason,
         playersByManager: Object.fromEntries(ctx.snapshot.rosters.map((r) => [managerLabel(r), [...r.player_ids, ...(r.reserve_player_ids ?? []), ...(r.taxi_player_ids ?? [])]])),
@@ -485,31 +557,34 @@ export function briefResultsWeek(leagueWeeks: number[], nflWeek: number, logTag 
  * the record and place from the standings sort, the champion from the
  * Sleeper winners bracket (the p 1 game), the veterans to shop from
  * offseasonDrops, trades from tradeWindow with no NFL week, and the user's
- * own next 1st with its slot by final record (projectedDraftSlots).
+ * own next 1st with its slot on the league's basis (projectedDraftSlots).
  */
 export async function offseasonFacts(args: {
   kind: LeagueKind;
   snap: Awaited<ReturnType<typeof buildLeagueContext>>["snapshot"];
   rosters: Array<{ roster_id: number; settings?: Record<string, unknown> | null }>;
   winners: Array<{ p?: number | null; w?: number | null; r?: number | null }>;
+  /** The league's trade window in this phase (season-phase.ts). */
+  tradesOpen: boolean;
   plan: PlanRead | null;
   valueOf: (id: string) => number | undefined;
   playerOf: (id: string) => { name: string; position: string | null; age: number | null } | null;
+  now: Date;
 }): Promise<DeskOffseason> {
   const me = args.snap.rosters.find((r) => r.is_me) ?? null;
   const played = me != null && me.wins + me.losses + me.ties > 0;
   const standing = me && played ? calcStanding(args.rosters, me.roster_id) : null;
   const final = args.winners.filter((m) => m.p === 1 && typeof m.w === "number").sort((a, b) => (b.r ?? 0) - (a.r ?? 0))[0];
   const champRoster = final ? args.snap.rosters.find((r) => r.roster_id === final.w) : undefined;
-  const slots = projectedDraftSlots(args.snap.rosters);
+  const slots = projectedDraftSlots(args.snap.rosters, draftSlotBasisFor(args.snap));
   const own = args.plan?.ownNextFirst ?? null;
   return {
     record: me && played ? `${me.wins}-${me.losses}${me.ties ? `-${me.ties}` : ""}` : null,
     standing: standing?.rank ?? null,
     teams: args.snap.total_teams,
     champion: champRoster ? { label: managerLabel(champRoster), isMe: champRoster.is_me } : null,
-    drops: me ? offseasonDrops({ kind: args.kind, playerIds: me.player_ids, valueOf: args.valueOf, playerOf: args.playerOf }) : [],
-    tradesOpen: tradeWindow(buildFormatRulesFromSnapshot(args.snap), null).open,
+    drops: me ? offseasonDrops({ kind: args.kind, playerIds: me.player_ids, valueOf: args.valueOf, playerOf: args.playerOf, now: args.now }) : [],
+    tradesOpen: args.tradesOpen,
     ownFirst: own && me ? { season: own.season, holder: own.holder, slot: slots?.get(me.roster_id) ?? null } : null,
   };
 }

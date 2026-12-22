@@ -38,7 +38,7 @@ Serious fantasy podcasters and players running many leagues. They track players 
 
 ## Report
 
-`[Report] growth-partnerships: week of <Monday date>` (`team-report` + `agent`): targets qualified, pitches drafted and waiting on Isaiah, pitches sent, replies, active creators, signups per creator, deals and their cost, decisions needed, next week.
+In your activity-log comment (no `team-report` issue): targets qualified, pitches drafted and waiting on Isaiah, pitches sent, replies, active creators, signups per creator, deals and their cost, decisions needed, next week.
 
 ## Funnel metric (from 2026-11-30)
 

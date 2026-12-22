@@ -914,6 +914,8 @@ const JOURNEYS = [
     story: "A dynasty manager taps a 'What kind of dynasty team do you have?' ad, types a Sleeper username on /team-type, and lands on their own team's card with what its build means (2026-12-19).",
     async run(page) {
       const problems = [];
+      // Team-type ads run on Meta too: walk it in Facebook's in-app browser (Dec 20: 338 of 349 scout-ad visits).
+      await page.setExtraHTTPHeaders({ "user-agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/22B83 [FBAN/FBIOS;FBAV/490.0.0.38.109;FBBV/668164390;FBDV/iPhone15,3;FBMD/iPhone;FBSN/iOS;FBSV/18.1;FBSS/3;FBLC/en_US]" });
       await open(page, "/team-type?utm_source=journey&utm_campaign=team-type-check&utm_content=nine", { waitUntil: "load", timeout: 60_000 });
       const b0 = await built(page);
       if (b0) problems.push(`/team-type: ${b0}`);
@@ -948,6 +950,33 @@ const JOURNEYS = [
       return problems;
     },
   },
+  {
+    id: "scout-form-before-script",
+    pillar: "marketing-site",
+    phoneOnly: true,
+    story: "A manager on a slow phone in Instagram's in-app browser types a Sleeper username on /team-type and taps before the page's script has loaded (about 2 s on Slow 4G), and still lands on their own team with the ad's tags (Dec 20).",
+    async run(page) {
+      const problems = [];
+      await page.setExtraHTTPHeaders({ "user-agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/22B83 Instagram 360.0.0.30.109 (iPhone15,3; iOS 18_1; en_US; en; scale=3.00; 1290x2796)" });
+      // Hold the page's script back, so the form is the bare HTML a visitor taps before hydration.
+      const block = (route) => route.abort();
+      await page.route("**/_next/static/chunks/**", block);
+      await page.goto(url("/team-type?utm_source=journey&utm_campaign=before-script"), { waitUntil: "load", timeout: 60_000 });
+      const form = page.locator("form").first();
+      await form.locator("input[name=username]").fill(USER);
+      await page.unroute("**/_next/static/chunks/**", block);
+      await Promise.all([page.waitForURL(/\/my-league\/[^/?#]+/, { waitUntil: "commit", timeout: 30_000 }).catch(() => {}), form.locator("button[type=submit]").click()]);
+      const u = new URL(page.url());
+      if (u.pathname !== `/my-league/${encodeURIComponent(USER)}`) problems.push(`a tap before the script landed on ${u.pathname}${u.search}, not the scouted league`);
+      if (u.searchParams.get("utm_campaign") !== "before-script") problems.push("utm tags dropped on a tap before the script");
+      if (u.hash !== "#you") problems.push(`a tap before the script opened at "${u.hash}", not at your own team`);
+      const b = await built(page);
+      if (b) problems.push(`/my-league/${USER}: ${b}`);
+      const h1 = ((await page.locator("h1").first().textContent().catch(() => "")) || "").trim();
+      if (!/, scouted\.$/.test(h1)) problems.push(`scouted page headline reads "${h1}"`);
+      return problems;
+    },
+  },
 ];
 
 (async () => {
@@ -979,8 +1008,11 @@ const JOURNEYS = [
       // Known-open failures (tracked issues) are reported but do not fail the
       // run; a known-open entry that stops appearing fails it, so the list
       // shrinks as fixes land (same ratchet as evals/scenario-matrix.test.ts).
-      const known = problems.filter((p) => p.includes("KNOWN_OPEN#"));
-      problems = problems.filter((p) => !p.includes("KNOWN_OPEN#"));
+      // Only a tag listed in this journey's knownOpen is excused; a tagged
+      // failure whose issue is not listed fails like any other (#411).
+      const listed = (p) => (j.knownOpen ?? []).some((issue) => p.includes(`KNOWN_OPEN#${issue}`));
+      const known = problems.filter(listed);
+      problems = problems.filter((p) => !listed(p));
       for (const k of known) console.log(`  known open (${w.name}): ${k}`);
       for (const issue of j.knownOpen ?? []) {
         if (!known.some((k) => k.includes(`KNOWN_OPEN#${issue}`))) {

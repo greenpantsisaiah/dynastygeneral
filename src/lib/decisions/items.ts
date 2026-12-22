@@ -24,6 +24,7 @@ import { decisionItemId, tradeItemId } from "./ids";
 
 import { holdDissentLine, type Stance, type VoiceName } from "@/lib/strategy/verdict/voices";
 import { dropPointsWords } from "@/lib/strategy/verdict/decay";
+import { passedOverWords } from "@/lib/strategy/verdict/buyers";
 import { MIN_CARD_VALUE_KEPT, STANCE_LABEL, hasNamedAsk, inTitleRace, isShortAt, playoffDelta, sellLeaningCount, type DeskLeague, type TradeCard, type TradeDeskModel } from "@/lib/email/trade-desk/model";
 import { fmtPct, fmtScore, playoffRange as rangeOf, RANGE_LABEL } from "@/lib/email/trade-desk/league-week";
 import {
@@ -51,7 +52,7 @@ import {
   claimAsk,
   CLAIM_NOTE,
 } from "@/lib/email/trade-desk/render";
-import type { WaiverClaim } from "@/lib/email/trade-desk/waivers";
+import { claimActionChip, type WaiverClaim } from "@/lib/email/trade-desk/waivers";
 import { countNoun } from "@/lib/voice/count-noun";
 
 export type DecisionKind =
@@ -194,6 +195,8 @@ export interface ClaimItem extends BaseItem {
   /** "Waivers run Wednesday", when the league says. */
   runs_label: string | null;
   faab: boolean;
+  /** "Bid: your call" before this week's waiver run, "Free agent: add now" after it (claimActionChip, #796). */
+  action_label?: string | null;
   reason: string;
   value_line: string;
   /** Why this drop, and the close second, or "" when no drop. */
@@ -415,6 +418,8 @@ function leagueCall(l: DeskLeague, m: TradeDeskModel, season: string): LeagueCal
       title:
         v.trade_window.reason === "best_ball"
           ? "No trades in best ball: the lineup sets itself each week."
+          : v.trade_window.reason === "trades_off"
+            ? "No trades: this league has trades turned off in its settings."
           : v.trade_window.deadline_week != null
             ? `No trades this week: the deadline passed after week ${v.trade_window.deadline_week}.`
             : "No trades this week: the trade deadline has passed.",
@@ -473,8 +478,11 @@ function leagueCall(l: DeskLeague, m: TradeDeskModel, season: string): LeagueCal
       reason = `${n === 0 ? "None" : "Only one"} of the three analysts would sell ${c.player.name} on his own.`;
       flip = `It becomes a move when two of the three would sell ${endSentence(c.player.name)}`;
     } else if (c.buyers.filter(isShortAt).length === 0) {
-      reason = `No team is short at ${c.player.position}, so nobody needs ${c.player.name} enough to pay full value.`;
-      flip = `It becomes a move when a team runs short at ${c.player.position}, after an injury or a trade.`;
+      const passed = passedOverWords(c.buyers_passed);
+      reason = passed
+        ? `Every team short at ${c.player.position} is ${passed}, so there is no one to sell ${c.player.name} to.`
+        : `No team is short at ${c.player.position}, so nobody needs ${c.player.name} enough to pay full value.`;
+      flip = `It becomes a move when another team runs short at ${c.player.position}, after an injury or a trade.`;
     } else if (!c.buyers.some((b) => isShortAt(b) && hasNamedAsk(b))) {
       reason = `No team short at ${c.player.position} has a fair return for ${c.player.name} on the engine's trade values, players or picks, so there is nothing concrete to ask for.`;
       flip = `It becomes a move when a team short at ${c.player.position} has a fair return for him.`;
@@ -540,12 +548,13 @@ export function claimItems(m: TradeDeskModel, season: string): ClaimItem[] {
     kicker: `Worth claiming${cs.length > 1 ? ` · ${i + 1} of ${cs.length}` : ""} · ${c.leagueName.trim()}`,
     runs_label: c.runsLabel,
     faab: c.faab,
+    action_label: claimActionChip(c),
     reason: c.reason,
     value_line: claimValue(c),
     drop_line: claimDrop(c),
     coach_ask: claimAsk(c, { from: "app" }),
     coach_label: c.drop ? "Talk the drop through with Coach" : "Ask Coach about this claim",
-    note: i === cs.length - 1 ? CLAIM_NOTE : null,
+    note: i === cs.length - 1 && !cs.every((x) => x.addNow) ? CLAIM_NOTE : null,
     claim: c,
   }));
 }
@@ -612,3 +621,4 @@ export function itemSentences(item: DecisionItem): string[] {
   if (item.kind === "week_row") out.push(item.format_record, item.result ?? "", item.note ?? "", item.refused_reason ?? "");
   return out.filter(Boolean);
 }
+

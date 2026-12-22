@@ -45,7 +45,7 @@ async function main() {
     const mine = ctx.snapshot.rosters.find((r) => r.is_me);
     if (!mine) continue;
     const vals = ctx.pricedPool.playerValuesById;
-    const res = await loadContendOrSellVerdict({ league: lg, snapshot: ctx.snapshot, nflWeek, seasonType, playerValuesById: vals }).catch(() => null);
+    const res = await loadContendOrSellVerdict({ league: lg, snapshot: ctx.snapshot, nflWeek, seasonType, playerValuesById: vals, now: new Date(snap.captured_at) }).catch(() => null);
     const season = await loadPostureSeason({
       league: lg,
       rosterId: mine.roster_id,

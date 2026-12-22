@@ -9,11 +9,11 @@
  *
  * Every number here maps to a registered prediction type:
  *   playoff_odds@v2, title_odds@v2, title_odds_delta@v2,
- *   offseason_value_decay@v1, contender_premium@v1 (0, unknown).
+ *   offseason_value_decay@v2, contender_premium@v1 (0, unknown).
  */
 
 import { decayYearsFor, offseasonValueDecay, verdictHorizon, type DecayRead, type LeagueType, type VerdictHorizon } from "./decay";
-import { rankBuyers, type BuyerInput, type BuyerRead } from "./buyers";
+import { buyersPassedOver, rankBuyers, type BuyerInput, type BuyerRead, type BuyersPassed } from "./buyers";
 import { simulateSeason, type SimInput, type TeamOdds } from "./season-sim";
 import type { TradeWindow } from "./trade-window";
 import { convene, DEFAULT_TITLE_WORTH, type Panel, type VoiceFacts } from "./voices";
@@ -42,6 +42,8 @@ export interface SellCandidate {
   title_delta: number;
   playoff_delta: number;
   buyers: BuyerRead[];
+  /** Short teams left out of `buyers` (rival, inactive, you hold their 1st). */
+  buyers_passed?: BuyersPassed;
   /**
    * The three voices on selling THIS player alone (his decay, his odds
    * change), phrased with his name and the league record. The email trade
@@ -112,6 +114,9 @@ export function buildContendOrSellVerdict(args: {
   leagueType?: LeagueType | null;
   sims?: number;
   seed?: number;
+  /** Today: the offseason decay runs from here to the August read (`offseasonYears`, #908). Required: a
+   *  composer with its own fallback clock could print a second date beside the brief's (stats steward on #921). */
+  now: Date;
 }): VerdictResult {
   const titleWorth = args.titleWorth ?? DEFAULT_TITLE_WORTH;
   const window: TradeWindow = args.tradeWindow ?? { open: true, deadline_week: null };
@@ -133,7 +138,7 @@ export function buildContendOrSellVerdict(args: {
   let keptValue = 0;
   const decays = new Map<string, DecayRead>();
   for (const p of args.players) {
-    const d = offseasonValueDecay({ value: p.value, position: p.position, age: p.age, years: decayYearsFor(horizon) });
+    const d = offseasonValueDecay({ value: p.value, position: p.position, age: p.age, years: decayYearsFor(horizon, args.now) });
     decays.set(p.player_id, d);
     totalValue += d.value_now;
     keptValue += d.value_later;
@@ -172,6 +177,7 @@ export function buildContendOrSellVerdict(args: {
       title_delta: after.title_pct - mine.title_pct,
       playoff_delta: after.playoff_pct - mine.playoff_pct,
       buyers: rankBuyers({ position: p.position, sellerRosterId: args.rosterId, seller: { title_pct: mine.title_pct, teams }, rosters: withOdds }),
+      buyers_passed: buyersPassedOver({ position: p.position, sellerRosterId: args.rosterId, seller: { title_pct: mine.title_pct, teams }, rosters: withOdds }),
       panel: convene(
         {
           teams,
@@ -241,7 +247,7 @@ export function buildContendOrSellVerdict(args: {
               "playoff_odds@v2",
               "title_odds@v2",
               "title_odds_delta@v2",
-              "offseason_value_decay@v1",
+              "offseason_value_decay@v2",
               "contender_premium@v1",
             ],
       },

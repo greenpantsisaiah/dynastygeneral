@@ -18,7 +18,7 @@
  *   npx tsx --tsconfig tsconfig.json evals/drop-call.test.ts
  */
 import { readFileSync } from "node:fs";
-import { compareDrops, dropCandidates, dropRoleOf } from "../src/lib/roster/roster-room";
+import { compareDrops, dropCandidates, dropRoleOf, recentScoredPhrase, wontScoreLine } from "../src/lib/roster/roster-room";
 import { dropVoices } from "../src/lib/roster/drop-voices";
 import { waiverClaims, type WaiverPlayerFact } from "../src/lib/email/trade-desk/waivers";
 import { claimAsk, claimDrop, claimTitle, holdAsk } from "../src/lib/email/trade-desk/render";
@@ -86,6 +86,9 @@ const c = claims.find((x) => x.add.id === RICHARDSON);
 check("the claim adds Richardson", !!c);
 check("the brief drops Watson, not McMillan", c?.drop?.id === WATSON, c?.drop?.name);
 check("the card says why in plain words", !!c && /Deshaun Watson is healthy, scored in 1 of his last 4 weeks: he has lost his job/.test(claimDrop(c)), c ? claimDrop(c) : "");
+check("several known weeks: a count of weeks", recentScoredPhrase({ known: 4, scored: 1 }) === "scored in 1 of his last 4 weeks");
+check("one known week is never \"of his last 1 weeks\"", recentScoredPhrase({ known: 1, scored: 1 }) === "scored in his 1 recent week on record" && recentScoredPhrase({ known: 1, scored: 0 }) === "did not score in his 1 recent week on record");
+check("the brief's reason reads the same phrase", wontScoreLine({ recent: { known: 1, scored: 0 } }) === "healthy, did not score in his 1 recent week on record", wontScoreLine({ recent: { known: 1, scored: 0 } }));
 check("the card names the analysts' split in one line", !!c?.dropVoices && /Moneyballer would cut Jalen McMillan instead of Deshaun Watson\./.test(claimDrop(c!)), c?.dropVoices?.summary);
 check("title reads 'Add Anthony Richardson Sr., drop Deshaun Watson.'", !!c && claimTitle(c) === "Add Anthony Richardson Sr., drop Deshaun Watson.");
 check("the Coach prefill is the brief's exact call, short enough for a phone", !!c && claimAsk(c) === "The brief says add Anthony Richardson Sr., drop Deshaun Watson in Europa. Is that the right drop?" && claimAsk(c).length < 120, c ? claimAsk(c) : "");
@@ -232,7 +235,7 @@ console.log("live Dec 3, after the Watson drop: a value stash never costs a play
   const after = waiverClaims({ ...args, projectedOf: proj, onHold: (h) => holds.push(h) }).find((x) => x.add.id === MAC);
   check("with projections: no 'add Mac Jones, drop Jalen McMillan'", !after || after.drop?.id !== "11618", after ? `${after.add.name} / ${after.drop?.name}` : "no claim");
   check("every drop candidate is projected to score, so the stash is not made", !after, after ? `${after.add.name} / ${after.drop?.name}` : "");
-  check("the brief says what it checked (OR16): no claim, keep McMillan", holds.length === 1 && holds[0].line === "No claim in Europa: Mac Jones (14 value points) has no Sleeper projection this week, so the engine has no number for him against your 2nd-best QB, J.J. McCarthy (10.0); he would not start for you, and everyone on your bench is projected to score. Keep Jalen McMillan, the would-be drop, projected for 3.2 points a week over the next 2 weeks.", holds[0]?.line);
+  check("the brief says what it checked (OR16): no claim, keep McMillan", holds.length === 1 && holds[0].line === "No claim in Europa: Mac Jones (14 value points) has no Sleeper projection this week, so the engine has no number for him against your 2nd-best QB, J.J. McCarthy (10.0); he would not start for you. Keep Jalen McMillan, the would-be drop, projected for 3.2 points a week over the next 2 weeks.", holds[0]?.line);
   check("app hold prefill states the call without citing a brief", holds.length === 1 && holdAsk(holds[0], { from: "app" }).startsWith("No claim in Europa, keep Jalen McMillan.") && holdAsk(holds[0]).startsWith("The brief says no claim"), holds[0] ? holdAsk(holds[0], { from: "app" }) : "");
   // Two stashes withdrawn in one league print one line (live Dec 4: Europa showed Mac Jones and Pat Freiermuth as two cards).
   const FREI = "7600";
@@ -254,16 +257,21 @@ console.log("live Dec 3, after the Watson drop: a value stash never costs a play
   const lovHolds: import("../src/lib/email/trade-desk/waivers").ClaimHold[] = [];
   waiverClaims({ ...args, available: [f4(MAC)!, f4(FREI)!], facts: f4, valueOf: (id: string) => v4[id] ?? 0, projectedOf: projLov, onHold: (h) => lovHolds.push(h) });
   check("Loveland projected 0: one merged line", lovHolds.length === 1 && lovHolds[0].alsoAdds?.length === 1, lovHolds.map((h) => h.line).join(" | "));
-  check("the merged young-stash line says 'them', never 'him'", !/\bhim\b/.test(lovHolds[0]?.line ?? "him") && /should go for them: Colston Loveland is a young stash to hold/.test(lovHolds[0]?.line ?? ""), lovHolds[0]?.line);
+  // #818: a hold that names its would-be drop gives his reason alone, never a bench scan beside him.
+  check("the merged line gives one answer: the would-be drop and his reason", !/should go for/.test(lovHolds[0]?.line ?? "should go for") && /Keep Jalen McMillan, the would-be drop, projected for 3\.2 points a week/.test(lovHolds[0]?.line ?? ""), lovHolds[0]?.line);
+  // Loveland the cheapest player on the bench: he is the would-be drop, and the line says why he stays.
+  const lovKeep: import("../src/lib/email/trade-desk/waivers").ClaimHold[] = [];
+  waiverClaims({ ...args, available: [f4(MAC)!, f4(FREI)!], facts: f4, valueOf: (id: string) => ({ ...v4, "12517": 1 })[id] ?? 0, projectedOf: projLov, onHold: (h) => lovKeep.push(h) });
+  check("a young stash as the would-be drop: 'a young stash to hold'", lovKeep.some((h) => /Keep Colston Loveland, the would-be drop, a young stash to hold\.$/.test(h.line) && !/should go for/.test(h.line)), lovKeep.map((h) => h.line).join(" | "));
   // A veteran without a job worth more than both adds: "worth more than either of them".
   const projDow = projectedReader([new Map([...w14].filter(([id]) => id !== "7021")), new Map([...w15].filter(([id]) => id !== "7021"))]);
   const dowHolds: import("../src/lib/email/trade-desk/waivers").ClaimHold[] = [];
   waiverClaims({ ...args, available: [f4(MAC)!, f4(FREI)!], facts: f4, valueOf: (id: string) => ({ ...v4, "7021": 20 })[id] ?? 0, projectedOf: projDow, onHold: (h) => dowHolds.push(h) });
   check("worth-more case: one merged line", dowHolds.length === 1 && dowHolds[0].alsoAdds?.length === 1, dowHolds.map((h) => h.line).join(" | "));
-  check("the merged worth-more line says 'either of them', never 'him'", !/\bhim\b/.test(dowHolds[0]?.line ?? "him") && /Rico Dowdle will not score but is worth more than either of them/.test(dowHolds[0]?.line ?? ""), dowHolds[0]?.line);
+  check("the merged line never says 'him' and gives one answer", !/\bhim\b/.test(dowHolds[0]?.line.replace(/no number for him/g, "") ?? "him") && !/should go for/.test(dowHolds[0]?.line ?? ""), dowHolds[0]?.line);
   const oneLov: import("../src/lib/email/trade-desk/waivers").ClaimHold[] = [];
   waiverClaims({ ...args, available: [f4(MAC)!], facts: f4, valueOf: (id: string) => v4[id] ?? 0, projectedOf: projLov, onHold: (h) => oneLov.push(h) });
-  check("a single hold still reads 'him'", /should go for him: Colston Loveland is a young stash/.test(oneLov[0]?.line ?? ""), oneLov[0]?.line);
+  check("a single hold names its would-be drop once", (oneLov[0]?.line.match(/the would-be drop/g) ?? []).length === 1 && !/should go for/.test(oneLov[0]?.line ?? ""), oneLov[0]?.line);
   // A merged line must be true for every add: the keep is the lowest-value player
   // in each position's pool, so when Chig Okonkwo (the healthy TE) is the cheapest
   // TE option the two holds disagree on who stays, and each prints its own line.
@@ -287,7 +295,7 @@ console.log("live Dec 3, after the Watson drop: a value stash never costs a play
   const stashHolds: typeof holds = [];
   const withStash = waiverClaims({ ...args, projectedOf: sandersOff, onHold: (h) => stashHolds.push(h) }).find((x) => x.add.id === MAC);
   check("a second-year QB projected 0 is not cut for a stash; the claim is withdrawn", !withStash && stashHolds.length === 1, withStash ? withStash.drop?.name : "");
-  check("the hold names the true reason, not 'everyone is projected to score'", !/everyone on your bench is projected/.test(stashHolds[0]?.line ?? "") && /Shedeur Sanders is a young stash to hold; everyone else is projected to score/.test(stashHolds[0]?.line ?? ""), stashHolds[0]?.line);
+  check("the hold names the would-be drop's own reason, not a bench scan", !/everyone on your bench is projected|should go for/.test(stashHolds[0]?.line ?? "x should go for") && /, the would-be drop, /.test(stashHolds[0]?.line ?? ""), stashHolds[0]?.line);
   check("Coach never flags Ferguson (projected week 15)", !coach.find((c) => c.id === "8110")?.lost_role && !coach.find((c) => c.id === "8110")?.no_return);
 }
 

@@ -133,6 +133,54 @@ export function consolationMatches(winners: SleeperBracketEntry[]): Set<number> 
   return out;
 }
 
+/**
+ * Who meets whom in a round Sleeper reseeds (playoff_seed_type 1): the best
+ * fixed seed draws the worst incoming seed; a match with both slots open
+ * takes the best and the worst left. Shared by the title sim and the bracket
+ * filled from scores, so the odds and the named opponent agree.
+ */
+export function reseedRound(
+  matches: SleeperBracketEntry[],
+  incomingIds: number[],
+  seedOf: (rosterId: number) => number,
+): Map<number, { t1: number | null; t2: number | null }> {
+  const out = new Map<number, { t1: number | null; t2: number | null }>();
+  const incoming = [...incomingIds].sort((a, b) => seedOf(b) - seedOf(a));
+  const fixedSeed = (x: SleeperBracketEntry) => Math.min(x.t1 != null ? seedOf(x.t1) : Infinity, x.t2 != null ? seedOf(x.t2) : Infinity);
+  for (const x of [...matches].sort((a, b) => fixedSeed(a) - fixedSeed(b))) {
+    const slot = { t1: x.t1 ?? null, t2: x.t2 ?? null };
+    const open = (["t1", "t2"] as const).filter((t) => x[t] == null && fromOf(x, `${t}_from`) == null);
+    if (open.length === 2) {
+      slot.t1 = incoming.pop() ?? null; // best remaining
+      slot.t2 = incoming.shift() ?? null; // worst remaining
+    } else if (open.length === 1) {
+      slot[open[0]] = incoming.shift() ?? null; // worst remaining meets the fixed seed
+    }
+    out.set(x.m as number, slot);
+  }
+  return out;
+}
+
+/**
+ * The losers-bracket game this roster could fill in `round` while Sleeper
+ * has not named its teams (#1029): fed by one of its earlier games, or an
+ * open slot with no link (a reseeding league).
+ */
+function openLosersGame(losers: SleeperBracketEntry[], round: number, me: number): boolean {
+  const byM = new Map(losers.map((e) => [e.m, e]));
+  const canHold = (e: SleeperBracketEntry | undefined, depth = 0): boolean => {
+    if (!e || depth > losers.length) return false;
+    if (has(e, me)) return true;
+    return (["t1", "t2"] as const).some((t) => {
+      if (e[t] != null) return false;
+      const f = fromOf(e, `${t}_from`);
+      const feeder = f?.w ?? f?.l;
+      return feeder != null ? canHold(byM.get(feeder), depth + 1) : losers.some((x) => (x.r ?? 0) < (e.r ?? 0) && has(x, me));
+    });
+  };
+  return losers.some((e) => e.r === round && canHold(e));
+}
+
 export function playoffStatus(args: {
   week: number;
   playoffWeekStart: number;
@@ -169,6 +217,9 @@ export function playoffStatus(args: {
   }
   const cons = lb.find((e) => e.r === round && has(e, me));
   if (cons) return { kind: "consolation", round, opponentRosterId: opp(cons), final: false };
+
+  // In the losers bracket with this round's teams not named yet: still a consolation game, opponent open.
+  if (openLosersGame(lb, round, me)) return none("consolation");
 
   const roundSet = w.filter((e) => e.r === round);
   if (roundSet.length > 0 && roundSet.some((e) => e.t1 == null || e.t2 == null)) {
@@ -221,6 +272,8 @@ export interface PlayoffResult {
   outcome: string;
   /** Round, title or placement game the result came from ("round 1", "the title game"). */
   game: string;
+  /** The game was on the title path. False for a placement or consolation game, so a record never counts one as a playoff game. */
+  race: boolean;
 }
 
 /**
@@ -252,10 +305,10 @@ export function playoffResult(args: {
       outcome = nx?.p === 1 ? "into the title game" : `into round ${st.round + 1}`;
     } else {
       const place = (args.winners ?? []).find((e) => (e.r ?? 0) > st.round && (e.t1 === args.rosterId || e.t2 === args.rosterId) && e.p != null && e.p !== 1);
-      outcome = placementName(place?.p) ? `out of the title race; plays the ${placementName(place?.p)} game next` : "out of the playoffs";
+      outcome = placementName(place?.p) ? `out of the title race; plays the ${placementName(place?.p)} game next` : (args.winners ?? []).some((e) => (e.r ?? 0) > st.round && (e.t1 === args.rosterId || e.t2 === args.rosterId)) ? "out of the title race" : "out of the playoffs";
     }
   }
-  return { won, my: mine, opp: theirs, outcome, game };
+  return { won, my: mine, opp: theirs, outcome, game, race: st.kind === "alive" };
 }
 
 /**

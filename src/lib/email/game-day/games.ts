@@ -6,6 +6,8 @@
  * Sleeper lineups. No points projections.
  */
 
+import { hasStarted, scoreWords } from "@/lib/decisions/game-clock";
+import { BEFORE_GAMES } from "@/lib/strategy/verdict/playoff-path";
 import { DEFAULT_SIMS } from "@/lib/strategy/verdict/season-sim";
 import { playoffRange } from "@/lib/email/trade-desk/league-week";
 import { placementName } from "@/lib/sleeper/playoff-status";
@@ -13,6 +15,8 @@ import { esc } from "@/lib/email/trade-desk/render";
 import { ctWhen, swingSize, type LeagueLineup, type RootPlayer, type WeekGame } from "./lineup";
 import { actionVerb, buttonLeagueName, lineupVerdict, pctOf, swingLeague, tidy } from "./panel";
 import { formatOdds, playoffOddsSentence, printedPct } from "@/lib/strategy/verdict/format-odds";
+import { countNoun, joinList } from "@/lib/voice/count-noun";
+import type { ZeroReason } from "@/lib/strategy/verdict/lineup-game";
 
 const C = { card: "#FFFFFF", ink: "#15181D", ink2: "#46505E", mute: "#8A919C", rule: "#E6E0D4", win: "#1F7A4D", loss: "#AE3823" };
 const SANS = "-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif";
@@ -40,8 +44,87 @@ export function gameLeagues(leagues: LeagueLineup[]): WithGame[] {
   return leagues.filter(hasGame).sort((a, b) => stage(a.game) - stage(b.game) || swing(b.game) - swing(a.game) || now(b.game) - now(a.game) || a.leagueName.localeCompare(b.leagueName));
 }
 
-/** One plain line of stakes for a game, with honest ends (eliminated, clinched, no odds). */
-export function stakesLine(g: WeekGame): string {
+/**
+ * What the printed playoff game chance does not count (#861 slice 3). The
+ * chance is by season strength (matchup_win_odds@v2), which already takes out
+ * a starter ruled Out, on IR, PUP or suspended (computeKnownAbsences). It does
+ * not see a 0 for any other reason: a bye, a Questionable or Doubtful tag, a
+ * healthy player Sleeper projects for 0, no projection, an empty slot. When
+ * the opponent starts one of those, say so by name with the reason, and say
+ * which way the two lineups as set lean by Sleeper's projections, so the line
+ * never reads as pointing one way while the lineups point the other.
+ *
+ * Silent when: the league auto-subs (Sleeper swaps those starters itself), the
+ * opponent has no such 0, or our own lineup has one (the fixes above change
+ * our number first, so a lineup total would mislead). The lineup-based chance
+ * (matchup_win_odds@v3) is registered, not printed.
+ */
+const ZERO_WORDS: Record<ZeroReason, string> = {
+  out: "out",
+  bye: "on a bye",
+  questionable: "Questionable",
+  doubtful: "Doubtful",
+  projected_zero: "healthy, projected for 0",
+  no_projection: "no projection",
+};
+export function lineupBlindSpot(g: WeekGame): string | null {
+  const lu = g.playoff?.lineups;
+  if (!lu || g.playoff?.odds?.game_win_pct == null) return null;
+  const empty = lu.uncounted_empty;
+  if ((!lu.uncounted.length && !empty) || lu.mine_uncounted > 0) return null;
+  const named = lu.uncounted.map((z) => `${z.name} (${ZERO_WORDS[z.reason]})`);
+  const parts = empty ? [...named, countNoun(empty, "empty slot")] : named;
+  const them = lu.theirs.as_set;
+  const us = lu.mine.as_set;
+  const lean = them > us
+    ? `${g.opponent} leads ${them.toFixed(1)} to ${us.toFixed(1)}`
+    : us > them
+      ? `you lead ${us.toFixed(1)} to ${them.toFixed(1)}`
+      : `the two are level at ${us.toFixed(1)}`;
+  const whose = them > us ? "" : ` for ${g.opponent}`;
+  // The game chance sentence before this one already names its basis (GAME_CHANCE_BASIS), so this line does not repeat it.
+  return `By Sleeper's projections for the lineups as set, ${lean}, counting ${joinList(parts, { max: 3 })} at 0${whose}.`;
+}
+
+/** Status words for a starter the season model already takes out (COUNTED_OUT). */
+const OUT_WORDS: Record<string, string> = { Out: "Out", IR: "IR", PUP: "PUP", Sus: "suspended" };
+
+/**
+ * "The game chance already has Bucky Irving (Out) off yardmaster9000's lineup."
+ * A starter Sleeper lists Out, IR, PUP or suspended is already off his team's
+ * mean in the season model (known absences), so the printed chance counts him.
+ * Say so by name, on either lineup, so a reader who sees him in the lineup
+ * does not take the chance as blind to it (merge-seat review on #915).
+ */
+export function countedOutLine(g: WeekGame): string | null {
+  const lu = g.playoff?.lineups;
+  if (!lu || g.playoff?.odds?.game_win_pct == null) return null;
+  const words = (zs: typeof lu.mine.zeros) => zs.filter((z) => z.reason === "out").map((z) => `${z.name} (${OUT_WORDS[z.status ?? ""] ?? z.status ?? "out"})`);
+  const theirs = words(lu.theirs.zeros);
+  const mine = words(lu.mine.zeros);
+  if (!theirs.length && !mine.length) return null;
+  const parts = [
+    ...(theirs.length ? [`${joinList(theirs, { max: 3 })} off ${g.opponent}'s lineup`] : []),
+    ...(mine.length ? [`${joinList(mine, { max: 3 })} off yours`] : []),
+  ];
+  return tidy(`The game chance already has ${parts.join(" and ")}.`);
+}
+
+/** "You lead 42.1 to 16.0 so far." for a game with a starter already kicked off, or null before it starts. */
+function startedStanding(g: WeekGame): string | null {
+  if (!g.clock || !hasStarted(g.clock)) return null;
+  const score = scoreWords(g.clock);
+  if (!score) return g.clock.state === "final" ? "This game is played." : "This game is in progress.";
+  return `${score.charAt(0).toUpperCase()}${score.slice(1)}${g.clock.state === "final" ? "" : " so far"}.`;
+}
+
+/**
+ * One plain line of stakes for a game, with honest ends (eliminated, clinched, no odds).
+ * `live` (a page read during the games): once a starter has kicked off, the score stands in for the pregame chance and
+ * the title chance is dated (#979). The emails and the forecast ledger keep the chance as sent.
+ */
+export function stakesLine(g: WeekGame, opts: { live?: boolean } = {}): string {
+  const standing = opts.live ? startedStanding(g) : null;
   const median = g.medianGame ? " You also play the league median this week." : "";
   if (g.playoff) {
     if (g.playoff.kind === "consolation") {
@@ -49,15 +132,17 @@ export function stakesLine(g: WeekGame): string {
       return name ? `${name.charAt(0).toUpperCase()}${name.slice(1)} game: the title is decided elsewhere; win and you finish ${name === "third-place" ? "third" : name.replace("-place", "")}.` : "Consolation game: the title is decided elsewhere.";
     }
     // The brief's sentence (playoffOddsSentence, #324), between the round and what a win means.
-    const odds = playoffOddsSentence(g.playoff.odds);
-    const then = (t: string) => (odds ? ` ${odds} ${t.charAt(0).toUpperCase()}${t.slice(1)}` : ` ${t}`);
+    const title = standing && g.playoff.odds ? playoffOddsSentence({ ...g.playoff.odds, game_win_pct: null })?.replace(/\.$/, ` ${BEFORE_GAMES}.`) : null;
+    const odds = standing ? [standing, title].filter(Boolean).join(" ") : playoffOddsSentence(g.playoff.odds);
+    const blind = standing ? null : [countedOutLine(g), lineupBlindSpot(g)].filter(Boolean).join(" ") || null;
+    const then = (t: string) => (odds ? ` ${odds}${blind ? ` ${blind}` : ""} ${t.charAt(0).toUpperCase()}${t.slice(1)}` : ` ${t}`);
     return g.playoff.final ? `Title game:${then("win and you are the league champion.")}` : `Playoff round ${g.playoff.round}:${then("win and you advance, lose and you are out.")}`;
   }
   if (g.win_pct == null || g.playoff_now == null || g.playoff_if_win == null || g.playoff_if_loss == null) {
     return `Too few games scored to simulate this league yet.${median}`;
   }
   const first = /^0-/.test(g.myRecord) ? " Pull it off and it's your first win." : "";
-  const win = `${pctOf(g.win_pct)} to win.${first}`;
+  const win = standing ?? `${pctOf(g.win_pct)} to win.${first}`;
   if (g.playoff_if_win < 0.02) return `${win} Playoff chance stays under 2% even with a win.${median}`;
   if (g.playoff_if_loss > 0.98) return `${win} Your playoff spot is all but locked; this one is for seeding.${median}`;
   if (g.playoff_if_win > 0.98) return `${win} Win and you're all but in (over 98%); lose and you're at ${pctOf(g.playoff_if_loss)}.${median}`;

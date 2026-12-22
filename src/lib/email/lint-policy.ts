@@ -32,6 +32,7 @@ export const WARN_RULES: RegExp[] = [
   /^hero does not count the waiver claims$/,
   /^subject does not match the first card$/,
   /^subject leads with the product name/,
+  /^\[brief:lead-stakes\]/,
   /^uses the background: shorthand/,
   /^button ".*" (has light text|text contrast)/,
   /^a button has no visible label$/,

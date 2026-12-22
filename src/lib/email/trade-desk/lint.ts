@@ -6,6 +6,7 @@
  * Lines a machine can check live here; judgment lines are design-qa's.
  */
 
+import { waiverWordingFindings } from "@/lib/roster/stash-word";
 import { withoutHiddenPreheader } from "@/lib/email/lint-policy";
 import { cardTitle, deskSubject, hasLookBack, heroHeadline } from "./render";
 import { AMBIGUOUS_STATUS_RULES } from "@/lib/copy/owner-rules";
@@ -13,6 +14,7 @@ import type { TradeDeskModel } from "./model";
 import { itemSentences, type DecisionItem } from "@/lib/decisions/items";
 import { isSharedPlayoffLine } from "@/lib/sleeper/playoff-status";
 import { PLAN_NAME } from "@/lib/strategy/posture/plan";
+import { LIVE_PLAYOFF_TIER, stakesTier } from "@/lib/decisions/lead-stakes";
 
 export const MAX_HTML_BYTES = 95 * 1024;
 
@@ -150,11 +152,32 @@ export function leagueUserNames(users: ReadonlyArray<{ display_name?: string | n
   return [...out];
 }
 
-/** Text with every user-supplied name blanked out, for the copy checks. */
+/**
+ * Text with every user-supplied name blanked out, for the copy checks. A name is blanked only as a whole
+ * word (no letter or digit touching either end), so a team called "EV" or "Go" never hides our own "EV"
+ * or the "go" inside "good" (#632). Longest first (exemptNames sorts), so a name containing another is
+ * blanked whole.
+ */
 export function withoutNames(text: string, names: string[]): string {
   let out = text;
-  for (const n of names) out = out.split(n).join(" ");
+  for (const n of names) {
+    if (!n) continue;
+    const esc = n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const word = `(?<![\\p{L}\\p{N}])${esc}(?![\\p{L}\\p{N}])`;
+    // A name that is nothing but a word our rules ban ("EV", "Push") reads the same as our own copy, so it is
+    // blanked only where the renderers print a name: the label "EV (handle)", "(EV)", "EV's", "vs EV".
+    // Anywhere else the word is ours and the lint sees it; a false block is loud, a hidden "EV" is silent.
+    const re = new RegExp(isBannedWordName(n) ? `(?<=\\bvs )${word}|(?<=\\()${word}(?=\\))|${word}(?= \\(|'s\\b)` : word, "gu");
+    out = out.replace(re, " ");
+  }
   return out;
+}
+
+/** A name with no letter or digit left once the banned words are taken out ("EV", "PUSH", "Push!"). */
+function isBannedWordName(n: string): boolean {
+  if (!BANNED.some(([re]) => re.test(n))) return false;
+  const rest = BANNED.reduce((t, [re]) => t.replace(new RegExp(re.source, re.flags.replace("g", "") + "g"), ""), n);
+  return !/[\p{L}\p{N}]/u.test(rest);
 }
 
 /**
@@ -172,7 +195,10 @@ export function exemptNames(userNames: Array<string | null | undefined>): string
 export function bannedCopy(texts: string[], userNames: Array<string | null | undefined>): string[] {
   const names = exemptNames(userNames);
   const ours = texts.map((t) => withoutNames(t, names));
-  return BANNED.filter(([re]) => ours.some((t) => re.test(t))).map(([, what]) => `contains ${what}`);
+  const found = BANNED.filter(([re]) => ours.some((t) => re.test(t))).map(([, what]) => `contains ${what}`);
+  // Read before names are blanked: "the The Final Countdown" is our article in front of the user's name.
+  if (texts.some((t) => /\bthe The\b/.test(t))) found.push(`contains a doubled article ("the The ..."): a name that starts with The takes no extra "the"`);
+  return found;
 }
 
 /**
@@ -255,6 +281,24 @@ export function leagueFacts(m: Pick<TradeDeskModel, "plans">, items: DecisionIte
 
 const PLACEHOLDER_ADDRESS = /\[mailing address|\(mailing address\)/i;
 
+/**
+ * A league name ending in "." ("777.", "12 Man.") with a mark straight after it: "No claim in 777.: checked"
+ * (design-qa on #739), "the claim in 777.?" (#829). And never mid-sentence before "bench" (#828: "your
+ * 12 Man. bench" reads as a sentence end on a phone). `beforeMark` (voice/end-sentence.ts) is the fix.
+ */
+export function leagueNameMarkFindings(leagueNames: string[], texts: string[]): string[] {
+  const out: string[] = [];
+  for (const name of leagueNames) {
+    const n = name.trim();
+    if (!n.endsWith(".")) continue;
+    const esc = n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const re = new RegExp(`[^\\n]{0,40}${esc}(?:[:?]| bench\\b)[^\\n]{0,20}`);
+    const hit = texts.map((t) => t.match(re)).find(Boolean);
+    if (hit) out.push(`a mark or "bench" after a league name ending in ".": "${hit[0]}"`);
+  }
+  return out;
+}
+
 export function lintTradeDesk(args: {
   model: TradeDeskModel;
   html: string;
@@ -285,6 +329,14 @@ export function lintTradeDesk(args: {
   for (const c of m.cards) {
     if (!c.verdict.trade_window.open) f.push(`trade card in ${c.leagueName}, whose trade window is closed`);
     if (!c.buyer) f.push(`trade card in ${c.leagueName} has no buyer`);
+    // #612: never ask a buyer for the seller's own pick (they gain when the seller loses).
+    const a = c.buyer?.ask;
+    for (const r of a ? [a.floor, a.fair, a.great].flatMap((x) => (x ? [x, ...(x.plus ? [x.plus] : [])] : [])) : []) {
+      if (r.kind === "pick" && r.from === c.verdict.roster_id) {
+        console.error("[trade-desk:own-pick-ask]", c.leagueName, r.name);
+        f.push(`trade card in ${c.leagueName} asks ${c.buyer.label} for your own ${r.name}`);
+      }
+    }
   }
   const ids = m.cards.map((c) => c.leagueId);
   if (new Set(ids).size !== ids.length) f.push("a league has two trade cards");
@@ -326,14 +378,7 @@ export function lintTradeDesk(args: {
   for (const l of m.leagues) if (!bodyKey.includes(nameKey(l.leagueName))) f.push(`league "${l.leagueName}" missing from the body`);
 
   f.push(...bannedCopy([body, args.text, args.subject], names));
-  // A league name ending in "." ("777.", "12 Man.") with a colon straight after it: "No claim in 777.: checked" (design-qa on #739).
-  for (const l of m.leagues) {
-    const n = l.leagueName.trim();
-    if (!n.endsWith(".")) continue;
-    const re = new RegExp(`[^\\n]{0,40}${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}[:][^\\n]{0,20}`);
-    const hit = [body, args.text, args.subject].map((t) => t.match(re)).find(Boolean);
-    if (hit) f.push(`a colon after a league name ending in ".": "${hit[0]}"`);
-  }
+  f.push(...leagueNameMarkFindings(m.leagues.map((l) => l.leagueName), [body, args.text, args.subject]));
 
   if (Buffer.byteLength(args.html, "utf8") > MAX_HTML_BYTES) f.push(`HTML is ${Math.round(Buffer.byteLength(args.html, "utf8") / 1024)} KB (limit 95)`);
   if (!args.text.trim()) f.push("missing plain-text part");
@@ -342,7 +387,28 @@ export function lintTradeDesk(args: {
   else if (PLACEHOLDER_ADDRESS.test(args.mailingAddress)) f.push("postal address is a placeholder (no address found in the environment)");
   if (args.subject !== deskSubject(m)) f.push("subject does not match the first card");
   if (BANNED_SUBJECT_LEAD.test(args.subject.trim())) f.push("subject leads with the product name instead of the decision");
+  const lead = subjectLeadStakesFinding(m, args.subject);
+  if (lead) f.push(lead);
+  // #983: a free agent counted as the reader's player, or a veteran called a stash, holds the send.
+  for (const c of m.claims ?? []) f.push(...waiverWordingFindings(c.reason, [c.add]));
+  for (const h of m.claimHolds ?? []) f.push(...waiverWordingFindings(h.line, [h.add, ...(h.alsoAdds ?? [])]));
   return f;
+}
+
+/**
+ * Detection for #977: the subject names a league with less at stake while another league plays a live
+ * playoff game, and names none of the live ones. WARN (lint-policy.ts): the send goes out and the count
+ * lands in the cron's lint_reasons under this tag.
+ */
+export function subjectLeadStakesFinding(m: Pick<TradeDeskModel, "leagues">, subject: string): string | null {
+  const tier = (l: TradeDeskModel["leagues"][number]) => stakesTier(l.playoff?.status ? { kind: l.playoff.status.kind, final: l.playoff.status.final } : null);
+  const top = Math.max(0, ...m.leagues.map(tier));
+  if (top < LIVE_PLAYOFF_TIER) return null;
+  const named = m.leagues.filter((l) => l.leagueName.trim() && subject.includes(l.leagueName.trim()));
+  // A results recap that names no league hides the live game as surely as naming the wrong league does.
+  if (!named.length && /^Week \d+ is in\b/.test(subject)) return "[brief:lead-stakes] subject recaps last week while a playoff game is live this week";
+  if (!named.length || named.some((l) => tier(l) >= top)) return null;
+  return `[brief:lead-stakes] subject names ${named[0].leagueName.trim()} while a playoff game is live elsewhere`;
 }
 
 /** Subjects lead with the decision or the hook (Isaiah, 2026-11-26). */

@@ -21,7 +21,7 @@
  */
 
 import { buildBriefLeagues } from "@/lib/email/build-brief";
-import { buildTradeDeskModel, type BriefTier, type DeskLeague, type DeskPlayoff } from "@/lib/email/trade-desk/model";
+import { buildTradeDeskModel, playoffDelta, weekSwing, type BriefTier, type DeskLeague, type DeskPlayoff } from "@/lib/email/trade-desk/model";
 import {
   buildDecisionItems,
   type ClaimItem,
@@ -30,18 +30,26 @@ import {
   type LeagueCallItem,
   type TradeItem,
 } from "@/lib/decisions/items";
-import { pinEmailedClaims, type EmailedClaims } from "@/lib/decisions/emailed-claims";
+import { lockedClaimHolds, pinEmailedClaims, type EmailedClaims } from "@/lib/decisions/emailed-claims";
+import { nextBriefDayLabel } from "@/lib/email/brief-schedule";
 import { lineupVoices } from "@/lib/roster/drop-voices";
 import { emailedTradeOff, overlayEmailedTrades, type EmailedTradeNote } from "@/lib/decisions/emailed";
-import { weekKicker, resultsWeekLabel } from "@/lib/decisions/week-clock";
+import type { PlayoffChange } from "@/lib/decisions/character";
+import { weekKicker, weekSwingKicker, resultsWeekLabel } from "@/lib/decisions/week-clock";
+import { fmtPct } from "@/lib/email/trade-desk/league-week";
+import { gameClockFor } from "@/lib/decisions/game-clock";
+import { settleLeague } from "@/lib/decisions/settled-game";
 import { loadLineupPanel } from "@/lib/email/game-day/load";
-import type { ClaimHold, WaiverClaim } from "@/lib/email/trade-desk/waivers";
+import { claimTiming, kickoffLookup, openClaims, type ClaimHold, type WaiverClaim } from "@/lib/email/trade-desk/waivers";
+import { fetchNflSchedule, type WeekSchedule } from "@/lib/email/game-day/schedule";
 import { buildLineupDesk, type LineupDesk } from "@/lib/email/game-day/panel";
 
 export interface WeekInputs {
   leagues: DeskLeague[];
   resultsWeek: number;
   lineups: LineupDesk | null;
+  /** Kickoffs of the week ahead (resultsWeek + 1): a pinned claim's add-by clock (#796). Null when the schedule is down. */
+  schedule?: WeekSchedule | null;
 }
 
 /** Most time a page waits on the lineup panel before rendering without it. */
@@ -60,7 +68,8 @@ export async function loadWeekInputs(args: {
   /** The clock (tests replay a snapshot); defaults to now. */
   now?: Date;
 }): Promise<WeekInputs> {
-  const [{ leagues, resultsWeek }, lineups] = await Promise.all([
+  const regular = args.seasonType === "regular";
+  const [{ leagues, resultsWeek }, lineups, weekSchedule] = await Promise.all([
     buildBriefLeagues({
       username: args.username,
       season: args.season,
@@ -73,8 +82,12 @@ export async function loadWeekInputs(args: {
     args.seasonType === "regular"
       ? loadLineupDesk({ username: args.username, season: args.season, week: args.week, logTag: `${args.logTag}:lineups`, onlyLeagueId: args.onlyLeagueId, now: args.now })
       : Promise.resolve(null),
+    // The week ahead's kickoffs (the same nflverse read Game Day uses, cached an hour).
+    regular ? fetchNflSchedule(args.season, args.week) : Promise.resolve(null),
   ]);
-  return { leagues, resultsWeek, lineups };
+  const schedule = !regular ? null : resultsWeek + 1 === args.week ? weekSchedule : await fetchNflSchedule(args.season, resultsWeek + 1);
+  const now = args.now ?? new Date();
+  return { leagues: leagues.map((l) => settleLeague(l, gameClockFor({ resultsWeek, lineups, schedule }, l.leagueId, now))), resultsWeek, lineups, schedule };
 }
 
 /**
@@ -138,7 +151,7 @@ function liveVoices(c: WaiverClaim, live: readonly WaiverClaim[]): WaiverClaim["
 }
 
 export function composeWeekDecisions(args: {
-  inputs: Pick<WeekInputs, "leagues" | "resultsWeek">;
+  inputs: Pick<WeekInputs, "leagues" | "resultsWeek" | "schedule">;
   ownerName: string;
   tier: BriefTier;
   season: string;
@@ -150,7 +163,7 @@ export function composeWeekDecisions(args: {
   emailedTrades: TradeItem[];
   /** The lineup desk, so a "checked waivers" line shows only where nothing else moves. */
   lineups?: LineupDesk | null;
-}): { items: DecisionItem[]; digest: DecisionDigest; holds: ClaimHold[]; tradeNotes: EmailedTradeNote[]; playoffs: Record<string, DeskPlayoff | null> } {
+}): { items: DecisionItem[]; digest: DecisionDigest; holds: ClaimHold[]; tradeNotes: EmailedTradeNote[]; playoffs: Record<string, DeskPlayoff | null>; playoffChanges: Record<string, PlayoffChange | null> } {
   const model = buildTradeDeskModel({
     ownerName: args.ownerName,
     tier: args.tier,
@@ -160,7 +173,15 @@ export function composeWeekDecisions(args: {
     // Same rule as the email: a trade whose trade-by time has passed is gone.
     now: args.now,
   });
-  const pinnedRaw = pinEmailedClaims({ model, emailed: args.emailedClaims });
+  const pinnedEmailed = pinEmailedClaims({ model, emailed: args.emailedClaims });
+  // An emailed claim was timed on Tuesday; read on Thursday it is an add now, not a bid (#796).
+  // A claim saved before the add's kickoff was stored reads it from this week's schedule; once his
+  // game has kicked off the claim is past its window and is not shown.
+  const kickoffOf = args.inputs.schedule ? kickoffLookup(args.inputs.schedule) : undefined;
+  const timed = (pinnedEmailed.claims ?? []).map((c) => claimTiming(c, args.now, { kickoffOf }));
+  // A locked emailed claim leaves the page with one line saying why (OR35), never silence.
+  const lockedHolds = args.now ? lockedClaimHolds(timed, nextBriefDayLabel(args.now)) : [];
+  const pinnedRaw = { ...pinnedEmailed, claims: openClaims(timed), claimHolds: [...(pinnedEmailed.claimHolds ?? []), ...lockedHolds] };
   // The drop analysts re-read against this week's lineup (OR35): a saved or live
   // dissent never argues to cut a player the lineup card beside it plays.
   const playing = args.lineups?.playing;
@@ -179,10 +200,19 @@ export function composeWeekDecisions(args: {
     return n ? { ...i, reason: `${i.reason} ${n.note}` } : i;
   });
   // The label reads the real clock: on Sunday the "ahead" week is being played (#256).
+  const swing = weekSwing(model);
+  const swingKicker = weekSwingKicker({
+    resultsWeek: args.inputs.resultsWeek,
+    record: model.record,
+    swing: swing ? { leagueName: swing.league.leagueName, before: swing.before, now: swing.now } : null,
+    pct: fmtPct,
+  });
   const digest: DecisionDigest = {
     ...overlaid.digest,
     results_week_label: resultsWeekLabel({ resultsWeek: args.inputs.resultsWeek, now: args.now }),
-    kicker: weekKicker({ ownerName: args.ownerName, resultsWeek: args.inputs.resultsWeek, aheadWeek: model.aheadWeek, now: args.now }),
+    kicker: swingKicker ?? weekKicker({ ownerName: args.ownerName, resultsWeek: args.inputs.resultsWeek, aheadWeek: model.aheadWeek, now: args.now }),
+    // The week's summary moved to the top line (#657); the table below keeps its per-league rows.
+    week_summary: swingKicker ? null : overlaid.digest.week_summary,
   };
   // A claim the engine checked and did not make ("Checked waivers"), OR16. A
   // "checked" hold (no claim fired at all) shows only for a league with no
@@ -194,7 +224,14 @@ export function composeWeekDecisions(args: {
   // Each league's bracket line as the email prints it (the model adds the date trades reopen), so the
   // league page strip and the brief's week table read one object (#719).
   const playoffs = Object.fromEntries(model.leagues.map((l) => [l.leagueId, l.playoff ?? null]));
-  return { items, digest, holds, tradeNotes: overlaid.notes, playoffs };
+  // Each league's change in the printed playoff chance since the results week, for the /home tile label (#657).
+  const playoffChanges: Record<string, PlayoffChange | null> = Object.fromEntries(
+    model.leagues.map((l) => {
+      const d = l.playoff ? null : playoffDelta(l.week);
+      return [l.leagueId, d == null || l.week?.playoff_now == null ? null : { delta: d, now: l.week.playoff_now, week: args.inputs.resultsWeek }];
+    }),
+  );
+  return { items, digest, holds, tradeNotes: overlaid.notes, playoffs, playoffChanges };
 }
 
 export type LineupRow = LineupDesk["rows"][number];

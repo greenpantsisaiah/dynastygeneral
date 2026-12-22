@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { GAME_DAY_WEEKDAY } from "@/lib/email/brief-schedule";
+import { EMAIL_USE, SIGNUP_DONE, type LandingSeason } from "@/lib/landing/season-lead";
 import { track } from "@/lib/analytics";
 import { signupSourceFromLanding } from "@/lib/growth/signup-source";
 import { signupFieldProblem } from "@/lib/growth/signup-fields";
@@ -33,6 +33,8 @@ function visitId(): string | null {
 /** First-party funnel beacon (issue #231). Never throws, never awaited. */
 export function beacon(
   event: "landing_view" | "landing_engaged" | "lookup_click" | "signup_form_start" | "signup_submit" | "scout_submit" | "scout_result_view",
+  /** scout_result_view only: the username has a dynasty or keeper league. */
+  extra?: { dynasty?: boolean },
 ) {
   try {
     void fetch("/api/funnel", {
@@ -41,6 +43,7 @@ export function beacon(
       keepalive: true,
       body: JSON.stringify({
         event,
+        ...(extra?.dynasty !== undefined ? { dynasty: extra.dynasty } : {}),
         visit_id: visitId(),
         // Playwright, Puppeteer and Selenium set this; the server drops the
         // event so test runs never count as visits (2026-12-11).
@@ -140,6 +143,7 @@ export function BriefSignupForm({
   priceTag,
   submitLabel = "Show me what I built",
   knownUsername = null,
+  season = "in_season",
 }: {
   priceTag: string;
   /** Button text; the homepage message test uses one label on every arm. */
@@ -151,6 +155,8 @@ export function BriefSignupForm({
    * visit id), so this form never sends a second landing_view.
    */
   knownUsername?: string | null;
+  /** The homepage's season (#808): the offseason promises only the Tuesday offseason brief. */
+  season?: LandingSeason;
 }) {
   const [state, setState] = useState<State>({ kind: "idle" });
   const started = useRef(false);
@@ -235,8 +241,7 @@ export function BriefSignupForm({
           You&apos;re in
         </div>
         <p className="mt-2 text-base text-foreground">
-          Opening your teams now. Your emails come {GAME_DAY_WEEKDAY}, before the weekend&apos;s games,
-          and Tuesday during the season.
+          {SIGNUP_DONE[season]}
         </p>
         <Link
           href={href}
@@ -295,7 +300,7 @@ export function BriefSignupForm({
         />
       </label>
       <p id="email-use" className="mt-1.5 text-xs text-muted-2">
-        For your {GAME_DAY_WEEKDAY} lineup email and Tuesday brief.
+        {EMAIL_USE[season]}
       </p>
       <button
         type="submit"

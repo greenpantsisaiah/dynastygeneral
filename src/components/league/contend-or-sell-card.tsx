@@ -1,7 +1,7 @@
 /**
  * Contend-or-sell card (in-season). Renders the canonical verdict from
- * buildContendOrSellVerdict; it computes nothing. Behind the
- * contend_or_sell_card flag.
+ * buildContendOrSellVerdict; it computes nothing. Shown to everyone
+ * (flag contend_or_sell_card promoted in #266).
  *
  * Layer 1: the headline stance and the odds line. Layer 2: the voice
  * scale and the sell package with buyers. Layer 3: provenance (model,
@@ -12,7 +12,8 @@ import type { ContendOrSellVerdict } from "@/lib/strategy/verdict/compose";
 import { shortNamer } from "@/lib/players/short-name";
 import { fmtPct } from "@/lib/email/trade-desk/league-week";
 import { titleRankWords } from "@/lib/strategy/verdict/title-race";
-import { formatShare } from "@/lib/strategy/verdict/format-odds";
+import { formatShare, oddsPointsWords } from "@/lib/strategy/verdict/format-odds";
+import { noBuyerHold } from "@/lib/strategy/verdict/buyers";
 import { dropPointsWords } from "@/lib/strategy/verdict/decay";
 import { STANCE_SCORE, type VoiceName } from "@/lib/strategy/verdict/voices";
 import { keepOrSellView, type KeepOrSellView } from "@/lib/decisions/keep-or-sell-view";
@@ -35,7 +36,6 @@ const MIN_VALUE_SAVED = 2;
  * (issue #362: "Playoffs 50% · fair share 8%" read as 6 times a fair share).
  */
 const avgTeam = (v: ContendOrSellVerdict) => `an average team has ${formatShare(v.league.fair_title_share)}`;
-const pp = (d: number) => `${Math.abs(d * 100).toFixed(1)} pts`;
 
 /**
  * `view` is the week's one call read onto this card (`keepOrSellView`, issue
@@ -152,20 +152,25 @@ export function ContendOrSellCard({ verdict, view: given }: { verdict: ContendOr
                     : "Selling him costs your lineup almost nothing each week"}
                   {Math.abs(c.title_delta) < 0.005
                     ? " and barely moves your chance to win the league"
-                    : ` and ${pp(c.title_delta)} of your chance to win the league${c.title_delta > 0 ? " (a gain: his replacement scores more)" : ""}`}
+                    : ` and ${oddsPointsWords(c.title_delta)} of your chance to win the league${c.title_delta > 0 ? " (a gain: his replacement scores more)" : ""}`}
+                  {/* A team still in the playoff race pays in playoff chance too (#196 round 2: 70% "In the hunt", -5 points unshown). */}
+                  {Math.abs(c.playoff_delta) >= 0.005 ? `; your playoff chance ${c.playoff_delta < 0 ? "drops" : "rises"} ${oddsPointsWords(c.playoff_delta)}` : ""}
                   .
                 </p>
-                {c.buyers.length > 0 && (
+                {c.buyers.length > 0 ? (
                   <p className="text-muted-2">
                     Buyers: {c.buyers.map((b) => `${b.label} (${b.reason})`).join("; ")}.
                   </p>
+                ) : (
+                  // No buyer is a hold with what would flip it, never a blank (#196 criterion 3).
+                  <p className="text-muted-2">{noBuyerHold(c)}</p>
                 )}
               </li>
             ))}
           </ul>
           {worthListing.length === v.candidates.length && v.candidates.length > 1 && (
           <p className="mt-2 text-xs text-muted-2">
-            Selling {((nm) => v.candidates.map((c) => nm(c.player.name)).join(" and "))(shortNamer(v.candidates.map((c) => c.player.name), { suffix: false }))} together: chance to win the league {fmtPct(v.odds.title_pct)} to {fmtPct(v.package.title_pct_if_sold)},
+            Selling {((nm) => v.candidates.map((c) => nm(c.player.name)).join(" and "))(shortNamer(v.candidates.map((c) => c.player.name), { suffix: false }))} together: chance to win the league {fmtPct(v.odds.title_pct)} to {fmtPct(v.package.title_pct_if_sold)},{" "}
             {dropPointsWords(v.package.value_kept_by_selling)} kept. Contender premium is unknown and priced
             at 0, so ask for market value, not more.
           </p>

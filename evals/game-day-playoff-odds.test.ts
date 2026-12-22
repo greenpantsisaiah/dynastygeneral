@@ -21,7 +21,7 @@
  *   npx tsx --tsconfig tsconfig.json evals/game-day-playoff-odds.test.ts
  */
 import { readFileSync } from "node:fs";
-import { loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
+import { loadOr39Snapshot, loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
 import type { SleeperLeague } from "../src/lib/sleeper/schemas";
 
@@ -39,7 +39,13 @@ async function main() {
   const log = console.log;
   console.warn = () => {};
   console.error = () => {};
-  const snap = loadRealLeagueSnapshot("izzydabomb", { allowStale: true });
+  // `--live` (its own run in scripts/run-evals.mjs) reads this week's capture; the default is the pinned round-1 week.
+  const live = process.argv.includes("--live");
+  const snap = live ? loadRealLeagueSnapshot("izzydabomb", { allowStale: true }) : loadOr39Snapshot();
+  // Saturday 10 AM CT of the capture's week: the game-day send.
+  const send = new Date(snap.captured_at);
+  while (send.getUTCDay() !== 6) send.setUTCDate(send.getUTCDate() + 1);
+  send.setUTCHours(16, 0, 0, 0);
   const ns = snap.nfl_state as { season: string; week: number };
   const me = (snap.user as { user_id: string }).user_id;
   const restore = installSnapshotFetch(snap, { sleeperWeeks: true });
@@ -53,8 +59,8 @@ async function main() {
     const { playoffSettings } = await import("../src/lib/strategy/verdict/load");
 
     console.log("\n0. The one sentence (playoffOddsSentence)");
-    check("game and title", playoffOddsSentence({ title_pct: 0.24, alive: true, game_win_pct: 0.61 }) === "60% to win this game, 25% to win the title.", playoffOddsSentence({ title_pct: 0.24, alive: true, game_win_pct: 0.61 }));
-    check("title game reads once", playoffOddsSentence({ title_pct: 0.552, alive: true, game_win_pct: 0.548 }) === "55% to win this game and the title.");
+    check("game and title", playoffOddsSentence({ title_pct: 0.24, alive: true, game_win_pct: 0.61 }) === "60% to win this game by season strength, 25% to win the title.", playoffOddsSentence({ title_pct: 0.24, alive: true, game_win_pct: 0.61 }));
+    check("title game reads once", playoffOddsSentence({ title_pct: 0.552, alive: true, game_win_pct: 0.548 }) === "55% to win this game and the title, by season strength.");
     check("bye: title only", playoffOddsSentence({ title_pct: 0.3, alive: true, game_win_pct: null }) === "30% to win the title.");
     check("words style capitalizes an end band", playoffOddsSentence({ title_pct: 0.01, alive: true, game_win_pct: null }) === "Under 2% to win the title.");
     check("symbol style is the brief's", playoffOddsSentence({ title_pct: 0.01, alive: true, game_win_pct: null }, { style: "symbol" }) === "<2% to win the title.");
@@ -62,7 +68,7 @@ async function main() {
 
     const schedule = parseNflSchedule(readFileSync("evals/fixtures/real-leagues/nflverse-games-2026.csv", "utf8"), ns.season, ns.week);
     console.log = () => {};
-    const r = await loadLineupPanel({ username: "izzydabomb", season: ns.season, week: ns.week, now: new Date("2026-12-19T16:00:00Z"), schedule, logTag: "eval", claimAdds: new Map() });
+    const r = await loadLineupPanel({ username: "izzydabomb", season: ns.season, week: ns.week, now: send, schedule, logTag: "eval", claimAdds: new Map() });
     console.log = log;
     if ("error" in r) throw new Error(r.error);
     const panel = r.panel;
@@ -100,8 +106,9 @@ async function main() {
       }
     }
     log(`\n  ${withGame} with a title-path game, ${byes} on a bye, ${off} off the path`);
-    check("the snapshot has a league with a title-path game", withGame > 0);
-    check("the snapshot has a league on a bye", byes > 0);
+    // Coverage is owed on the pinned week, which has both. A later week may have no bye, or nobody left in the race.
+    if (!live) check("the snapshot has a league with a title-path game", withGame > 0);
+    if (!live) check("the snapshot has a league on a bye", byes > 0);
   } finally {
     restore();
   }

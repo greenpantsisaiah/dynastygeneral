@@ -7,67 +7,31 @@
  * inflection rookie-debut card's "Draft capital" signal reads this; the
  * signal renders `data_missing` when the map has no entry for a player.
  *
- * Cached per process for 24 hours: draft picks change once a year, so a
- * day-long stale read is fine. In-flight requests dedupe so a burst of
- * concurrent hub renders triggers only one fetch.
+ * Built from the canonical `getPlayerSignalsMap()`, which already carries
+ * the column, so draft capital costs no read of its own (#1018: a cold
+ * instance paged the same table twice). That reader owns the 24-hour cache,
+ * the in-flight dedupe and the failure log; a failed read gives an empty map.
  *
- * Read pathway: server-only, via `getAdminClient()` (service-role,
- * bypasses RLS). This is a public-data signal (NFL draft picks), no
- * privacy concern; the admin client is the simplest server-side read
- * surface. Never imported in client components.
+ * Server-only (the signals reader uses the service-role client). Never
+ * imported in client components.
  *
  * Registered in `CANONICAL_SOURCES.md`. No surface re-reads
  * `player_signals.draft_pick_no` directly; consume this map.
  */
 
-import { getAdminClient } from "@/lib/supabase/admin";
+import { getPlayerSignalsMap } from "@/lib/players/player-signals";
 
-const TTL_MS = 24 * 60 * 60 * 1000;
-const PAGE = 1000;
+type SignalsMap = Awaited<ReturnType<typeof getPlayerSignalsMap>>;
 
-type Cached = {
-  map: Map<string, number>;
-  fetchedAt: number;
-};
-
-let cache: Cached | null = null;
-let inflight: Promise<Map<string, number>> | null = null;
-
-async function fetchAll(): Promise<Map<string, number>> {
-  const sb = getAdminClient();
-  const out = new Map<string, number>();
-  let from = 0;
-  for (;;) {
-    const { data, error } = await sb
-      .from("player_signals")
-      .select("player_id,draft_pick_no")
-      .not("draft_pick_no", "is", null)
-      .range(from, from + PAGE - 1);
-    if (error) {
-      console.error(
-        `[draft-capital] supabase read failed: ${error.message}`,
-      );
-      return new Map();
-    }
-    if (!data || data.length === 0) break;
-    for (const r of data as Array<{ player_id: string; draft_pick_no: number | null }>) {
-      if (r.draft_pick_no != null) out.set(r.player_id, r.draft_pick_no);
-    }
-    if (data.length < PAGE) break;
-    from += PAGE;
-  }
-  return out;
-}
+let built: { from: SignalsMap; map: Map<string, number> } | null = null;
 
 export async function getDraftPickMap(): Promise<Map<string, number>> {
-  if (cache && Date.now() - cache.fetchedAt < TTL_MS) return cache.map;
-  if (inflight) return inflight;
-  inflight = fetchAll();
-  try {
-    const map = await inflight;
-    cache = { map, fetchedAt: Date.now() };
-    return map;
-  } finally {
-    inflight = null;
+  const signals = await getPlayerSignalsMap();
+  if (built?.from === signals) return built.map;
+  const map = new Map<string, number>();
+  for (const [id, row] of signals) {
+    if (row.draft_pick_no != null) map.set(id, row.draft_pick_no);
   }
+  built = { from: signals, map };
+  return map;
 }

@@ -33,6 +33,7 @@ import { EMAIL_LABEL, isSlot, recordSendNow, slotDate, verifySendNow, type SendS
 import { GET as runWeeklyBrief } from "@/app/api/cron/weekly-brief/route";
 import { GET as runGameDay } from "@/app/api/cron/game-day/route";
 import { btn, esc, p, sendNowPage, sendNowResultHtml, sendNowResultView } from "@/lib/email/send-now-result";
+import { GAME_DAY_OFF_SEASON_LINE, GAME_DAY_OFF_SEASON_NOTE } from "@/lib/email/game-day/season";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -160,7 +161,7 @@ export async function POST(request: Request): Promise<Response> {
     return page("Everyone already has it", p(`This week's ${EMAIL_LABEL[who.email]} already went out. Nobody was emailed twice.`));
   }
   if (result.ok === false || result.mode !== "broadcast") {
-    const why = result.note === "not_regular_season" ? "It is not the NFL regular season." : result.mode === "held" ? "This send is held. Release it from the Hold link first." : `The send was refused (${esc(result.error ?? result.reason ?? result.mode ?? "unknown")}).`;
+    const why = result.note === GAME_DAY_OFF_SEASON_NOTE ? GAME_DAY_OFF_SEASON_LINE : result.mode === "held" ? "This send is held. Release it from the Hold link first." : `The send was refused (${esc(result.error ?? result.reason ?? result.mode ?? "unknown")}).`;
     return page("Nothing was sent", p(why), 409);
   }
   // Lead with the verdict in numbers, then who still needs it and what

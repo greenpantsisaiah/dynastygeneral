@@ -175,6 +175,16 @@ export function dropCandidates(args: {
 }
 
 /**
+ * How often he scored lately: "scored in 1 of his last 4 weeks". One known
+ * week is said as one week, never "1 of his last 1 weeks". The one phrase
+ * for wontScoreLine and Coach's `recent_games`.
+ */
+export function recentScoredPhrase(r: { known: number; scored: number }): string {
+  if (r.known === 1) return `${r.scored > 0 ? "scored" : "did not score"} in his 1 recent week on record`;
+  return `scored in ${r.scored} of his last ${r.known} weeks`;
+}
+
+/**
  * Why a lost_role player will not score, in plain words: the one phrase the
  * brief, the analysts and Coach print. Projections first ("not projected to
  * play the next 2 weeks, on IR"), else his recent weeks ("healthy, scored in 1
@@ -189,13 +199,19 @@ const injuryTail = (s: string | null | undefined) => {
 export function wontScoreLine(c: { injury?: string | null; recent?: { known: number; scored: number } | null; projected?: ProjectedWeeks | null }): string {
   const pj = c.projected;
   if (pj && pj.of > 0 && pj.weeks === 0) return `not projected to play the next ${pj.of === 1 ? "week" : `${pj.of} weeks`}${injuryTail(c.injury)}`;
-  return c.recent ? `healthy, scored in ${c.recent.scored} of his last ${c.recent.known} weeks` : "healthy, no recent points";
+  return c.recent ? `healthy, ${recentScoredPhrase(c.recent)}` : "healthy, no recent points";
 }
 
-/** "7.2 points a week": a player's projected weekly points, as every drop and keep line prints them. */
+/**
+ * "projected for 7.2 points a week over the next 2 weeks": a player's projected weekly points, as every
+ * drop and keep line prints them. The window is always named: Game Day prints this week's projection
+ * alone, so an unlabelled two-week mean read as a second number for the same thing (#868: Rico Dowdle
+ * "9.3 points a week" in the brief, "projected 8.4" in Game Day).
+ */
 export function projectedPtsLine(pj: ProjectedWeeks | null | undefined): string | null {
   if (!pj || pj.of <= 0 || pj.weeks <= 0) return null;
-  return `projected for ${(Math.round(pj.perWeek * 10) / 10).toFixed(1)} points a week`;
+  const pts = (Math.round(pj.perWeek * 10) / 10).toFixed(1);
+  return pj.of === 1 ? `projected for ${pts} points in the coming week` : `projected for ${pts} points a week over the next ${pj.of} weeks`;
 }
 
 /**

@@ -26,6 +26,7 @@ import {
 import { pickNoForSlot } from "@/lib/sleeper/snake";
 import { rosterAtPickNo } from "@/lib/sleeper/pick-resolution";
 import { isRosterOwnedBy } from "@/lib/sleeper/roster-identity";
+import type { DraftOrderRuleResult } from "@/lib/players/draft-order-rule";
 import {
   draftedIdsByRoster,
   ownedPlayerIds,
@@ -103,6 +104,13 @@ export type RosterSnapshot = {
   wins: number;
   losses: number;
   ties: number;
+  /**
+   * Max potential points so far this season (Sleeper `settings.ppts` +
+   * `ppts_decimal / 100`): the key a max-points league orders its rookie
+   * draft by (`projectedDraftSlots`, #786). Null when Sleeper has none.
+   * Optional so synthetic snapshots may omit it.
+   */
+  max_points?: number | null;
   /**
    * Player IDs currently on this roster's taxi (developmental) squad.
    * Sleeper stores this as `roster.taxi`. Empty array when the league
@@ -220,6 +228,9 @@ export type LeagueSettings = {
   waiver_type_raw: number | null;
   /** True when the league is configured as best ball (lineups auto-optimize). */
   best_ball: boolean;
+  /** Sleeper settings.disable_trades / disable_adds (1 = off). Best ball does not imply either (#410). */
+  trades_disabled: boolean;
+  adds_disabled: boolean;
 };
 
 export type LeagueSnapshot = {
@@ -247,6 +258,13 @@ export type LeagueSnapshot = {
   league_settings?: LeagueSettings;
   rosters: RosterSnapshot[];
   my_roster_id: number | null;
+  /**
+   * How this league ordered its last rookie draft (`loadDraftOrderRule`,
+   * players/draft-order-rule.ts), set by `buildStrategySnapshot`. Absent
+   * on snapshots built elsewhere; `draftSlotBasisFor` reads absent as
+   * record order (#786).
+   */
+  draft_order?: DraftOrderRuleResult;
   // Draft state at moment of snapshot. May be no_draft.
   draft: {
     status: DraftState["status"];
@@ -286,7 +304,7 @@ const SUPERFLEX_SLOT_VARIANTS = new Set([
   "Q_FLEX",
 ]);
 
-function detectFormat(league: SleeperLeague): LeagueFormat {
+export function detectFormat(league: SleeperLeague): LeagueFormat {
   const positions = league.roster_positions ?? [];
   if (positions.some((p) => SUPERFLEX_SLOT_VARIANTS.has(p.toUpperCase()))) {
     return "superflex";
@@ -456,10 +474,12 @@ function parseLeagueSettings(league: SleeperLeague): LeagueSettings {
     playoff_week_start: num("playoff_week_start"),
     waiver_type_raw: num("waiver_type"),
     best_ball: (num("best_ball") ?? 0) > 0,
+    trades_disabled: (num("disable_trades") ?? 0) > 0,
+    adds_disabled: (num("disable_adds") ?? 0) > 0,
   };
 }
 
-function detectScoring(league: SleeperLeague): LeagueScoring[] {
+export function detectScoring(league: SleeperLeague): LeagueScoring[] {
   const out: LeagueScoring[] = [];
   const s = league.scoring_settings ?? {};
   const rec = typeof s.rec === "number" ? s.rec : 0;
@@ -481,6 +501,12 @@ function emptyPositionRanks(): Record<Position, number[]> {
 
 function asNumber(v: unknown): number {
   return typeof v === "number" && Number.isFinite(v) ? v : 0;
+}
+
+/** Sleeper splits points into a whole part and hundredths; null when the whole part is absent. */
+function pointsWithDecimal(whole: unknown, decimal: unknown): number | null {
+  if (typeof whole !== "number" || !Number.isFinite(whole)) return null;
+  return whole + asNumber(decimal) / 100;
 }
 
 export async function buildLeagueSnapshot(args: {
@@ -771,6 +797,7 @@ export async function buildLeagueSnapshot(args: {
       wins: asNumber(settings.wins),
       losses: asNumber(settings.losses),
       ties: asNumber(settings.ties),
+      max_points: pointsWithDecimal(settings.ppts, settings.ppts_decimal),
       taxi_player_ids: [...(r.taxi ?? [])],
       reserve_player_ids: [...(r.reserve ?? [])],
       starter_player_ids: (Array.isArray((r as { starters?: unknown }).starters) ? ((r as { starters: unknown[] }).starters) : []).map(String).filter((id) => id && id !== "0"),

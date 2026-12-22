@@ -7,6 +7,7 @@
  */
 
 import { playoffPath } from "@/lib/strategy/verdict/playoff-path";
+import { hasStarted, type GameClock } from "@/lib/decisions/game-clock";
 import { BUILD_DOTS } from "@/lib/strategy/build/geometry";
 import { buildPlanCard, otherPlansRead, planLine, ranksLine, type OtherPlansRead, type PlanCard, type PlanClock } from "@/lib/strategy/posture/plan-card";
 import { PLAN_NAME, PLAN_ORDER, isBuildPlan, mapPlacement, ordinal, planMap, planName, type PlanMapCell } from "@/lib/strategy/posture/plan";
@@ -117,7 +118,7 @@ export function planCardFor(
   sale: PlanClock["sale"],
   named: boolean,
   /** The send or page time (the next brief and whether trades lock first), and this week's claim in this league. */
-  opts: { now?: Date | null; claim?: string | null } = {},
+  opts: { now?: Date | null; claim?: string | null; /** This league's game against the clock (`gameClockFor`), on a page read during the games. */ clock?: GameClock | null } = {},
 ): PlanCard {
   const v = l.verdict;
   const tw = l.tradeWindow ?? null;
@@ -140,7 +141,8 @@ export function planCardFor(
     playoffPct: v?.odds.playoff_pct ?? null,
     inBracket: !!l.playoff,
     noGame: l.playoff?.status.kind === "bye" ? { kind: "bye", next: l.playoff.status.next ?? null } : l.playoff?.status.kind === "champion" ? { kind: "champion" } : null,
-    pathLine: playoffPath(l.playoff, { numbers: !named })?.line ?? null,
+    pathLine: playoffPath(l.playoff, { numbers: !named, clock: opts.clock })?.line ?? null,
+    gameStarted: hasStarted(opts.clock),
     sale,
   });
 }
@@ -169,6 +171,7 @@ export function buildPlansSection(args: {
       hold: seasonPlanHold(l),
       rankedOut: args.rankedOut?.find((h) => h.leagueId === l.leagueId) ?? null,
       named: true,
+      now: args.now ?? null,
     }),
   }));
   const kicker = planLeagues.length && seasons.length ? MIXED_KICKER : planLeagues.length ? PLANS_KICKER : SEASON_KICKER(seasons.length);

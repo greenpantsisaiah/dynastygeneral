@@ -6,7 +6,7 @@
  */
 
 import type { LeagueSnapshot } from "@/lib/strategy/league-state/snapshot";
-import { humanize, type HumanPlayer } from "@/lib/players/cache";
+import { humanize, nflRoomContextOrNone, type HumanPlayer } from "@/lib/players/cache";
 import type { SleeperPlayer } from "@/lib/sleeper/schemas";
 import type { PlayerSeasonStats } from "@/lib/players/season-stats";
 import { resolveInflections } from "./index";
@@ -22,6 +22,7 @@ import type { InflectionContext } from "./types";
 import {
   buildRookieSeason,
   gamesLeftThisSeason,
+  weeksLeftThisSeason,
   startableLines,
   type StartableLine,
   rookieReadsInSeason,
@@ -137,6 +138,8 @@ export async function buildInflectionsFromSnapshot(args: {
     careerUsage,
     draftPickByPlayerId: draftPickByPlayerId ?? new Map(),
     rosterContext: allHumans,
+    // The rookie room count reads the NFL depth chart, not this league (#797).
+    nflRoomContext: await nflRoomContextOrNone(),
     // The cards read Sleeper usage first; the signal tables only refine a
     // few rows. A table that can't be read (no Supabase client in an eval
     // or a test, an outage) reads as no rows here instead of throwing the
@@ -166,6 +169,11 @@ export async function buildInflectionsFromSnapshot(args: {
             scoring,
             peerStats: rookiePeers.get(inputs.position) ?? [],
             line: lines.get(inputs.position) ?? null,
+            weeksLeft: weeksLeftThisSeason(
+              seasonClock,
+              stats?.games_played ?? 0,
+              (playersMap.get(id) as { injury_status?: string | null } | undefined)?.injury_status ?? null,
+            ),
             gamesLeft: gamesLeftThisSeason(
               seasonClock,
               stats?.games_played ?? 0,

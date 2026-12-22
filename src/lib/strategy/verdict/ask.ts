@@ -28,6 +28,8 @@ export interface AskRung {
   age?: number | null;
   /** In the buyer's lineup last week: never asked for. */
   starter?: boolean;
+  /** A pick's original owner (its slot follows that team's finish). Never the seller (#612). */
+  from?: number;
   /**
    * A smaller second piece from the same roster when no single player lands
    * in the band ("DJ Moore plus Rome Odunze"). `value` is then the package

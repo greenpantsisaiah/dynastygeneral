@@ -49,6 +49,8 @@ console.log("── settings ──");
 check("league_average_match read as medianGame", ps.medianGame === true);
 check("a league without it reads false", playoffSettings({ ...league, settings: { ...settings, league_average_match: 0 } } as SleeperLeague).medianGame === false);
 
+/** Sleeper stops counting wins at the playoffs, so a capture taken in them has fewer games than scored weeks. */
+const recordWeeks = Math.min(resultsWeek, ps.playoffWeekStart - 1);
 const args = { rosterIds: ids, matchupsByWeek, firstUnplayedWeek: resultsWeek + 1, playoffWeekStart: ps.playoffWeekStart, playoffTeams: ps.playoffTeams };
 const h2h = buildSimInputFromSleeper(args);
 const withMedian = buildSimInputFromSleeper({ ...args, medianGame: true });
@@ -70,7 +72,7 @@ const meMed = withMedian.teams.find((t) => t.roster_id === myId)!;
 // game a week where Sleeper counts two.
 const meRoster = rosters.find((r) => r.roster_id === myId)!;
 check("my record is Sleeper's own with the median game", meMed.wins === meRoster.settings.wins && meMed.losses === meRoster.settings.losses, `${meMed.wins}-${meMed.losses} vs ${meRoster.settings.wins}-${meRoster.settings.losses}`);
-check("head-to-head only counts one game a week, half of Sleeper's two (the old bug)", meH2h.wins + meH2h.losses + meH2h.ties === resultsWeek && meMed.wins + meMed.losses + meMed.ties === 2 * resultsWeek, `${meH2h.wins}-${meH2h.losses} vs ${meMed.wins}-${meMed.losses} over ${resultsWeek} weeks`);
+check("head-to-head only counts one game a week, half of Sleeper's two (the old bug)", meH2h.wins + meH2h.losses + meH2h.ties === recordWeeks && meMed.wins + meMed.losses + meMed.ties === 2 * recordWeeks, `${meH2h.wins}-${meH2h.losses} vs ${meMed.wins}-${meMed.losses} over ${recordWeeks} weeks`);
 
 console.log("── simulator plays the median in remaining weeks ──");
 const before = simulateSeason(h2h, { seed: 7 });
