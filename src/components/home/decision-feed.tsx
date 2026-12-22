@@ -568,7 +568,7 @@ export function LineupDeskCard({ desk, lineupHref }: { desk: LineupDesk; lineupH
     <section id="lineups" className="scroll-mt-4 flex flex-col gap-3 rounded-xl border border-border-strong bg-surface p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Kicker>Week {desk.week} lineups · in kickoff order</Kicker>
-        {desk.hasFix && <Chip tone="deadline">Fix before kickoff</Chip>}
+        {desk.hasFix && <Chip tone="deadline">{`Change before kickoff: ${desk.count}`}</Chip>}
       </div>
       {desk.rows.length > 0 ? (
         <ul className="flex flex-col">
@@ -643,7 +643,7 @@ export function LineupRowCard({ row, week, href }: { row: LineupDesk["rows"][num
     <section id="lineup" className="scroll-mt-4 flex flex-col gap-2 rounded-xl border border-border-strong bg-surface p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Kicker>{`Week ${week} lineup · ${row.when}`}</Kicker>
-        {row.verb === "Fix" && <Chip tone="deadline">Fix before kickoff</Chip>}
+        {row.verb === "Fix" && <Chip tone="deadline">{row.header ?? "Change before kickoff"}</Chip>}
       </div>
       <p className="text-base text-foreground">{row.verdict}</p>
       <div className="mt-1">
@@ -665,10 +665,10 @@ export function ClaimCard({ item, focused, coachHref }: { item: ClaimItem; focus
   return (
     <section id={item.id} className={`scroll-mt-4 flex flex-col gap-2 rounded-xl border bg-surface p-5 ${focused ? "border-accent ring-2 ring-accent/40" : "border-border-strong"}`}>
       <Kicker>{item.kicker}</Kicker>
-      {(item.runs_label || item.faab) && (
+      {(item.runs_label || item.action_label) && (
         <div className="flex flex-wrap gap-2">
           {item.runs_label && <Chip>{item.runs_label}</Chip>}
-          {item.faab && <Chip>Bid: your call</Chip>}
+          {item.action_label && <Chip>{item.action_label}</Chip>}
         </div>
       )}
       <h3 className="font-serif text-2xl font-semibold leading-snug text-foreground">{item.title}</h3>

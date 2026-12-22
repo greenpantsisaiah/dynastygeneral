@@ -109,8 +109,8 @@ const inSeasonBody: [string, RegExp][] = [
   ["title chances or this week's move", /chances to win the title|what to do this week|trades and lineups/i],
 ];
 const pageSet = (read: typeof OFF | typeof ROLLED, tag: string): [string, string][] => [
-  [`homepage${tag}`, text(renderToStaticMarkup(<HomeBody arm={null} read={read} shortPhoneSub />))],
-  ...arms.map((a) => [`homepage ${a.id}${tag}`, text(renderToStaticMarkup(<HomeBody arm={a as never} read={read} shortPhoneSub />))] as [string, string]),
+  [`homepage${tag}`, text(renderToStaticMarkup(<HomeBody arm={null} read={read} />))],
+  ...arms.map((a) => [`homepage ${a.id}${tag}`, text(renderToStaticMarkup(<HomeBody arm={a as never} read={read} />))] as [string, string]),
 ];
 const pages = pageSet(OFF, "");
 const rolledPages = pageSet(ROLLED, " (after rollover)");
@@ -191,15 +191,15 @@ check("arm C after the rollover: the headline asks what the sample answers (the 
 
 console.log("\n5. In season the whole page is today's page");
 const ON = { season: "in_season", offseasonCard: false } as const;
-const inHome = text(renderToStaticMarkup(<HomeBody arm={null} read={ON} shortPhoneSub />));
+const inHome = text(renderToStaticMarkup(<HomeBody arm={null} read={ON} />));
 check("in season the hero keeps today's subheads word for word", inHome.includes(HERO_SUBHEAD.in_season) && HERO_SUBHEAD.in_season.includes("your chances to win the title") && armForSeason(MESSAGE_ARMS["arm-d"], "in_season")!.subhead.includes("what to do this week"));
 check("in season keeps the game-day and Tuesday sections", /Every game you're in/.test(inHome) && /The trade worth trying/.test(inHome) && !/Tuesday, in the offseason/.test(inHome));
-const founderOn = text(renderToStaticMarkup(<HomeBody arm={MESSAGE_ARMS["arm-d"]} read={ON} shortPhoneSub />));
+const founderOn = text(renderToStaticMarkup(<HomeBody arm={MESSAGE_ARMS["arm-d"]} read={ON} />));
 check("in season the founder intro still says four", /These are the four questions I kept asking/.test(founderOn));
 check("in season the founder page keeps all four questions", FOUNDER_QUESTIONS.every((q) => founderOn.includes(q.question)));
 check("in season keeps the keep-or-sell analysts section", /Keep him or sell him: 3 analysts/.test(inHome));
-check("in season arm C keeps its playoffs headline", text(renderToStaticMarkup(<HomeBody arm={MESSAGE_ARMS["arm-c"]} read={ON} shortPhoneSub />)).includes(MESSAGE_ARMS["arm-c"].headline));
-check("in season arm A keeps its headline", text(renderToStaticMarkup(<HomeBody arm={MESSAGE_ARMS["arm-a"]} read={ON} shortPhoneSub />)).includes(MESSAGE_ARMS["arm-a"].headline));
+check("in season arm C keeps its playoffs headline", text(renderToStaticMarkup(<HomeBody arm={MESSAGE_ARMS["arm-c"]} read={ON} />)).includes(MESSAGE_ARMS["arm-c"].headline));
+check("in season arm A keeps its headline", text(renderToStaticMarkup(<HomeBody arm={MESSAGE_ARMS["arm-a"]} read={ON} />)).includes(MESSAGE_ARMS["arm-a"].headline));
 
 console.log("\n6. The card shows only while it renders on a reader's league (C-062, C-078)");
 check("post at week 18: offseason, card shows", JSON.stringify(landingReadFor({ season_type: "post", week: 18 }, true)) === JSON.stringify({ season: "offseason", offseasonCard: true }));

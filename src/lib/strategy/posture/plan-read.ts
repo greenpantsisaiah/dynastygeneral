@@ -17,7 +17,7 @@ import type { ChampionHistory } from "./types";
 import { computeOwnedFuturePicks, draftSlotBasisFor, maxPointsWords, ownedPicksWithOrigin, projectedDraftSlots, resolveRookieRounds, type DraftSlotBasis, type ProjectedSlot } from "@/lib/players/future-picks";
 import { managerLabel } from "@/lib/coach/league-identity";
 import { peakPosition } from "@/lib/players/age-curve";
-import { distanceToNextPlan, planDefinition, planName, type PlanDistance } from "./plan";
+import { distanceToNextPlan, isBuildPlan, planDefinition, planName, type PlanDistance } from "./plan";
 import { titleStanding } from "@/lib/strategy/verdict/title-race";
 
 export interface PlanPlayer {
@@ -26,6 +26,8 @@ export interface PlanPlayer {
   name: string;
   position: string | null;
   age: number | null;
+  /** Scoring value today (0 to 100 value points), on the sell list only. */
+  value?: number;
 }
 
 export interface PlanRead {
@@ -68,8 +70,14 @@ export interface PlanRead {
   rootAgainst: string[];
   /** Young core (at or before the position's peak window), best value first. */
   keep: PlanPlayer[];
-  /** Past the position's peak window, best value first: the trade currency. */
+  /**
+   * Past the position's peak window, best value first: the trade currency.
+   * Only players priced at or above the league's cheapest tradable pick
+   * (`cheapestFuturePick`), so "sell X for picks" can always be executed (#988).
+   */
   sell: PlanPlayer[];
+  /** The floor `sell` was cut at, null when picks were unpriced (no line may then say "above your cheapest pick"). */
+  pickFloor: number | null;
   strongest: { position: string; rank: number; total: number } | null;
   weakest: { position: string; rank: number; total: number } | null;
   /** Title picture, when the season simulator has run. */
@@ -81,6 +89,63 @@ export interface PlanRead {
 
 /** How many players the keep and sell lists name. */
 const NAMED_PLAYERS = 3;
+
+/**
+ * A roster's past-peak players worth at least the league's cheapest tradable
+ * pick, best value first. `buildPlanRead` fills `PlanRead.sell` from it, and
+ * the league scout (one league, no brief) calls it with the same inputs, so
+ * no surface ranks its own sell list (#995).
+ */
+export function pastPeakSells(args: {
+  playerIds: string[];
+  playerOf: (id: string) => PlanPlayer | null;
+  valueOf: (id: string) => number | undefined;
+  pickFloor: number | null;
+}): PlanPlayer[] {
+  return args.playerIds
+    .map((id) => ({ id, p: args.playerOf(id), v: args.valueOf(id) ?? 0 }))
+    .filter((x): x is { id: string; p: PlanPlayer; v: number } => x.p != null && !!x.p.position)
+    .filter((x) => peakPosition(x.p.position as string, x.p.age) === "past" && (args.pickFloor == null || x.v >= args.pickFloor))
+    .sort((a, b) => b.v - a.v)
+    .slice(0, NAMED_PLAYERS)
+    .map((x) => ({ ...x.p, id: x.id, value: x.v }));
+}
+
+/**
+ * Who this team sells: the ONE answer the brief's plan, the league page plan
+ * card, the welcome and the league scout print (#995). A build plan (Patient
+ * build, Teardown, Tank) sells its past-peak players. A team built to win
+ * sells the same list once its season's trades are done ("Win the title
+ * first. Then sell ...", the welcome Isaiah approved 2026-12-18), never while
+ * trades are open in season (`inSeason`). A Middle team that has not picked a
+ * direction sells nobody.
+ */
+export function planSells(p: Pick<PlanRead, "category" | "sell">, opts: { inSeason?: boolean } = {}): PlanPlayer[] {
+  if (p.category === "balanced") return [];
+  return isBuildPlan(p.category) || !opts.inSeason ? p.sell : [];
+}
+
+/**
+ * What follows the names in a sell line. "for picks" only when the list was
+ * cut at a known pick floor; unpriced, the line says it was not checked
+ * (claims steward on #1011). One clause, so two leagues never repeat a sentence.
+ */
+export function sellFor(pickFloor: number | null | undefined): string {
+  return pickFloor != null ? " for picks" : " (pick prices did not load, so check each is worth one)";
+}
+
+/**
+ * Why a plan with no sale holds, and what flips it: the sentence the welcome
+ * and the scout card print when `planSells` is empty. `priced` is whether the
+ * pick floor was known; without it no line compares a player to a pick.
+ */
+export function noSaleReason(category: PostureCategory, priced: boolean, opts: { inSeason?: boolean } = {}): string {
+  if (category === "balanced") return "A Middle team has nobody to sell until it picks a direction.";
+  if (!isBuildPlan(category) && opts.inSeason) return `A ${planName(category)} is built to win now, so nobody is for sale until the season is over.`;
+  return priced
+    ? "No player past his peak here is worth your league's cheapest pick. The day one is, sell him."
+    : "No player here is past his peak.";
+}
 
 export function buildPlanRead(args: {
   snap: LeagueSnapshot;
@@ -95,6 +160,12 @@ export function buildPlanRead(args: {
   rooms?: { strongest: PlanRead["strongest"]; weakest: PlanRead["weakest"] } | null;
   /** The contend-or-sell verdict's odds (me and the league), when it ran. */
   odds?: { me: { title_pct: number }; league: Record<number, { roster_id: number; title_pct: number }> } | null;
+  /**
+   * The league's cheapest tradable future pick on the `valueOf` scale
+   * (`cheapestFuturePick`). A past-peak player below it is a cut or a
+   * throw-in, never a sell-for-picks name (#988). Null when picks are unpriced.
+   */
+  pickFloor?: number | null;
 }): PlanRead | null {
   const { snap, posture } = args;
   const mine = snap.rosters.find((r) => r.is_me);
@@ -177,7 +248,8 @@ export function buildPlanRead(args: {
     .filter((x): x is { id: string; p: PlanPlayer; v: number } => x.p != null && !!x.p.position);
   const byValue = (a: { v: number }, b: { v: number }) => b.v - a.v;
   const keep = owned.filter((x) => peakPosition(x.p.position as string, x.p.age) === "early").sort(byValue).slice(0, NAMED_PLAYERS).map((x) => ({ ...x.p, id: x.id }));
-  const sell = owned.filter((x) => peakPosition(x.p.position as string, x.p.age) === "past").sort(byValue).slice(0, NAMED_PLAYERS).map((x) => ({ ...x.p, id: x.id }));
+  const floor = args.pickFloor ?? null;
+  const sell = pastPeakSells({ playerIds: mine.player_ids, playerOf: args.playerOf, valueOf: args.valueOf, pickFloor: floor });
 
   let title: PlanRead["title"] = null;
   if (args.odds) {
@@ -215,6 +287,7 @@ export function buildPlanRead(args: {
     rootAgainst,
     keep,
     sell,
+    pickFloor: floor,
     strongest: args.rooms?.strongest ?? null,
     weakest: args.rooms?.weakest ?? null,
     title,

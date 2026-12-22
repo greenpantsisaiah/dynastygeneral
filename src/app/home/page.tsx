@@ -4,8 +4,7 @@
  * home. Both read one builder (`buildDecisionItems`), so an email button
  * (`/home?item={id}`) lands on the same item, worded the same way.
  *
- * Dark behind `multi_league_home`. Admins (ADMIN_EMAILS) see it for preview;
- * everyone else is sent to /leagues until the flag goes on.
+ * Open to every signed-in user (flag `multi_league_home` promoted in #266).
  */
 
 import { redirect } from "next/navigation";
@@ -16,8 +15,6 @@ import Link from "next/link";
 import { SiteNav } from "@/components/site-nav";
 import { getOptionalUser } from "@/lib/auth/session";
 import { recordActivePreview } from "@/lib/growth/activity";
-import { isAdminEmail } from "@/lib/auth/admin";
-import { flagOn } from "@/lib/flags/server";
 import { recordPageView, signInHref } from "@/lib/growth/product-events";
 import { createClient } from "@/lib/supabase/server";
 import { getNflState } from "@/lib/sleeper";
@@ -41,6 +38,7 @@ import { loadEmailedMapByToken } from "@/lib/decisions/emailed";
 import { readMapQuery } from "@/lib/strategy/build/map-image";
 import { lineupPagePath } from "@/lib/email/game-day/links";
 import { homeTeamTiles } from "@/lib/decisions/character";
+import { gameClockFor } from "@/lib/decisions/game-clock";
 import { checkRateLimit, clientIpFromHeaders } from "@/lib/ratelimit";
 import { cachedPreview, previewCacheKey, previewLimitLine } from "@/lib/home/preview-cache";
 
@@ -62,7 +60,7 @@ export default async function HomePage({
   const loginHref = signInHref(item ? `/home?item=${encodeURIComponent(item)}` : "/home", src);
   const user = await getOptionalUser();
   // Activation and week-2 return (#365): fire-and-forget, never throws.
-  if (user) recordPageView({ event: "home_view", userId: user.id, src, enabled: flagOn("product_events", user.id) });
+  if (user) recordPageView({ event: "home_view", userId: user.id, src });
   // Signed out: a fresh homepage signup carries a view-only preview of its
   // Sleeper username's public leagues (no session, no account data).
   const previewUsername = user ? null : readHomePreview((await cookies()).get(HOME_PREVIEW_COOKIE)?.value, Date.now());
@@ -97,7 +95,6 @@ export default async function HomePage({
     }
     redirect(loginHref);
   }
-  if (user && !flagOn("multi_league_home", user.id) && !isAdminEmail(user.email)) redirect("/leagues");
 
   const supabase = await createClient();
   let username: string | null = previewUsername;
@@ -217,7 +214,7 @@ export default async function HomePage({
           )}
           lineups={lineups}
           builds={((dots) => leagues.filter((l) => l.builds?.length).map((l) => ({ leagueId: l.leagueId, leagueName: l.leagueName.trim(), oneSeason: l.kind === "redraft" || l.kind === "best_ball", dot: dots.get(l.leagueId) ?? "#6B7280", builds: l.builds ?? [] })))(buildDots(leagues))}
-          teams={homeTeamTiles(leagues, { items, firstMoves: lineups?.firstMoves, playoffChanges })}
+          teams={homeTeamTiles(leagues, { items, firstMoves: lineups?.firstMoves, playoffChanges, clockOf: (id) => gameClockFor(inputs, id, now) })}
           hrefs={{
             offer: (t) => `/leagues/${t.league_id}/trade?${q}${tradeCheckParams(t)}`,
             coach: (t) => `/leagues/${t.league_id}/coach?${q}&ask=${encodeURIComponent(t.kind === "claim" ? t.coach_ask : `Talk me through this call: ${t.title}`)}`,

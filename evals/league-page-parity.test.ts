@@ -226,9 +226,9 @@ async function main() {
   const callAt = pageSrc.indexOf('aria-label="This week\'s call"');
   check("league page renders the moves section before the call", movesAt > 0 && callAt > movesAt);
   check("league page reads week-decisions (one build with /home)", /composeWeekDecisions\(/.test(pageSrc) && /leagueWeekMoves\(/.test(pageSrc));
-  check("season strip call line stands down when there is a move or a hold", /showContendOrSellCard && !weekHasLead/.test(pageSrc) && /weekLeads\(weekMoves\)/.test(pageSrc));
+  check("season strip call line stands down when there is a move or a hold", /weekCall\?\.kind === "league_call" && !weekHasLead/.test(pageSrc) && /weekLeads\(weekMoves\)/.test(pageSrc));
   check("league page builds the keep-or-sell card from the week's call (#564)", /keepOrSellView\(\{ verdict: contendOrSell, call: weekCall/.test(pageSrc) && (pageSrc.match(/<ContendOrSellCard verdict=\{contendOrSell\} view=\{keepOrSell/g) ?? []).length === 2);
-  check("the trade or call card stands down when the moves section carries it", /weekCall\.kind === "trade" \? !weekHasMove/.test(pageSrc));
+  check("the trade or call card stands down when the moves section carries it", /weekCall\.kind === "trade" && !weekHasMove/.test(pageSrc));
   const homeSrc = readFileSync(join(__dirname, "..", "src", "app", "home", "page.tsx"), "utf8");
   check("/home reads week-decisions", /loadWeekInputs\(/.test(homeSrc) && /composeWeekDecisions\(/.test(homeSrc));
   check("/home builds no trade desk model of its own", !/buildTradeDeskModel\(|buildDecisionItems\(/.test(homeSrc));

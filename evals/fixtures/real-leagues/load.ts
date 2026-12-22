@@ -36,6 +36,8 @@ export interface RealLeagueSnapshot {
   fantasycalc: Record<string, unknown>;
   /** Set only on a pinned phase snapshot: the Sleeper weeks file captured with it. */
   sleeper_weeks_file?: string;
+  /** Set only on a pinned phase snapshot: the current season's Sleeper totals captured with it. */
+  season_stats_file?: string;
 }
 
 export function snapshotAgeDays(capturedAt: string, now = Date.now()): number {
@@ -159,6 +161,7 @@ export const OR39_PIN = {
   capturedOn: "2026-12-19",
   file: join(DIR, "../pinned/izzydabomb-2026-12-19-week15.json"),
   weeksFile: join(DIR, "../pinned/sleeper-weeks-2026-12-19.json"),
+  seasonStatsFile: join(DIR, "../pinned/season-stats-2026-12-19.json"),
 } as const;
 
 export function loadOr39Snapshot(): RealLeagueSnapshot {
@@ -166,5 +169,5 @@ export function loadOr39Snapshot(): RealLeagueSnapshot {
   if (snap.schema_version !== SNAPSHOT_SCHEMA_VERSION) {
     throw new Error(`Pinned OR39 snapshot is schema ${snap.schema_version}, loader expects ${SNAPSHOT_SCHEMA_VERSION}.`);
   }
-  return { ...snap, sleeper_weeks_file: OR39_PIN.weeksFile };
+  return { ...snap, sleeper_weeks_file: OR39_PIN.weeksFile, season_stats_file: OR39_PIN.seasonStatsFile };
 }

@@ -116,6 +116,14 @@ async function getCache(): Promise<CacheEntry> {
   return inflight;
 }
 
+/**
+ * Load the players blob without resolving anyone. `resolvePlayers([])` returns
+ * before it reads, so a caller that has no ids yet starts the read here.
+ */
+export async function prewarmPlayers(): Promise<void> {
+  await getCache();
+}
+
 export async function resolvePlayers(
   ids: readonly string[],
 ): Promise<Map<string, SleeperPlayer>> {
@@ -145,6 +153,46 @@ export async function depthStarters(): Promise<Map<string, SleeperPlayer>> {
   }
   depthIndex = { at: entry.fetchedAt, map };
   return map;
+}
+
+/**
+ * Every player on an NFL depth chart (depth_chart_order set, with a team), the
+ * NFL rooms the inflection cards read (`same_team_same_position`). One read of
+ * the NFL team, the same in every fantasy league (issue #797: the Seattle RB
+ * room read "2 established RBs" in 777. and "1" in Finders Keepers because it
+ * was built from whoever each league happened to roster). The cards read
+ * `nfl_room` from this for the rookie room count; other room signals keep the
+ * league's rosters.
+ */
+let roomIndex: { at: number; list: NflRoomPlayer[] } | null = null;
+/** A depth-chart player with the fields the rookie room count reads (#797). */
+export type NflRoomPlayer = HumanPlayer & { depthOrder: number | null; injuryStatus: string | null; status: string | null };
+
+export async function nflRoomContext(): Promise<NflRoomPlayer[]> {
+  const entry = await getCache();
+  if (roomIndex && roomIndex.at === entry.fetchedAt) return roomIndex.list;
+  const list: NflRoomPlayer[] = [];
+  for (const p of entry.players.values()) {
+    if (p.team && p.position && p.depth_chart_order != null)
+      list.push({ ...humanize(p), depthOrder: p.depth_chart_order ?? null, injuryStatus: p.injury_status ?? null, status: p.status ?? null });
+  }
+  roomIndex = { at: entry.fetchedAt, list };
+  return list;
+}
+
+/**
+ * `nflRoomContext` for a card build: a failed players read logs
+ * `[inflection:nfl-room]` and returns undefined, so the cards fall back to the
+ * league's rosters instead of going missing.
+ */
+export async function nflRoomContextOrNone(): Promise<NflRoomPlayer[] | undefined> {
+  try {
+    return await nflRoomContext();
+  } catch (err) {
+    const e = err instanceof Error ? err : new Error(String(err));
+    console.error("[inflection:nfl-room]", e.message, e.stack);
+    return undefined;
+  }
 }
 
 export async function resolvePlayer(

@@ -18,6 +18,7 @@ import { buildDailyFunnel, dayWindows, renderDailyMarkdown } from "@/lib/growth/
 import {
   loadCoach,
   loadEmailClicks,
+  loadCoachTurns,
   loadEvents,
   loadResendEmails,
   loadSends,
@@ -30,7 +31,6 @@ import {
 import { readResendTracking } from "@/lib/growth/resend-tracking";
 import { excludedEmails, isInternalAccount } from "@/lib/growth/weekly-funnel";
 import { isMissingTableError, scoutSilentDays } from "@/lib/growth/funnel";
-import { flagOn } from "@/lib/flags/server";
 import { productEventsSilent, purgeProductEvents } from "@/lib/growth/product-events";
 import { alertMau, countMau, mauLine, MAU_DAYS, type MauRead } from "@/lib/growth/fantasycalc-mau";
 import { readMonthSpend } from "@/lib/budget";
@@ -60,7 +60,7 @@ export async function GET(req: Request) {
 
   try {
     const admin = getAdminClient();
-    const [users, events, coach, sends, activeU, resend, tracking, paid, checkouts, emailClicks] = await Promise.all([
+    const [users, events, coach, sends, activeU, resend, tracking, paid, checkouts, emailClicks, coachTurns] = await Promise.all([
       loadUsers(admin),
       loadEvents(admin, since),
       loadCoach(admin, since),
@@ -72,6 +72,8 @@ export async function GET(req: Request) {
       loadStripeCheckouts(sinceMs),
       // Our own email-arrival count (#635); a failed read prints "not collecting", never 0.
       loadEmailClicks(admin, since).catch((err) => (logFunnelErr("[ops:funnel-daily:email-clicks]", err), null)),
+      // Cross-check on chat_history: a missing read prints no gap line, never a false one.
+      loadCoachTurns(admin, since).catch((err) => (logFunnelErr("[ops:funnel-daily:coach-turns]", err), null)),
     ]);
     const funnel = buildDailyFunnel({
       nowMs,
@@ -88,6 +90,7 @@ export async function GET(req: Request) {
       checkouts,
       offerOpen: founderProOpen(),
       emailClicks,
+      coachTurns,
     });
     // #365 detection: signed-in accounts loaded pages in the last day (the
     // activity sets saw them) but product_events wrote nothing, so tracking
@@ -104,7 +107,7 @@ export async function GET(req: Request) {
         .select("id", { count: "exact", head: true })
         .gte("created_at", dayAgo);
       const eventsLastDay = peErr ? (isMissingTableError(peErr) ? null : (logFunnelErr("[product-events:count]", peErr), null)) : count ?? 0;
-      if (flagOn("product_events", "ops") && productEventsSilent({ eventsLastDay, activeLastDay })) {
+      if (productEventsSilent({ eventsLastDay, activeLastDay })) {
         console.error("[product-events:silent]", `${activeLastDay} signed-in accounts active, 0 product_events rows since yesterday`);
       }
       await purgeProductEvents(admin as never, nowMs);

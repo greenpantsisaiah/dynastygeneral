@@ -58,10 +58,15 @@ function postgrestRows(rows: Array<Record<string, unknown>>, params: URLSearchPa
 
 /** Sleeper season stats captured with the snapshot (scripts/capture-season-stats.ts). */
 export const SEASON_STATS = join(__dirname, "../../evals/fixtures/real-leagues/seasons/season-stats.json");
-let seasonStatsCache: { seasons: Record<string, unknown[]> } | null | undefined;
-function seasonStats(): { seasons: Record<string, unknown[]> } | null {
-  if (seasonStatsCache === undefined) seasonStatsCache = existsSync(SEASON_STATS) ? JSON.parse(readFileSync(SEASON_STATS, "utf8")) : null;
-  return seasonStatsCache ?? null;
+type SeasonStatsFile = { seasons: Record<string, unknown[]> };
+const seasonStatsCache = new Map<string, SeasonStatsFile | null>();
+function readSeasonStats(file: string): SeasonStatsFile | null {
+  if (!seasonStatsCache.has(file)) seasonStatsCache.set(file, existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as SeasonStatsFile) : null);
+  return seasonStatsCache.get(file) ?? null;
+}
+/** One season's totals. A pinned snapshot carries its own current season (#1009); finished seasons never move. */
+function seasonStats(season: string, pinnedFile?: string): unknown[] {
+  return (pinnedFile ? readSeasonStats(pinnedFile)?.seasons[season] : undefined) ?? readSeasonStats(SEASON_STATS)?.seasons[season] ?? [];
 }
 
 /**
@@ -125,7 +130,7 @@ export function installSnapshotFetch(snap: RealLeagueSnapshot, opts: { sleeperWe
       // Season stats from seasons/season-stats.json (capture-season-stats.ts): the aging and rookie
       // cards' workload, snap share, WR finish, career mileage and this season's rookie line.
       const sm = url.pathname.match(/^\/stats\/nfl\/(\d{4})$/);
-      if (sm) return json(seasonStatsOn ? (seasonStats()?.seasons[sm[1]] ?? []) : []);
+      if (sm) return json(seasonStatsOn ? seasonStats(sm[1], snap.season_stats_file) : []);
       // Weekly stats + projections from sleeper-weeks-<season>.json (capture-sleeper-weeks.ts); [] when a week was not captured.
       const m = url.pathname.match(/^\/(stats|projections)\/nfl\/([^/]+)\/(\d+)$/);
       const wk = m && withWeeks && !(withWeeks === "stats-only" && m[1] === "projections") ? sleeperWeeks(m[2], snap.sleeper_weeks_file)?.[m[1] as "stats" | "projections"]?.[m[3]] : null;
@@ -167,7 +172,8 @@ export function installSnapshotFetch(snap: RealLeagueSnapshot, opts: { sleeperWe
           if (!(wk in l.matchups)) throw new Error(`snapshot-replay: week ${wk} matchups not captured for ${l.league.name}; re-capture`);
           return json(l.matchups[wk]);
         }
-        if (rest.startsWith("/transactions/")) return json([]);
+        // Transactions are not captured; a scenario can set them on the entry by leg (#849).
+        if (rest.startsWith("/transactions/")) return json((l as { transactions?: Record<string, unknown[]> }).transactions?.[rest.split("/")[2]] ?? []);
         // Brackets are not captured before the playoffs; a scenario can set them on the entry.
         if (rest === "/winners_bracket") return json((l as { winners_bracket?: unknown[] }).winners_bracket ?? []);
         if (rest === "/losers_bracket") return json((l as { losers_bracket?: unknown[] }).losers_bracket ?? []);
@@ -180,8 +186,13 @@ export function installSnapshotFetch(snap: RealLeagueSnapshot, opts: { sleeperWe
       return new Response(readFileSync(GAMES_CSV, "utf8"), { status: 200, headers: { "content-type": "text/csv" } });
     }
     if (url.hostname === "api.fantasycalc.com") {
-      const key = `${url.searchParams.get("numQbs")}:${url.searchParams.get("ppr")}`;
-      const v = (snap.fantasycalc as Record<string, unknown>)[key];
+      // Dynasty sets are keyed "numQbs:ppr"; this-season sets "redraft:numQbs:ppr" (valueSetKey, #965).
+      // A capture from before #965 (the pins) has no redraft set: it replays the dynasty market in its
+      // place, scored as market with no rubric, so a pin's one-season numbers are a stand-in, not
+      // production's. The live snapshot must carry the redraft set (evals/redraft-value-set.test.ts).
+      const base = `${url.searchParams.get("numQbs")}:${url.searchParams.get("ppr")}`;
+      const fc = snap.fantasycalc as Record<string, unknown>;
+      const v = url.searchParams.get("isDynasty") === "false" ? fc[`redraft:${base}`] ?? fc[base] : fc[base];
       if (v) return json(v);
     }
     if (signals && url.origin === REPLAY_SUPABASE_URL && (init?.method ?? "GET").toUpperCase() === "GET") {

@@ -6,6 +6,8 @@
  * Sleeper lineups. No points projections.
  */
 
+import { hasStarted, scoreWords } from "@/lib/decisions/game-clock";
+import { BEFORE_GAMES } from "@/lib/strategy/verdict/playoff-path";
 import { DEFAULT_SIMS } from "@/lib/strategy/verdict/season-sim";
 import { playoffRange } from "@/lib/email/trade-desk/league-week";
 import { placementName } from "@/lib/sleeper/playoff-status";
@@ -108,8 +110,21 @@ export function countedOutLine(g: WeekGame): string | null {
   return tidy(`The game chance already has ${parts.join(" and ")}.`);
 }
 
-/** One plain line of stakes for a game, with honest ends (eliminated, clinched, no odds). */
-export function stakesLine(g: WeekGame): string {
+/** "You lead 42.1 to 16.0 so far." for a game with a starter already kicked off, or null before it starts. */
+function startedStanding(g: WeekGame): string | null {
+  if (!g.clock || !hasStarted(g.clock)) return null;
+  const score = scoreWords(g.clock);
+  if (!score) return g.clock.state === "final" ? "This game is played." : "This game is in progress.";
+  return `${score.charAt(0).toUpperCase()}${score.slice(1)}${g.clock.state === "final" ? "" : " so far"}.`;
+}
+
+/**
+ * One plain line of stakes for a game, with honest ends (eliminated, clinched, no odds).
+ * `live` (a page read during the games): once a starter has kicked off, the score stands in for the pregame chance and
+ * the title chance is dated (#979). The emails and the forecast ledger keep the chance as sent.
+ */
+export function stakesLine(g: WeekGame, opts: { live?: boolean } = {}): string {
+  const standing = opts.live ? startedStanding(g) : null;
   const median = g.medianGame ? " You also play the league median this week." : "";
   if (g.playoff) {
     if (g.playoff.kind === "consolation") {
@@ -117,8 +132,9 @@ export function stakesLine(g: WeekGame): string {
       return name ? `${name.charAt(0).toUpperCase()}${name.slice(1)} game: the title is decided elsewhere; win and you finish ${name === "third-place" ? "third" : name.replace("-place", "")}.` : "Consolation game: the title is decided elsewhere.";
     }
     // The brief's sentence (playoffOddsSentence, #324), between the round and what a win means.
-    const odds = playoffOddsSentence(g.playoff.odds);
-    const blind = [countedOutLine(g), lineupBlindSpot(g)].filter(Boolean).join(" ") || null;
+    const title = standing && g.playoff.odds ? playoffOddsSentence({ ...g.playoff.odds, game_win_pct: null })?.replace(/\.$/, ` ${BEFORE_GAMES}.`) : null;
+    const odds = standing ? [standing, title].filter(Boolean).join(" ") : playoffOddsSentence(g.playoff.odds);
+    const blind = standing ? null : [countedOutLine(g), lineupBlindSpot(g)].filter(Boolean).join(" ") || null;
     const then = (t: string) => (odds ? ` ${odds}${blind ? ` ${blind}` : ""} ${t.charAt(0).toUpperCase()}${t.slice(1)}` : ` ${t}`);
     return g.playoff.final ? `Title game:${then("win and you are the league champion.")}` : `Playoff round ${g.playoff.round}:${then("win and you advance, lose and you are out.")}`;
   }
@@ -126,7 +142,7 @@ export function stakesLine(g: WeekGame): string {
     return `Too few games scored to simulate this league yet.${median}`;
   }
   const first = /^0-/.test(g.myRecord) ? " Pull it off and it's your first win." : "";
-  const win = `${pctOf(g.win_pct)} to win.${first}`;
+  const win = standing ?? `${pctOf(g.win_pct)} to win.${first}`;
   if (g.playoff_if_win < 0.02) return `${win} Playoff chance stays under 2% even with a win.${median}`;
   if (g.playoff_if_loss > 0.98) return `${win} Your playoff spot is all but locked; this one is for seeding.${median}`;
   if (g.playoff_if_win > 0.98) return `${win} Win and you're all but in (over 98%); lose and you're at ${pctOf(g.playoff_if_loss)}.${median}`;

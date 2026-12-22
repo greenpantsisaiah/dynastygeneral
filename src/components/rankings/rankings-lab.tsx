@@ -5,13 +5,11 @@
  * manipulation, the algorithm/equation centerpiece, and the
  * reranking table on one page.
  *
- * Dial groups:
- *   - Ranking dials (3, always usable): Youth, Bellcow, Continuity.
- *     These directly move the ranking table on this page.
- *   - Engine dials (5, sign-in required): Horizon, Rookie tilt, Risk
- *     tolerance, Trade aggression, Consensus lean. These shape Coach
- *     and Decision-card behavior across the product but do not yet
- *     change the visible ranking on this page.
+ * Dial groups (RANKING_DIAL_IDS / ENGINE_DIAL_IDS in dial-types.ts,
+ * which also build every count sentence the page prints):
+ *   - Ranking dials (7, always usable): they move the table on this page.
+ *   - Engine dial (1, sign-in required): Trade aggression, which shapes
+ *     when Coach proposes deals and never moves a static ranking.
  *
  * State persistence:
  *   - Signed-in: dial state mirrors the user's JudgmentProfile in
@@ -19,11 +17,8 @@
  *   - Anonymous: dial state persisted to localStorage in the same
  *     shape so a returning visitor sees their last tune.
  *
- * The algorithm equation reads only the 3 ranking dials (since the
- * other 5 do not affect the table). A small line below the equation
- * tells the signed-in user that the engine dials shape other product
- * surfaces. Locked dials render with a "sign in to unlock" badge for
- * the public tier.
+ * The algorithm equation reads the ranking dials only. Locked dials
+ * render with a "sign in to unlock" badge for the public tier.
  */
 
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -37,6 +32,9 @@ import {
 import { AlgorithmEquation } from "@/components/rankings/algorithm-equation";
 import {
   DIAL_SPECS,
+  ENGINE_DIAL_IDS,
+  RANKING_DIAL_IDS,
+  RANKINGS_DIAL_COPY,
   defaultProfile,
   type DialId,
   type DialValue,
@@ -49,22 +47,7 @@ import {
 } from "@/lib/lab/presets";
 import { deriveDoctrine, formatDoctrineLine } from "@/lib/lab/doctrine";
 
-// Dials that affect the visible /rankings table. Seven of the eight
-// dials have a defensible additive contribution to player scoring;
-// only Trade aggression is genuinely "Coach behavior only" and never
-// moves a static ranking. The display order leads with the three
-// foundational dials (Youth, Bellcow, Continuity) before the
-// secondary set (Horizon, Rookie tilt, Risk, Consensus lean).
-const RANKING_DIAL_IDS: DialId[] = [
-  "youth_weight",
-  "bellcow_pref",
-  "continuity_weight",
-  "horizon",
-  "rookie_tilt",
-  "risk_tolerance",
-  "consensus_lean",
-];
-const ENGINE_DIAL_IDS: DialId[] = ["trade_aggression"];
+
 
 // Maps a dial id to its precomputed component score on RankedPlayer.
 // Used by rescore() to apply each dial's weight to the right player
@@ -596,8 +579,8 @@ export function RankingsLab({
               Eight dials
             </div>
             <p className="mt-1 text-sm text-muted">
-              Seven move the table on this page in real time. Trade
-              aggression shapes Coach behavior (when to propose deals)
+              {RANKINGS_DIAL_COPY.table.charAt(0).toUpperCase() + RANKINGS_DIAL_COPY.table.slice(1)} move the table on this page in real time.{" "}
+              {RANKINGS_DIAL_COPY.engineName} shapes Coach behavior (when to propose deals)
               and does not move a static ranking. Every dial carries a
               per-card{" "}
               <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-foreground">
@@ -651,13 +634,13 @@ export function RankingsLab({
         {!canEditEngineDials && (
           <div className="mt-4 rounded-md border border-accent/40 bg-accent/5 px-4 py-3 text-sm text-foreground">
             Trade aggression is locked for anonymous visitors. The
-            other seven dials are open; the locked one only affects
+            other {RANKINGS_DIAL_COPY.table} dials are open; the locked one only affects
             Coach behavior (when to proactively propose trades), so
             you're not missing a table change.{" "}
             <a href="/login" className="text-accent hover:underline">
               Sign in
             </a>{" "}
-            to unlock (free; no payment until calibration ships).
+            to unlock it (free).
           </div>
         )}
         {openDrawer && (

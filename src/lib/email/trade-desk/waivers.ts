@@ -25,6 +25,7 @@ import { beforeMark, endSentence } from "@/lib/voice/end-sentence";
 import type { Position } from "@/lib/strategy/archetypes/schema";
 import type { ProjectedWeeks, RecentProduction } from "@/lib/players/recent-production";
 import { compareDrops, dropRoleOf, emptySpotCostLine, projectedPtsLine, wontScoreLine } from "@/lib/roster/roster-room";
+import { isStash, keepWord, notLineupFix } from "@/lib/roster/stash-word";
 import { dropVoices, type DropVoices } from "@/lib/roster/drop-voices";
 import { evenGap } from "@/lib/strategy/verdict/ask";
 import { countNoun } from "@/lib/voice/count-noun";
@@ -32,6 +33,7 @@ import { pickHoleFreeAgent } from "@/lib/roster/free-agent-pick";
 import { SLOT_ELIGIBLE, SLOT_LABEL, SWAP_GAP_PTS, expectedPts, type PpgRead } from "@/lib/email/game-day/lineup";
 import { blendInputs, pts1 as sharedPts1 } from "@/lib/email/game-day/expected-words";
 import { ordinal } from "@/lib/strategy/posture/plan";
+import { chicagoParts } from "@/lib/decisions/week-clock";
 
 export const WAIVER_POSITIONS: Position[] = ["QB", "RB", "WR", "TE"];
 /** Injury statuses that keep a player out this week (Sleeper injury_status). */
@@ -63,14 +65,17 @@ const nameList = (ns: string[]) => (ns.length <= 1 ? ns.join("") : `${ns.slice(0
  * young stash projected for nothing, or a player who will not score but is
  * worth more than the add, is named with his own reason (reviewer on #358).
  */
-function holdReason(pool: readonly { v: number; lost_role?: boolean; no_return?: boolean; projected?: { weeks: number; of: number } | null; f?: { name?: string } | null; id: string }[], adds = 1): string {
+function holdReason(pool: readonly { v: number; lost_role?: boolean; no_return?: boolean; projected?: { weeks: number; of: number } | null; f?: { name?: string; position?: Position | null; age?: number | null } | null; id: string }[], adds = 1): string {
   const name = (p: (typeof pool)[number]) => p.f?.name ?? p.id;
   const plays = (p: (typeof pool)[number]) => !!p.projected && p.projected.weeks > 0;
   const worthMore = pool.filter((p) => !plays(p) && (p.lost_role || p.no_return)).map(name);
-  const young = pool.filter((p) => !plays(p) && !p.lost_role && !p.no_return).map(name);
-  if (!worthMore.length && !young.length) return "everyone on your bench is projected to score";
+  const waiting = pool.filter((p) => !plays(p) && !p.lost_role && !p.no_return);
+  const young = waiting.filter((p) => isStash(p.f)).map(name);
+  const depth = waiting.filter((p) => !isStash(p.f)).map(name);
+  if (!worthMore.length && !waiting.length) return "everyone on your bench is projected to score";
   const parts: string[] = [];
   if (young.length) parts.push(`${nameList(young)} ${young.length > 1 ? "are young stashes" : "is a young stash"} to hold`);
+  if (depth.length) parts.push(`${nameList(depth)} ${depth.length > 1 ? "are" : "is"} bench depth to hold`);
   if (worthMore.length) parts.push(`${nameList(worthMore)} will not score but ${worthMore.length > 1 ? "are" : "is"} worth more than ${adds === 1 ? "him" : adds === 2 ? "either of them" : "any of them"}`);
   if (pool.some(plays)) parts.push("everyone else is projected to score");
   return `nobody on your bench should go for ${adds === 1 ? "him" : "them"}: ${parts.join("; ")}`;
@@ -79,32 +84,32 @@ function holdReason(pool: readonly { v: number; lost_role?: boolean; no_return?:
 /**
  * The one reason a stash hold keeps its would-be drop (#818): the line answers
  * with him alone, never with a bench scan that says "nobody should go" and then
- * names who would. He is projected to score, he is a young stash, or he will
+ * names who would. He is projected to score, he is a young stash or bench depth (keepWord), or he will
  * not score but is worth more than the add.
  */
-type HoldKeep = { name: string; v: number; lost_role?: boolean; no_return?: boolean; projected?: { weeks: number; of: number; perWeek: number } | null };
-function keepReason(keep: HoldKeep, adds: number, window: boolean): string {
+type HoldKeep = { name: string; v: number; stash: boolean; lost_role?: boolean; no_return?: boolean; projected?: { weeks: number; of: number; perWeek: number } | null };
+function keepReason(keep: HoldKeep, adds: number): string {
   const pts = projectedPtsLine(keep.projected);
-  if (pts) return `${pts}${window && keep.projected?.of ? ` over the next ${countNoun(keep.projected.of, "week")}` : ""}`;
-  if (!keep.lost_role && !keep.no_return) return "a young stash to hold";
+  if (pts) return pts;
+  if (!keep.lost_role && !keep.no_return) return keepWord(keep.stash);
   // Idle and still kept means he is worth at least the add (else he would be the drop).
   return `who will not score but is worth at least as much as ${adds === 1 ? "him" : adds === 2 ? "either of them" : "any of them"}`;
 }
 
 // "Keep X, the would-be drop, projected for 7.2 points a week": the same number the card that cuts him for an empty spot prints.
-// `start` is what this week's projections say (startWords); without it the line says only that he is a stash.
+// `start` is what this week's projections say (startWords); without it the line says only that he is a stash or bench depth (notLineupFix).
 // With a keep, his reason is the whole answer (#818); with none, `reason` is the bench scan. When every add is
 // worth less than everyone on the bench, the line says only that (no drop to name). `forWeek` names the week the
 // check is for when this week has no game (a playoff bye).
-type HoldAdd = { name: string; value: number; start?: { e: StartEdge; pos: string } | null };
+type HoldAdd = { name: string; value: number; stash: boolean; start?: { e: StartEdge; pos: string } | null };
 const holdLine = (leagueName: string, adds: HoldAdd[], reason: string, keep: HoldKeep | null, forWeek?: number | null) => {
   // "for week 16" bridges a name ending in "." on its own ("No claim in 777. for week 16:").
   const lead = forWeek ? `No claim in ${leagueName.trim()} for week ${forWeek}` : `No claim in ${beforeMark(leagueName)}`;
-  // keepProjected is a two-week average; once the line prints this week's numbers it says so (design-qa: one window per line).
+  // keepProjected is a two-week average and projectedPtsLine always names that window (#868; design-qa: one window per line).
   // The keep is the player the stash would have cut, so the line says so (#798: a bare "Keep X, 1.2 points a
   // week" read as advice nobody had asked for).
   const worthLess = !!keep && adds.every((a) => a.value < keep.v);
-  const keepTail = (window: boolean) => (keep && !worthLess ? `. Keep ${keep.name}, the would-be drop, ${keepReason(keep, adds.length, window)}` : "");
+  const keepTail = keep && !worthLess ? `. Keep ${keep.name}, the would-be drop, ${keepReason(keep, adds.length)}` : "";
   const why = worthLess ? `${adds.length > 1 ? "they are" : "he is"} worth less than everyone on your bench` : keep ? "" : reason;
   const starts = adds.every((a) => a.start);
   if (starts && adds.length > 1) {
@@ -112,14 +117,14 @@ const holdLine = (leagueName: string, adds: HoldAdd[], reason: string, keep: Hol
     const none = adds.every((a) => a.start!.e.addPts == null || a.start!.e.gap < SWAP_GAP_PTS);
     const items = adds.map((a) => startItem(a.name, a.start!.e, a.start!.pos)).join("; ");
     const head = none ? "none of them would change your lineup this week, by the engine's expected points" : "the engine's expected points this week against your starters";
-    return endSentence(`${lead}: ${head}: ${items}${why ? `. ${why.charAt(0).toUpperCase()}${why.slice(1)}` : ""}${keepTail(starts)}`);
+    return endSentence(`${lead}: ${head}: ${items}${why ? `. ${why.charAt(0).toUpperCase()}${why.slice(1)}` : ""}${keepTail}`);
   }
   const said = starts
     ? `${adds[0].name} (${valuePts(adds[0].value)}) ${startWords(adds[0].start!.e, adds[0].start!.pos)}`
-    : `${nameList(adds.map((a) => `${a.name} (${valuePts(a.value)})`))} ${adds.length > 1 ? "are stashes" : "is a stash"}, not ${adds.length > 1 ? "lineup fixes" : "a lineup fix"}`;
+    : notLineupFix(adds.map((a) => ({ label: `${a.name} (${valuePts(a.value)})`, stash: a.stash })));
   // endSentence: "Keep Gregory Desrosiers Jr." ends on the name's own period, never "Jr.." (#695 class).
   const inputs = starts ? startInputs(adds[0].start!.e) : "";
-  return `${endSentence(`${lead}: ${said}${why ? `, and ${why}` : ""}${keepTail(starts)}`)}${inputs ? ` ${inputs}` : ""}`;
+  return `${endSentence(`${lead}: ${said}${why ? `, and ${why}` : ""}${keepTail}`)}${inputs ? ` ${inputs}` : ""}`;
 };
 
 /** One decimal, as Sleeper prints projections. */
@@ -151,7 +156,9 @@ export function startWords(e: StartEdge, pos: string): string {
     : `your ${e.vs.rank > 1 ? `${ordinal(e.vs.rank)}-best` : "best"} ${pos}, ${e.vs.name} (${pts1(e.vs.pts)})`;
   if (e.addPts == null) return `has no Sleeper projection this week, so the engine has no number for him against ${vs}; he would not start for you`;
   const proj = `is expected to score ${pts1(e.addPts)} points this week`;
-  if (e.gap <= 0) return `${proj}, under ${vs}, so he would not start for you`;
+  // The word follows the printed numbers (#919: "7.9, under your best TE, Sam LaPorta (7.9)").
+  if (e.gap === 0) return `${proj}, level with ${vs}, so he would not start for you`;
+  if (e.gap < 0) return `${proj}, under ${vs}, so he would not start for you`;
   if (e.gap < SWAP_GAP_PTS) return `${proj}, ${pts1(e.gap)} over ${vs}, under the ${SWAP_GAP_PTS}-point edge a lineup change needs`;
   return `${proj}, ${pts1(e.gap)} over ${vs}`;
 }
@@ -182,9 +189,10 @@ export interface ClaimHold {
   leagueId: string;
   leagueName: string;
   position: Position;
-  add: { id: string; name: string; team: string | null; value: number };
+  /** `stash`: his case is future value (isStash). Absent on claims saved before #983. */
+  add: { id: string; name: string; team: string | null; value: number; stash?: boolean };
   /** Other stashes withdrawn in the same league; one line names them all. */
-  alsoAdds?: { id: string; name: string; team: string | null; value: number }[];
+  alsoAdds?: { id: string; name: string; team: string | null; value: number; stash?: boolean }[];
   keep: { id: string; name: string } | null;
   line: string;
   /** /home only: the emailed claim this replaces ("add X, drop Y"), when the brief said otherwise. */
@@ -197,7 +205,8 @@ export interface WaiverClaim {
   leagueId: string;
   leagueName: string;
   position: Position;
-  add: { id: string; name: string; team: string | null; value: number };
+  /** `stash`: his case is future value (isStash). Absent on claims saved before #983. */
+  add: { id: string; name: string; team: string | null; value: number; stash?: boolean };
   drop: { id: string; name: string; value: number; position?: Position | null } | null;
   /** Why this is the drop (or why none is needed). */
   dropWhy?: string | null;
@@ -228,22 +237,131 @@ export interface WaiverClaim {
   startsThisWeek?: boolean;
   /** Value the add has over the drop (0-100 scale). */
   gain: number;
-  /** "Waivers run Wed" style label, or null when the league does not say. */
+  /** "Waivers run Wed" style label, or null when the league does not say. After this week's run (claimTiming): "Waivers ran Wed". */
   runsLabel: string | null;
+  /** FAAB league and the bid still counts for this week (false once this week's run is over). */
   faab: boolean;
+  /** Sleeper waiver_day_of_week (0..6, Mon..Sun), null for daily or unknown. Older saved claims lack it (waiverDayOf reads the label). */
+  waiverDay?: number | null;
+  /** This week's waiver run is over: the add is a free-agent add now, not a bid (claimTiming, issue #796). */
+  addNow?: boolean;
+  /**
+   * The add was dropped inside the league's waiver_clear_days: he stays on waivers until this day
+   * (onWaiversMap, #849), so claimTiming never turns the claim into "add now" before it, and the
+   * chip says he clears then.
+   */
+  onWaiversUntil?: { at: string; label: string } | null;
+  /**
+   * The add's kickoff in the week the claim is for (nflverse schedule, the one Game Day reads):
+   * ISO time and "Sun 12:00 PM CT". Null when his team has no game or the schedule was down.
+   * Claims saved before it read it from the schedule at render (claimTiming's kickoffOf).
+   */
+  addKickoff?: { at: string; label: string } | null;
+  /** His game has kicked off: Sleeper locks him, so this week's add is gone and the card is not shown (claimTiming). */
+  locked?: boolean;
 }
 
 // Sleeper counts waiver_day_of_week from Monday: its default 2 clears Wednesday.
 const DAY = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 /** Sleeper waiver settings to a label. waiver_type 2 = FAAB; waiver_day_of_week 0..6 (Mon..Sun). */
-export function waiverRuns(settings: Record<string, unknown> | null | undefined): { label: string | null; faab: boolean } {
+export function waiverRuns(settings: Record<string, unknown> | null | undefined): { label: string | null; faab: boolean; day: number | null } {
   const s = settings ?? {};
   const faab = Number(s.waiver_type) === 2;
   const d = Number(s.waiver_day_of_week);
   const daily = Number(s.daily_waivers) === 1;
-  if (daily) return { label: "Waivers run daily", faab };
-  return { label: Number.isInteger(d) && d >= 0 && d <= 6 ? `Waivers run ${DAY[d]}` : null, faab };
+  if (daily) return { label: "Waivers run daily", faab, day: null };
+  const known = Number.isInteger(d) && d >= 0 && d <= 6;
+  return { label: known ? `Waivers run ${DAY[d]}` : null, faab, day: known ? d : null };
+}
+
+/**
+ * Sleeper processes a league's waivers overnight on its waiver day; by this
+ * hour (Chicago time) that day the run is over. A schedule fact, not a model.
+ */
+export const WAIVER_RUN_DONE_HOUR_CT = 6;
+
+/** The claim's waiver day: the stored field, else read back from its label (claims saved before #796). */
+export function waiverDayOf(c: Pick<WaiverClaim, "waiverDay" | "runsLabel">): number | null {
+  if (c.waiverDay != null) return c.waiverDay;
+  const m = /^Waivers run (\w{3})$/.exec(c.runsLabel ?? "");
+  const i = m ? DAY.indexOf(m[1]) : -1;
+  return i >= 0 ? i : null;
+}
+
+/**
+ * THE claim clock (issue #796): is this week's claim still a waiver bid, or
+ * has this week's run already happened, so the add is a free agent now?
+ *
+ * The claim week starts Tuesday (the brief's day, Chicago time). A weekly
+ * run on day d is over once the clock passes d at WAIVER_RUN_DONE_HOUR_CT
+ * inside that week (Tuesday through Monday). After the run a bid would
+ * process next week, so every surface says "add now" instead of "bid". Daily or
+ * unknown waivers keep the claim as it is. Once the add's own game has kicked
+ * off (`addKickoff`, filled from `kickoffOf` for claims saved without it) the
+ * claim is `locked`: surfaces drop it through `openClaims`. Idempotent.
+ */
+export function claimTiming<C extends Pick<WaiverClaim, "waiverDay" | "runsLabel" | "faab" | "addNow"> & Partial<Pick<WaiverClaim, "add" | "addKickoff" | "locked" | "onWaiversUntil">>>(
+  c0: C,
+  now: Date | null | undefined,
+  opts: { kickoffOf?: (team: string) => { at: string; label: string } | null | undefined } = {},
+): C {
+  if (!now) return c0;
+  let c = c0;
+  // The add's own clock: read from the schedule when the saved claim predates it.
+  if (c.addKickoff === undefined && c.add?.team && opts.kickoffOf) {
+    const k = opts.kickoffOf(c.add.team);
+    if (k) c = { ...c, addKickoff: k };
+  }
+  // Once his game kicks off Sleeper locks him: no add, bid or start fills this week's spot with him (AI7).
+  if (!c.locked && c.addKickoff && now.getTime() >= Date.parse(c.addKickoff.at)) c = { ...c, locked: true };
+  // Dropped inside the clear period: still on waivers after the run, so a claim, not an add (#849).
+  if (c.onWaiversUntil && now.getTime() < Date.parse(c.onWaiversUntil.at)) return c.addNow ? { ...c, addNow: false } : c;
+  if (c.addNow) return c;
+  const d = waiverDayOf(c);
+  if (d == null) return c;
+  const { weekday, hour } = chicagoParts(now);
+  const today = DAY.indexOf(weekday);
+  if (today < 0) return c;
+  // Offsets from Tuesday (0) through Monday (6).
+  const sinceTue = (today - 1 + 7) % 7;
+  const runAt = (d - 1 + 7) % 7;
+  const over = runAt < sinceTue || (runAt === sinceTue && hour >= WAIVER_RUN_DONE_HOUR_CT);
+  if (!over) return c;
+  return { ...c, waiverDay: d, runsLabel: `Waivers ran ${DAY[d]}`, faab: false, addNow: true };
+}
+
+/**
+ * The action chip a claim card prints beside its waiver label: a bid before the
+ * run, an add after it with the add's kickoff as its by-when ("Add by Sun
+ * 12:00 PM CT, PIT kickoff", one line at 390). With no schedule read the add
+ * prints without a clock rather than a guessed one.
+ */
+export function claimActionChip(c: Pick<WaiverClaim, "faab" | "addNow"> & Partial<Pick<WaiverClaim, "add" | "addKickoff" | "onWaiversUntil">>): string | null {
+  if (!c.addNow && c.onWaiversUntil) {
+    // FAAB leagues keep the clear day too (design-qa on #956: 12 Man. read only "Bid: your call").
+    const verb = c.faab ? "bid on him" : "claim him";
+    // Clears after his game: only a stash keeps such a player (a lineup claim moves to the next free agent in build-brief).
+    if (c.addKickoff && Date.parse(c.onWaiversUntil.at) > Date.parse(c.addKickoff.at)) return `On waivers until ${c.onWaiversUntil.label}, after his game: ${verb} ${c.add?.stash ? "as a stash" : "for bench depth"}`;
+    return `On waivers until ${c.onWaiversUntil.label}: ${verb}`;
+  }
+  if (c.addNow) {
+    return c.addKickoff && c.add?.team ? `Add by ${c.addKickoff.label}, ${c.add.team} kickoff` : "Free agent: add now";
+  }
+  return c.faab ? "Bid: your call" : null;
+}
+
+/** Claims a surface still shows: a claim whose add has kicked off is past its window (claimTiming). */
+export function openClaims<C extends Pick<WaiverClaim, "locked">>(claims: readonly C[]): C[] {
+  return claims.filter((c) => !c.locked);
+}
+
+/** Sleeper team -> kickoff in a week's schedule, in the claim's saved shape. */
+export function kickoffLookup(schedule: { byTeam: Map<string, { at: Date; label: string; day: string }> } | null | undefined): (team: string) => { at: string; label: string } | null {
+  return (team) => {
+    const k = schedule?.byTeam.get(team);
+    return k ? { at: k.at.toISOString(), label: `${k.day} ${k.label} CT` } : null;
+  };
 }
 
 /** A player of another position holding a flex spot that a position's starter count includes. */
@@ -382,7 +500,7 @@ export function waiverClaims(args: {
   // claim that is dropped never spends the slack or a bench player.
   const startSlack = args.rosterSpots != null ? args.rosterSpots - active : 0;
   type P = (typeof all)[number];
-  const holdKeepOf = (k: P): HoldKeep => ({ name: k.f?.name ?? k.id, v: k.v, lost_role: k.lost_role, no_return: k.no_return, projected: k.projected });
+  const holdKeepOf = (k: P): HoldKeep => ({ name: k.f?.name ?? k.id, v: k.v, stash: isStash(k.f), lost_role: k.lost_role, no_return: k.no_return, projected: k.projected });
   const drafts: { claim: Omit<WaiverClaim, "drop" | "extraDrops" | "overLimit" | "dropWhy" | "dropAlt" | "gain">; pool: P[]; addV: number; empty: boolean; proj?: boolean; benched?: string }[] = [];
   const usedAdds = new Set<string>();
   const holds: ClaimHold[] = [];
@@ -542,10 +660,10 @@ export function waiverClaims(args: {
           leagueId: args.leagueId,
           leagueName: args.leagueName,
           position: pos,
-          add: { id: add.id, name: add.name, team: add.team, value: Math.round(addV) },
+          add: { id: add.id, name: add.name, team: add.team, value: Math.round(addV), stash: isStash(add) },
           // Worth less than everyone on the bench: the line names no drop, so the hold keeps nobody (#818).
           keep: keep && !(addV < keep.v) ? { id: keep.id, name: keep.f?.name ?? keep.id } : null,
-          line: holdLine(args.leagueName, [{ name: add.name, value: addV, start: holdStart(add.id, pos) }], holdReason(pool), keep ? holdKeepOf(keep) : null, args.forWeek),
+          line: holdLine(args.leagueName, [{ name: add.name, value: addV, stash: isStash(add), start: holdStart(add.id, pos) }], holdReason(pool), keep ? holdKeepOf(keep) : null, args.forWeek),
         });
         holdKeeps.push(keep);
         holdStarts.push(holdStart(add.id, pos));
@@ -575,21 +693,21 @@ export function waiverClaims(args: {
         ? `${hurt && hurtText ? `${hurtText} ` : ""}${add.name} ${startWords(projUp.e, pos)}, so he starts for you this week.${startInputs(projUp.e) ? ` ${startInputs(projUp.e)}` : ""}`
         : hurt && cover.length
         ? // A flex cover holds the spot: it is not empty, and the add did not clear the lineup edge over him (#817).
-          `${hurtText ? `${hurtText} ` : ""}${joinNames(cover.map((c) => `${c.player.f?.name ?? c.player.id} (${c.player.f?.position})`))} ${cover.length > 1 ? "hold" : "holds"} your ${SLOT_LABEL[cover[0].slot] ?? cover[0].slot}, so ${add.name} is a value stash, not a lineup fix.`
+          `${hurtText ? `${hurtText} ` : ""}${joinNames(cover.map((c) => `${c.player.f?.name ?? c.player.id} (${c.player.f?.position})`))} ${cover.length > 1 ? "hold" : "holds"} your ${SLOT_LABEL[cover[0].slot] ?? cover[0].slot}, so ${notLineupFix([{ label: add.name, stash: isStash(add) }])}.`
         : hurt
         ? // Healthy players still fill every slot, so this is a value upgrade, not a hole (design-qa #317).
           // The reason counts the cover and names no one: who starts is the lineup engine's call
           // (projection blend), and naming the top-value players here contradicted it (#626,
           // Dynasty Disasters Game Day Dec 12: "Marks and Washington Jr. start either way" while
           // the same email benched both).
-          `${hurt.f?.name ?? "A starter"} is ${statusOf(hurt) === "IR" ? "on IR" : statusOf(hurt)}, but you still have ${countNoun(fit.length, "healthy " + pos)} for ${countNoun(need, "starting spot")}, so ${add.name} is a value stash, not a lineup fix.`
+          `${hurt.f?.name ?? "A starter"} is ${statusOf(hurt) === "IR" ? "on IR" : statusOf(hurt)}, but you still have ${countNoun(fit.length, "healthy " + pos)} for ${countNoun(need, "starting spot")}, so ${notLineupFix([{ label: add.name, stash: isStash(add) }])}.`
         : `${startable === 0 ? "None" : `Only ${startable}`} of your ${pos}s rank${startable === 1 ? "s" : ""} among the league's starting ${pos}s by value${best ? ` (your best is ${best})` : ""}.`;
     drafts.push({
       claim: {
         leagueId: args.leagueId,
         leagueName: args.leagueName,
         position: pos,
-        add: { id: add.id, name: add.name, team: add.team, value: Math.round(addV) },
+        add: { id: add.id, name: add.name, team: add.team, value: Math.round(addV), stash: isStash(add) },
         reason,
         // A hurt starter's cover beaten by SWAP_GAP_PTS is this week's lineup fix, not a stash (#805).
         reasonKind: empty ? "empty_slot" : hurt && !projUp ? "stash" : "thin",
@@ -597,6 +715,7 @@ export function waiverClaims(args: {
         pickReason: hole?.c.id === add.id ? hole.reason : null,
         runsLabel: runs.label,
         faab: runs.faab,
+        waiverDay: runs.day,
       },
       pool,
       addV,
@@ -659,7 +778,7 @@ export function waiverClaims(args: {
       leagueId: args.leagueId,
       leagueName: args.leagueName,
       position: best.position!,
-      add: { id: best.id, name: best.name, team: best.team, value: Math.round(bv) },
+      add: { id: best.id, name: best.name, team: best.team, value: Math.round(bv), stash: isStash(best) },
       // The checked line names no keep: a bench player nobody proposed cutting is not advice (#798).
       keep: closest ? null : weakest ? { id: weakest.id, name: wName! } : null,
       kind: "checked",
@@ -687,7 +806,7 @@ export function waiverClaims(args: {
       args.onHold?.({
         ...first,
         alsoAdds: rest.map((h) => h.add),
-        line: holdLine(args.leagueName, holds.map((h, i) => ({ name: h.add.name, value: h.add.value, start: holdStarts[i] })), holdReason(holdPools[0], holds.length), holdKeeps[0] ? holdKeepOf(holdKeeps[0]) : null, args.forWeek),
+        line: holdLine(args.leagueName, holds.map((h, i) => ({ name: h.add.name, value: h.add.value, stash: !!h.add.stash, start: holdStarts[i] })), holdReason(holdPools[0], holds.length), holdKeeps[0] ? holdKeepOf(holdKeeps[0]) : null, args.forWeek),
       });
     } else {
       holds.forEach((h) => args.onHold?.(h));
@@ -822,8 +941,8 @@ export function rankedOutLine(c: Pick<WaiverClaim, "leagueName" | "add" | "drop"
   // A claim the brief ranks first by kind (topClaims RANK: an empty spot, then a stash, then a room upgrade)
   // says so, never "the same size" while the gains differ (design-qa round 3 on #739: 5 points "same size" as 4).
   const outranks = bar && bar.reasonKind && c.reasonKind && claimRank(bar as Parameters<typeof claimRank>[0]) > claimRank(c as Parameters<typeof claimRank>[0]) && Math.round(c.gain) > Math.round(bar.gain);
-  const first = !bar?.reasonKind ? "" : bar.reasonKind === "empty_slot" ? "an empty starting spot" : claimRank(bar as Parameters<typeof claimRank>[0]) === 2 ? "a lineup fix for a team in the title race" : "a stash for a hurt starter";
-  const behind = c.reasonKind === "stash" ? "a stash" : "a room upgrade";
+  const first = !bar?.reasonKind ? "" : bar.reasonKind === "empty_slot" ? "an empty starting spot" : claimRank(bar as Parameters<typeof claimRank>[0]) === 2 ? "a lineup fix for a team in the title race" : "cover for a hurt starter";
+  const behind = c.reasonKind === "stash" ? "bench cover" : "a room upgrade";
   const why = !bar
     ? ""
     : outranks

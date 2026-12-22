@@ -1,13 +1,11 @@
 /**
- * Backtest comparison chart. One row per prediction horizon (1yr, 2yr,
- * 3yr cumulative) with a side-by-side dot plot of Spearman correlation
- * for each ranking source. Anchors the methodology page's headline
- * claim: we beat KTC on every horizon and win convincingly on 1-year.
- *
- * Source: data/scoreboard/scoreboard_v1.csv. Values baked here from
- * the public scoreboard data. When the CSV refreshes, regenerate
- * these numbers AND the canonical scoreboard page in lockstep.
+ * Backtest comparison chart: one row per prediction horizon, every source's
+ * Spearman score. Reads the same published rows as /scoreboard through
+ * `readScoreboard`, so the two pages cannot print different numbers for one
+ * cell (typed values here read 0.393 for 2022 while /scoreboard read 0.4415).
  */
+
+import { backtestMargins, dedupeNewest, readScoreboard } from "@/lib/scoreboard/rows";
 
 type ModelKey = "dg" | "ktc" | "fp_ecr" | "fp_adp";
 
@@ -18,35 +16,39 @@ const ROW_LABELS: Record<ModelKey, { label: string; tone: string }> = {
   ktc: { label: "KeepTradeCut", tone: "bg-muted-2" },
 };
 
-const HORIZON_DATA: Array<{
-  horizon: string;
-  year: string;
-  values: Partial<Record<ModelKey, number>>;
-  winner: ModelKey;
-}> = [
-  {
-    horizon: "1-year cumulative",
-    year: "predicted 2024",
-    values: { dg: 0.346, ktc: 0.236, fp_ecr: 0.2, fp_adp: 0.093 },
-    winner: "dg",
-  },
-  {
-    horizon: "2-year cumulative",
-    year: "predicted 2023",
-    values: { dg: 0.474, ktc: 0.449, fp_ecr: 0.433, fp_adp: 0.535 },
-    winner: "fp_adp",
-  },
-  {
-    horizon: "3-year cumulative",
-    year: "predicted 2022",
-    values: { dg: 0.393, ktc: 0.354, fp_ecr: 0.463, fp_adp: 0.463 },
-    winner: "fp_ecr",
-  },
-];
+const MODEL_VERSION: Record<ModelKey, string> = {
+  dg: "dynasty_general_v0_signals@1qb",
+  fp_ecr: "fantasypros_ecr@1qb",
+  fp_adp: "fantasypros_adp@1qb",
+  ktc: "ktc@1qb",
+};
+const MODELS = Object.keys(MODEL_VERSION) as ModelKey[];
+const PLACE = ["1st", "2nd", "3rd", "4th"];
+const YEARS = [2024, 2023, 2022];
+
+function horizons(rows: ReturnType<typeof readScoreboard>) {
+  const cells = dedupeNewest(rows).filter((r) => r.loss_function.startsWith("dynasty_v0_") && r.format === "1qb");
+  return YEARS.map((year) => {
+    const values: Partial<Record<ModelKey, number>> = {};
+    let window = "";
+    for (const m of MODELS) {
+      const row = cells.find((r) => r.model_version === MODEL_VERSION[m] && Number(r.prediction_year) === year);
+      if (row) {
+        values[m] = Number(row.spearman);
+        window = row.years_in_window;
+      }
+    }
+    const dg = values.dg ?? 0;
+    const above = MODELS.filter((m) => (values[m] ?? 0) > dg).length;
+    return { horizon: `${window}-year cumulative`, year: `predicted ${year}`, values, place: PLACE[above] };
+  });
+}
 
 const MAX_X = 0.6;
 
 export function SpearmanChart() {
+  const rows = readScoreboard();
+  const margins = backtestMargins(rows, YEARS);
   return (
     <div className="rounded-lg border border-border-soft bg-surface px-5 py-6">
       <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-accent">
@@ -59,7 +61,7 @@ export function SpearmanChart() {
       </p>
 
       <div className="mt-5 space-y-5">
-        {HORIZON_DATA.map((row) => (
+        {horizons(rows).map((row) => (
           <div key={row.horizon}>
             <div className="flex items-baseline justify-between gap-3">
               <div>
@@ -71,13 +73,11 @@ export function SpearmanChart() {
                 </div>
               </div>
               <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-accent">
-                {row.winner === "dg"
-                  ? "DG wins"
-                  : `DG · ${(row.values.dg ?? 0).toFixed(3)} vs winner ${(row.values[row.winner] ?? 0).toFixed(3)}`}
+                {`We placed ${row.place} of 4`}
               </div>
             </div>
             <div className="mt-2 space-y-1">
-              {(["dg", "fp_ecr", "fp_adp", "ktc"] as ModelKey[]).map((m) => {
+              {MODELS.map((m) => {
                 const v = row.values[m];
                 if (v == null) return null;
                 const pct = (v / MAX_X) * 100;
@@ -85,7 +85,7 @@ export function SpearmanChart() {
                 return (
                   <div key={m} className="flex items-center gap-2 text-xs">
                     <div
-                      className={`min-w-[140px] font-mono uppercase tracking-[0.14em] ${
+                      className={`w-[156px] shrink-0 font-mono uppercase ${
                         isDg ? "text-accent" : "text-muted-2"
                       }`}
                     >
@@ -100,7 +100,7 @@ export function SpearmanChart() {
                       />
                     </div>
                     <div
-                      className={`min-w-[60px] text-right font-mono ${
+                      className={`min-w-[44px] text-right font-mono ${
                         isDg ? "text-foreground" : "text-muted-2"
                       }`}
                     >
@@ -115,11 +115,10 @@ export function SpearmanChart() {
       </div>
 
       <p className="mt-6 text-xs leading-relaxed text-muted">
-        The honest read: Engine v1 wins convincingly on 1-year. We beat
-        KeepTradeCut on every horizon we tested. We trail FantasyPros
-        ECR and ADP on 2-year and 3-year. Both numbers are published;
-        we do not cherry-pick. Full methodology + per-row reproduction
-        at the scoreboard.
+        Each score carries a 95% margin of ±{margins.cellMin.toFixed(2)} to ±
+        {margins.cellMax.toFixed(2)} (62 to 91 players per cell), wider than
+        almost every gap above, so read this as a record, not a ranking of
+        sources. Every cell and the method are on the scoreboard.
       </p>
     </div>
   );

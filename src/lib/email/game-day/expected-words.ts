@@ -32,15 +32,25 @@ export interface BlendSide {
  * every line: `toFixed(1)` alone printed Raheim Sanders's 3.65 projection as 3.6 in the expected-points
  * sentence and 3.7 in the inputs sentence beside it (design-qa on #865).
  */
-export const pts1 = (n: number) => (Math.round(n * 10) / 10).toFixed(1);
+export const pts1 = (n: number) => {
+  const t = (Math.round(n * 10) / 10).toFixed(1);
+  // A backup QB or a bye really is expected to score zero. "0.0" is the brief lint's sign of a broken number and
+  // holds the whole email, so a true zero prints "0" ("12.4 over your 2nd-best QB, Jalon Daniels (0)").
+  return Number(t) === 0 ? "0" : t;
+};
 const fmt1 = pts1;
 /** True when expectedPts blends his season rate (the same test expectedPts applies). */
 export const blendsRate = (s: { ppg: Pick<PpgRead, "games"> | null }) => !!s.ppg && s.ppg.games >= MIN_GAMES;
+/**
+ * Unrostered today: a waiver add, or a player this roster dropped earlier. Either way the line says "is a
+ * free agent"; "has 2 games for you" reads as if he were on the team (#983, Jayden Daniels in Imaginary Football).
+ */
+const unrostered = (s: BlendSide) => !!s.freeAgent || !!s.wasYours;
 /** Why a side reads Sleeper's projection alone: "Roush has 1 game for you", "Okonkwo is a free agent". */
 const aloneWhy = (s: BlendSide) =>
-  s.freeAgent ? `${s.name} is a free agent` : `${s.name} has ${s.ppg && s.ppg.games > 0 ? countNoun(s.ppg.games, "game") : "no games"} for you`;
-/** Where a dropped player's rate came from: " (3 games for you earlier this season)". */
-const wasYoursNote = (s: BlendSide) => (s.wasYours && s.ppg ? ` (${countNoun(s.ppg.games, "game")} for you earlier this season)` : "");
+  unrostered(s) ? `${s.name} is a free agent` : `${s.name} has ${s.ppg && s.ppg.games > 0 ? countNoun(s.ppg.games, "game") : "no games"} for you`;
+/** Where a dropped player's rate came from: " (3 games on your roster earlier this season)". */
+const wasYoursNote = (s: BlendSide) => (s.wasYours && s.ppg ? ` (${countNoun(s.ppg.games, "game")} on your roster earlier this season)` : "");
 /** "Young 19.1 and 17.4": his projection, then his season rate. */
 const blendedSide = (s: BlendSide) => `${s.name}${wasYoursNote(s)} ${fmt1(s.proj)} and ${fmt1(s.ppg!.shrunk)}`;
 
@@ -60,6 +70,6 @@ export function blendInputs(a: BlendSide, b: BlendSide): string {
     return `It blends Sleeper's ${fmt1(r.proj)} for ${r.name}${wasYoursNote(r)} with his season rate of ${fmt1(r.ppg!.shrunk)} a game; ${aloneWhy(u)}, so his ${fmt1(u.proj)} is Sleeper's alone.`;
   }
   const both = `both are Sleeper's projections (${a.name} ${fmt1(a.proj)}, ${b.name} ${fmt1(b.proj)})`;
-  if (!a.freeAgent && !b.freeAgent) return `Neither has ${MIN_GAMES} games for you, so ${both}.`;
+  if (!unrostered(a) && !unrostered(b)) return `Neither has ${MIN_GAMES} games for you, so ${both}.`;
   return `${aloneWhy(a)} and ${aloneWhy(b)}, so ${both}.`;
 }

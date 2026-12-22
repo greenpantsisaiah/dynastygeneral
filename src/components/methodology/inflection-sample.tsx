@@ -88,15 +88,15 @@ const SAMPLE = {
   comparators: [
     {
       player: "Adrian Peterson",
-      year: 2017,
+      year: 2015,
       story: "a",
-      outcome: "rushing title at 32 after ACL recovery",
+      outcome: "rushing title (1,485 yards) at age 30",
     },
     {
       player: "Frank Gore",
-      year: 2018,
+      year: 2016,
       story: "a",
-      outcome: "continued bellcow workload at 35",
+      outcome: "1,025 rushing yards at age 33",
     },
     {
       player: "Le'Veon Bell",

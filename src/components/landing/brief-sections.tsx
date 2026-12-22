@@ -6,7 +6,7 @@ import { ANALYSTS } from "@/components/landing/analysts";
 import { SampleBuilds } from "@/components/landing/sample-builds";
 import { SampleGameDay } from "@/components/landing/sample-game-day";
 import { SampleTradeCard } from "@/components/landing/sample-trade-card";
-import type { LandingSeason } from "@/lib/landing/season-lead";
+import { OFFSEASON_BRIEF_HEADING, OFFSEASON_BRIEF_KICKER, OFFSEASON_BRIEF_LINES, type LandingSeason } from "@/lib/landing/season-lead";
 
 /**
  * Homepage sections after the hero (2026-11-26). Each describes a
@@ -106,6 +106,13 @@ export function TuesdaySection() {
             week&apos;s result and your playoff chance in each league, with
             the change since last Tuesday.
           </p>
+          <p className="mt-3 text-sm leading-relaxed text-muted">
+            During the NFL season it also grades last week&apos;s game-day
+            lineup calls against the final scores. When a starting spot is
+            empty, or a starter is out and a free agent clears the bar, it
+            names the pickup and, when your roster is full, the player to
+            drop.
+          </p>
         </div>
         <SampleTradeCard />
       </div>
@@ -126,31 +133,16 @@ export function OffseasonBriefSection() {
   return (
     <section className="border-b border-border-soft" data-section="offseason-brief">
       <div className="mx-auto max-w-6xl px-6 py-16">
-        <Kicker>Tuesday, in the offseason</Kicker>
+        <Kicker>{OFFSEASON_BRIEF_KICKER}</Kicker>
         <h2 className="mt-2 max-w-2xl text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
-          Your dynasty and keeper leagues, one email a week.
+          {OFFSEASON_BRIEF_HEADING}
         </h2>
         <ul className="mt-6 grid max-w-4xl gap-4 text-sm leading-relaxed text-muted md:grid-cols-2">
-          <li>
-            <span className="font-semibold text-foreground">How the season ended.</span>{" "}
-            Your final record and place in each league, and who won it.
-          </li>
-          <li>
-            <span className="font-semibold text-foreground">Your next 1st.</span>{" "}
-            Where your own next rookie 1st projects by final standings, and the
-            1sts you hold from other teams. Your league sets the real order.
-          </li>
-          <li>
-            <span className="font-semibold text-foreground">Age watch.</span>{" "}
-            The veterans on your roster the age curve hits hardest by August:
-            the ones to shop this offseason.
-          </li>
-          <li>
-            <span className="font-semibold text-foreground">The plan.</span>{" "}
-            Your plan in each dynasty and keeper league, and the move or hold it
-            calls for. If all your leagues are redraft or best ball, you get one
-            wrap when the season ends.
-          </li>
+          {OFFSEASON_BRIEF_LINES.map((l) => (
+            <li key={l.title}>
+              <span className="font-semibold text-foreground">{l.title}</span> {l.line}
+            </li>
+          ))}
         </ul>
       </div>
     </section>

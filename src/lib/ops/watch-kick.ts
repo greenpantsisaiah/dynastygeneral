@@ -36,13 +36,26 @@ export function watchGap(lastMs: number | null, nowMs: number): WatchGap {
   return { stale: nowMs - lastMs > WATCH_MAX_GAP_HOURS * 3_600_000, hours };
 }
 
-/** Logs the tagged line (an incident) when the watch has missed more than its allowed gap. */
-export function checkWatchGap(lastMs: number | null, nowMs: number): WatchGap {
+/** What the kick did about a gap, in words the incident can carry. */
+export function kickOutcome(kick: KickResult | null): string {
+  if (!kick) return "";
+  if (kick.kicked) return "; the kick started a watch run";
+  if (kick.reason === "no_token") return "; the kick could not start a run: GH_WATCH_TOKEN is not set in Vercel (owner step, DEPLOYMENT.md)";
+  if (kick.reason === "dispatch_failed") return `; the kick could not start a run: GitHub answered ${kick.status ?? "with a network error"} to the dispatch`;
+  return "";
+}
+
+/**
+ * Logs the tagged line (an incident) when the watch has missed more than its
+ * allowed gap. Pass the kick's result so the incident says why detection
+ * stayed off (issues #944, #945: a missing token was silent for 6 hours).
+ */
+export function checkWatchGap(lastMs: number | null, nowMs: number, kick: KickResult | null = null): WatchGap {
   const gap = watchGap(lastMs, nowMs);
   if (gap.stale) {
     console.error(
       "[incident-watch:gap]",
-      `the incident watch last ran ${gap.hours} hours ago (allowed ${WATCH_MAX_GAP_HOURS}); GitHub dropped its schedule, so detection was off for that time`,
+      `the incident watch last ran ${gap.hours} hours ago (allowed ${WATCH_MAX_GAP_HOURS}); GitHub dropped its schedule, so detection was off for that time${kickOutcome(kick)}`,
     );
   }
   return gap;
@@ -103,7 +116,9 @@ export async function runWatchKick(args: {
   nowMs: number;
   dispatch: () => Promise<KickResult>;
 }): Promise<{ gap: WatchGap; kick: KickResult }> {
-  const gap = checkWatchGap(args.lastRunMs, args.nowMs);
-  if (!shouldKick(args.lastRunMs, args.nowMs)) return { gap, kick: { kicked: false, reason: "recent_run" } };
-  return { gap, kick: await args.dispatch() };
+  const kick: KickResult = shouldKick(args.lastRunMs, args.nowMs)
+    ? await args.dispatch()
+    : { kicked: false, reason: "recent_run" };
+  const gap = checkWatchGap(args.lastRunMs, args.nowMs, kick);
+  return { gap, kick };
 }

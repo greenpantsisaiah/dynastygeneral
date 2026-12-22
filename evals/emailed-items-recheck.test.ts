@@ -13,7 +13,7 @@
  *
  *   npx tsx --tsconfig tsconfig.json evals/emailed-items-recheck.test.ts
  */
-import { loadRealLeagueSnapshot, loadRegularSeasonSnapshot } from "./fixtures/real-leagues/load";
+import { loadPlayoffWeekSnapshot, loadRegularSeasonSnapshot } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
 
 let passed = 0;
@@ -30,7 +30,7 @@ type TradeItem = import("../src/lib/decisions/items").TradeItem;
 
 async function claims() {
   const log = console.log;
-  const snap = loadRealLeagueSnapshot("izzydabomb");
+  const snap = loadPlayoffWeekSnapshot(); // the Dec 15 brief and its Mayfield claim
   const ns = snap.nfl_state as { season: string; week: number; season_type: string };
   const restore = installSnapshotFetch(snap, { sleeperWeeks: true });
   try {

@@ -64,7 +64,7 @@ export function renderIndex(): string {
     "",
     "Generated from `docs/canonical/*.md` by `scripts/canonical/render-index.ts`; CI fails if stale. Edit the domain file, never this index.",
     "",
-    `For each computation class, the one function that owns it (${count} domains). Find your domain below, then read only that entry in its file (\`grep -n '^### ' docs/canonical/<file>.md\`). CI backs the canonicals with \`evals/anti-patterns.test.ts\`.`,
+    `For each computation class, the one function that owns it (${count} domains). Find your domain, then read only its entry (\`grep -n '^### ' docs/canonical/<file>.md\`). CI backs them with \`evals/anti-patterns.test.ts\`.`,
     "",
     "## Rules of engagement",
     "",

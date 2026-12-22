@@ -30,7 +30,7 @@ Deduping: one fingerprint per source + key + normalized message (ids and numbers
 
 **The hourly incident watch** (`.github/workflows/incident-watch.yml`, `scripts/ops/incident-watch.mjs`) reads `/api/ops/incidents`, runs the probes, checks cron heartbeats (a cron that stops running is an incident too), and keeps exactly one GitHub issue per fingerprint, labelled `incident` plus `severity:red` or `severity:amber`. It updates counts on an open issue and reopens a closed one when the fault recurs after the fix. It also reads `/api/ops/email-approvals` and opens a red issue when a send's preview notice (the email with the Hold button) has not gone out by 20 hours before it (welcome: 2 days after a new version); see `docs/team/email/APPROVAL_CADENCE.md`.
 
-**Keeping the watch hourly (#522).** GitHub drops scheduled runs (6 watch runs in 72 hours, Dec 6 to 8). Each real run stamps the heartbeat `incident-watch` (POST `/api/ops/incidents`). A Vercel cron, `/api/cron/incident-watch` at :37, reads it: a run in the last 45 minutes covers the hour; otherwise it dispatches the same workflow through the GitHub API (needs `GH_WATCH_TOKEN` in Vercel). The GitHub schedule at :07 stays as the backstop. A stamp older than 2 hours logs `[incident-watch:gap]`, and the watch's own heartbeat check files it on the next run. Rules: `src/lib/ops/watch-kick.ts`; locked by `evals/incident-watch-kick.test.ts`.
+**Keeping the watch hourly (#522).** GitHub drops scheduled runs (6 watch runs in 72 hours, Dec 6 to 8). Each real run stamps the heartbeat `incident-watch` (POST `/api/ops/incidents`). A Vercel cron, `/api/cron/incident-watch` at :37, reads it: a run in the last 45 minutes covers the hour; otherwise it dispatches the same workflow through the GitHub API (needs `GH_WATCH_TOKEN` in Vercel). The GitHub schedule at :07 stays as the backstop. A stamp older than 2 hours logs `[incident-watch:gap]` naming what the kick did (no `GH_WATCH_TOKEN`, GitHub's refusal status, or a started run), and the watch files it on the next run as one issue; the watch's own heartbeat issue for the same gap opens only when the kick did not run after the gap passed (#944, #945). Rules: `src/lib/ops/watch-kick.ts`; locked by `evals/incident-watch-kick.test.ts`.
 
 ## 3. Resolve
 
@@ -40,7 +40,7 @@ Deduping: one fingerprint per source + key + normalized message (ids and numbers
   - wrong-team or missing-player integrity (`roster_identity_mismatch`, `pool_missing_player`, `pricing_unresolved`),
   - errors or a failing probe on the homepage, `/home`, sign-up, sign-in, or billing,
   - any fault with 50 or more occurrences in the watch window.
-- An incident issue closes only with a merged fix or a written reason (for example: upstream Sleeper outage, recovered on its own). If it recurs, the watch reopens it.
+- An incident issue closes only with a merged fix or a written reason (for example: upstream Sleeper outage, recovered on its own). If it recurs, the watch reopens it and takes off `fix-in-progress`, `shipped` and `verified`, so the on-call engineer works it again (#821).
 
 ## Setup status
 

@@ -1007,6 +1007,7 @@ async function main() {
           // The brief promises a Sunday email only when Sunday has a lineup to read.
           const sunday = leagues.some(hasGameDayRead);
           check(`${sc.name}: brief promises a game-day email only when one will come`, /Saturday's game-day email sets the lineups/.test(brief.text) === sunday, `game day reads: ${sunday}`);
+          check(`${sc.name}: a brief that points to Saturday also says earlier starters lock first`, /A starter who plays before Saturday locks at kickoff/.test(brief.text) === sunday);
           check(`${sc.name}: rendered brief shows no season odds in a playoff week`, !/playoffs [<>]?\d+%/i.test(brief.text), brief.text.match(/.{40}playoffs [<>]?\d+%.{10}/i)?.[0]);
           check(`${sc.name}: rendered brief names no trade partners in a playoff week`, !/Could (sell|buy|pay)/.test(brief.text));
           check(`${sc.name}: brief subject is not a 0-0 record`, !/: 0-0\b/.test(brief.subject), brief.subject);

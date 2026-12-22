@@ -14,7 +14,6 @@ import { UsageChip } from "@/components/billing/usage-meter";
 import { getOptionalUser } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import { recordEmailClick, signInHref } from "@/lib/growth/product-events";
-import { flagOn } from "@/lib/flags/server";
 import { loadBracketKind } from "@/lib/coach/bracket-kind";
 import { seasonQuickPrompts } from "@/lib/coach/season-prompts";
 import { leagueKind } from "@/lib/email/build-brief";
@@ -50,7 +49,7 @@ export default async function CoachPage({
     redirect(signInHref(next, src));
   }
   // An email "Ask Coach" link (#365): count the click. Fire-and-forget.
-  recordEmailClick({ userId: authUser.id, leagueId, src, enabled: flagOn("product_events", authUser.id) });
+  recordEmailClick({ userId: authUser.id, leagueId, src });
 
   // Signed in without ?username (a bare link, or one from /home): use the
   // Sleeper username saved on the profile, the same default the hub uses.

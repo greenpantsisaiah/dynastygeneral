@@ -8,7 +8,7 @@
  * spot (12 Man.: no healthy second QB); a value stash never costs him. The
  * cards did not say so, so they read as a contradiction.
  *
- * Fixture: the real 12 Man. roster (evals/fixtures/real-leagues/izzydabomb.json).
+ * Fixture: the real 12 Man. roster (the pinned Dec 19 capture, OR39_PIN).
  * As on Dec 7: Penix Out (QB spot empty with Shough Out and Sanders on taxi),
  * McMillan healthy and projected 7.2 a week, Adam Randall gone from the
  * roster (the spot refilled, so the roster is full). Values are the brief's
@@ -17,6 +17,7 @@
  *   npx tsx --tsconfig tsconfig.json evals/drop-call-empty-spot.test.ts
  */
 import { readFileSync } from "node:fs";
+import { OR39_PIN } from "./fixtures/real-leagues/load";
 import { waiverClaims, type ClaimHold, type WaiverPlayerFact } from "../src/lib/email/trade-desk/waivers";
 import { claimDrop } from "../src/lib/email/trade-desk/render";
 import { dropCandidates } from "../src/lib/roster/roster-room";
@@ -36,7 +37,7 @@ type Fixture = {
   players: Record<string, SleeperPlayer & { status?: string }>;
   leagues: Array<{ league: { name: string; league_id: string }; rosters: Array<{ roster_id: number; owner_id: string | null; co_owners?: string[] | null; players: string[] | null; reserve?: string[] | null; taxi?: string[] | null }> }>;
 };
-const fx = JSON.parse(readFileSync("evals/fixtures/real-leagues/izzydabomb.json", "utf8")) as Fixture;
+const fx = JSON.parse(readFileSync(OR39_PIN.file, "utf8")) as Fixture;
 const byName = (n: string) => Object.keys(fx.players).find((id) => fx.players[id].full_name === n)!;
 const L = fx.leagues.find((l) => l.league.name.startsWith("12 Man"))!;
 const me = L.rosters.find((r) => isRosterOwnedBy(r, fx.user.user_id))!;
@@ -100,7 +101,7 @@ check("the claim fills the empty QB spot", qb?.add.id === RUDOLPH && qb.reasonKi
 check("McMillan is the drop (lowest value, roster full)", qb?.drop?.id === MCMILLAN, qb?.drop?.name);
 check(
   "the card names his projection and the empty spot",
-  !!qb && /Jalen McMillan \(6 value points\) is your lowest-value bench player in 12 Man\. He is projected for 7\.2 points a week, but a QB spot in your lineup is empty, and an empty spot scores 0\./.test(claimDrop(qb)),
+  !!qb && /Jalen McMillan \(6 value points\) is your lowest-value bench player in 12 Man\. He is projected for 7\.2 points a week over the next 2 weeks, but a QB spot in your lineup is empty, and an empty spot scores 0\./.test(claimDrop(qb)),
   qb ? claimDrop(qb) : "",
 );
 const coach = dropCandidates({ myPlayerIds: qbHole.myIds, reserveIds: reserve, taxiIds: taxi, starterReqs, facts: qbHole.fact, valueOf: qbHole.valueOf, projectedOf: qbHole.projectedOf, addValue: 10 }).candidates;

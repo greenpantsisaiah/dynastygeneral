@@ -89,7 +89,6 @@ import { isThisSeasonOnly, leagueKind } from "@/lib/email/build-brief";
 import { rookieValueIds } from "@/lib/players/rookie-value";
 import { TradeCard as WeekTradeCard, LeagueCallCard, ClaimCard, LineupRowCard, HoldCard } from "@/components/home/decision-feed";
 import type { ContendOrSellVerdict } from "@/lib/strategy/verdict/compose";
-import { flagOn } from "@/lib/flags/server";
 import { computeContenderForecast } from "@/lib/strategy/contender-outlook/forecast";
 import { managerLabel } from "@/lib/coach/league-identity";
 import { synthesizeContenderOutlook } from "@/lib/strategy/contender-outlook/synthesize";
@@ -157,6 +156,7 @@ import { PlanCardView } from "@/components/league/plan-card";
 import { SeasonPlanCardView } from "@/components/league/season-plan-card";
 import { buildSeasonPlan, isOneSeasonKind, seasonPlanHold } from "@/lib/strategy/posture/season-plan";
 import { rankedOutHolds } from "@/lib/email/trade-desk/model";
+import { gameClockFor } from "@/lib/decisions/game-clock";
 import { otherPlansForLeague, planCardFor, planDots } from "@/lib/email/trade-desk/plans";
 import { FuturePickCabinet } from "@/components/league/future-pick-cabinet";
 import { loadPostureSeason, type PostureSeason } from "@/lib/strategy/posture/season";
@@ -358,7 +358,7 @@ async function LeagueHub({
   // the resolved auth user without re-fetching the session.
   const authUser = await getOptionalUser().catch(() => null);
   // Activation and week-2 return (#365): fire-and-forget, never throws.
-  if (authUser) recordPageView({ event: "league_view", userId: authUser.id, leagueId, src, enabled: flagOn("product_events", authUser.id) });
+  if (authUser) recordPageView({ event: "league_view", userId: authUser.id, leagueId, src });
   try {
     if (authUser) {
       const supabase = await createClient();
@@ -2139,15 +2139,11 @@ async function LeagueHub({
   // The verdict loads for every in-season hub: its odds feed the season
   // strip (the same playoff / league-win chances /home and the weekly
   // email already show everyone). Only the full card stays behind the
-  // contend_or_sell_card flag (Coach keeps contend_or_sell_verdict).
+  // card (flag contend_or_sell_card promoted in #266; Coach keeps contend_or_sell_verdict).
   let contendOrSell: ContendOrSellVerdict | null = null;
   let contendResultsWeek: number | null = null;
   // Redraft leagues read the verdict's "this_season" horizon (PR #143):
   // no offseason decay, no sell package.
-  const showContendOrSellCard = flagOn(
-    "contend_or_sell_card",
-    sleeperUser?.username ?? null,
-  );
   if (leagueSnapshot && !draftActive) {
     try {
       const res = await loadContendOrSellVerdict({
@@ -2336,9 +2332,11 @@ async function LeagueHub({
       ? { player: contendOrSell.candidates[0].player.name, buyer: weekCall.manager }
       : null;
   // Same clock and claim as the email: the next brief (or trades locking first) and this league's add.
+  // This league's game against the clock (#979): the season strip and both plan cards read this one value.
+  const gameClock = weekInputs ? gameClockFor(weekInputs, leagueId, new Date()) : null;
   const planCard =
     planLeague && planRead
-      ? planCardFor(planLeague, planRead, nflState?.season_start_date ?? null, planSale, false, { now: new Date(), claim: weekMoves?.claims[0]?.claim.add.name ?? null })
+      ? planCardFor(planLeague, planRead, nflState?.season_start_date ?? null, planSale, false, { now: new Date(), claim: weekMoves?.claims[0]?.claim.add.name ?? null, clock: gameClock })
       : null;
   // The keep-or-sell card reads the same call the plan card's sale test reads,
   // so the two cards never disagree on hold or sell (issue #564).
@@ -2356,6 +2354,8 @@ async function LeagueHub({
           rankedOut: rankedOutHolds(weekInputs?.leagues ?? []).find((h) => h.leagueId === leagueId) ?? null,
           // The "This week" block above already prints this hold as a card.
           holdShown: !!hold && !!weekMoves?.holds.some((h) => h.line === hold.line),
+          now: new Date(),
+          clock: gameClock,
         });
       })()
     : null;
@@ -2702,9 +2702,10 @@ async function LeagueHub({
               totalTeams={totalRosters}
               verdict={contendOrSell}
               playoff={weekPlayoff !== undefined ? weekPlayoff : (weekInputs?.leagues.find((l) => l.leagueId === leagueId)?.playoff ?? null)}
+              clock={gameClock}
               planHref={planCard ? "#plan" : null}
               call={
-                weekCall?.kind === "league_call" && showContendOrSellCard && !weekHasLead
+                weekCall?.kind === "league_call" && !weekHasLead
                   ? { title: weekCall.title, label: weekCall.stance ? weekCall.stance_label : null }
                   : null
               }
@@ -2930,7 +2931,7 @@ async function LeagueHub({
                   )}
                 </section>
               )}
-              {inSeasonLayout && weekCall && (weekCall.kind === "trade" ? !weekHasMove : !showContendOrSellCard) && (
+              {inSeasonLayout && weekCall && weekCall.kind === "trade" && !weekHasMove && (
                 <section aria-label="This week's call" className="mt-6">
                   <h2 className="mb-2 font-mono text-[11px] uppercase tracking-[0.16em] text-muted-2">
                     {weekHasMove ? "Keep or sell" : "This week's call"}
@@ -2949,7 +2950,7 @@ async function LeagueHub({
                 </section>
               )}
 
-              {inSeasonLayout && contendOrSell && showContendOrSellCard && (
+              {inSeasonLayout && contendOrSell && (
                 <div className="mt-6">
                   <ContendOrSellCard verdict={contendOrSell} view={keepOrSell ?? undefined} />
                 </div>
@@ -3406,7 +3407,7 @@ async function LeagueHub({
                         rubricByPlayerId={rubricByPlayerId}
                       />
                     )}
-                    {contendOrSell && showContendOrSellCard && !inSeasonLayout && (
+                    {contendOrSell && !inSeasonLayout && (
                       <ContendOrSellCard verdict={contendOrSell} view={keepOrSell ?? undefined} />
                     )}
                     {/* A 5-year contender forecast is dynasty and keeper

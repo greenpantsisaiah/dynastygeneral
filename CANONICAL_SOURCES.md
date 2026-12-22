@@ -2,7 +2,7 @@
 
 Generated from `docs/canonical/*.md` by `scripts/canonical/render-index.ts`; CI fails if stale. Edit the domain file, never this index.
 
-For each computation class, the one function that owns it (116 domains). Find your domain below, then read only that entry in its file (`grep -n '^### ' docs/canonical/<file>.md`). CI backs the canonicals with `evals/anti-patterns.test.ts`.
+For each computation class, the one function that owns it (117 domains). Find your domain, then read only its entry (`grep -n '^### ' docs/canonical/<file>.md`). CI backs them with `evals/anti-patterns.test.ts`.
 
 ## Rules of engagement
 
@@ -82,7 +82,7 @@ For each computation class, the one function that owns it (116 domains). Find yo
 - The week's decisions (/home and the league page): `loadWeekInputs` in `src/lib/decisions/week-decisions.ts`
 - Eliminated-team read (out of the fantasy playoffs): `eliminatedRead` in `src/lib/email/trade-desk/eliminated.ts`
 - Keep-or-sell card under a hold (league page): `keepOrSellView` in `src/lib/decisions/keep-or-sell-view.ts`
-- /home move count (the headline when lineups lead): `lineupLeadHeadline` in `src/lib/decisions/home-headline.ts`
+- /home move count and lead item: `lineupLeadHeadline` in `src/lib/decisions/home-headline.ts`
 - Roster room + drop candidates (add/drop advice): `rosterRoom` in `src/lib/roster/roster-room.ts`
 - The three analysts on a drop (one engine path): `dropVoices` in `src/lib/roster/drop-voices.ts`
 - Waiver claims (weekly brief "Worth claiming"): `waiverClaims` in `src/lib/email/trade-desk/waivers.ts`
@@ -101,7 +101,7 @@ For each computation class, the one function that owns it (116 domains). Find yo
 - Playoff title odds (live bracket): `simulateBracket` in `src/lib/strategy/verdict/bracket-sim.ts`
 - Playoff game chance basis and the lineup read: `GAME_CHANCE_BASIS` in `src/lib/strategy/verdict/format-odds.ts`
 - Printed odds (one rounding rule for every simulated chance): `formatOdds` in `src/lib/strategy/verdict/format-odds.ts`
-- Week clock and offseason drop wording (home kicker, keep-or-sell): `weekPhase` in `src/lib/decisions/week-clock.ts`
+- Week clock, game clock, offseason drop wording: `weekPhase` in `src/lib/decisions/week-clock.ts`
 - Contend-or-sell verdict (sell package, buyers, three voices): `buildContendOrSellVerdict` in `src/lib/strategy/verdict/compose.ts`
 - Trade offer construction (what to ask, what to give): `buildAskLadder` in `src/lib/strategy/verdict/ask.ts`
 
@@ -168,3 +168,4 @@ For each computation class, the one function that owns it (116 domains). Find yo
 - League position scarcity (per-position demand across rosters): `buildLeaguePositionContext` in `src/lib/strategy/decision-synthesis/synthesize.ts`
 - Roster-fit math (position room health, starter need scoring): `buildPositionRoomHealth` in `src/lib/engine/roster-fit.ts`
 - Startable / stable depth (quality-calibrated position counts): `buildPositionDepth` in `src/lib/engine/roster-fit.ts`
+- Value set by league type: `valueSetFor` in `players/values.ts`

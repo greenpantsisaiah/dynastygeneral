@@ -30,7 +30,7 @@ export const HERO_SUBHEAD: Record<LandingSeason, string> = {
     "Every dynasty league you're in, on one page: how each opponent is building, what kind of team you built, and the plan for each of your dynasty teams. Type your Sleeper username to see yours.",
 };
 
-/** The one-line phone version (EXP-M1, flag landing_hero_short_sub). */
+/** The one-line phone version (EXP-M1, promoted in #266). */
 export const HERO_SUBHEAD_SHORT: Record<LandingSeason, string> = {
   in_season: "Advice on picks, trades and lineups for every Sleeper league you're in. Type your username to see yours.",
   offseason: "What kind of team you built, in every Sleeper league you're in. Type your username to see yours.",
@@ -55,6 +55,20 @@ export const SIGNUP_DONE: Record<LandingSeason, string> = {
   in_season: `Opening your teams now. Your emails come ${GAME_DAY_WEEKDAY}, before the weekend's games, and Tuesday during the season.`,
   offseason: "Opening your teams now. Your offseason brief comes Tuesday for your dynasty and keeper leagues.",
 };
+
+/**
+ * What the Tuesday offseason brief carries (C-077), one list for every page that sells it: the
+ * homepage section (`OffseasonBriefSection`) and the /my-league email ask (#881). Each line is a
+ * field of `offseasonLeagueRead` / `composeOffseasonBrief`; nothing here names a weekday game email.
+ */
+export const OFFSEASON_BRIEF_KICKER = "Tuesday, in the offseason";
+export const OFFSEASON_BRIEF_HEADING = "Your dynasty and keeper leagues, one email a week.";
+export const OFFSEASON_BRIEF_LINES: { title: string; line: string }[] = [
+  { title: "How the season ended.", line: "Your final record and place in each league, and who won it." },
+  { title: "Your next 1st.", line: "Where your own next rookie 1st projects by final standings, and the 1sts you hold from other teams. Your league sets the real order." },
+  { title: "Age watch.", line: "The veterans on your roster the age curve hits hardest by August: the ones to shop this offseason." },
+  { title: "The plan.", line: "Your plan in each dynasty and keeper league, and the move or hold it calls for. If all your leagues are redraft or best ball, you get one wrap when the season ends." },
+];
 
 /** The homepage's season read: the email line and body, and whether the offseason card leads. */
 export type LandingRead = { season: LandingSeason; offseasonCard: boolean };

@@ -15,3 +15,5 @@
 **Needs.** `GH_WATCH_TOKEN` in Vercel (fine-grained, this repo, Actions read and write). Without it the kick still detects the gap but cannot start the run.
 
 **Test.** `evals/incident-watch-kick.test.ts`: 3-hour gap logs the tagged incident, dedupe, dispatch shape, tagged dispatch failure, vercel.json cron, heartbeat coverage.
+
+**Follow-up (#944, #945, Dec 20).** The kick ran hourly from 08:37 to 13:37 UTC and never started a run: `GH_WATCH_TOKEN` was not set, and `no_token` logged nothing, so the incident said "check X and Y" and one gap opened two issues. Now the gap line carries the kick's outcome, and the watch skips its duplicate heartbeat issue when the kick ran after the gap passed 2 hours (the kick's logged line is the report). The token itself stays an owner step.

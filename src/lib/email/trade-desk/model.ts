@@ -28,7 +28,7 @@ import type { LeagueWeek } from "./league-week";
 import type { PlayoffResult, PlayoffStatus } from "@/lib/sleeper/playoff-status";
 import { tradeByAt, tradeBy, type TradeBy } from "./deadline";
 import type { CallReceipt, CheckedCall, LineupLookBack } from "./look-back";
-import { rankedOutLine, topClaims, type ClaimHold, type WaiverClaim } from "./waivers";
+import { claimTiming, openClaims, rankedOutLine, topClaims, type ClaimHold, type WaiverClaim } from "./waivers";
 import { printedPct } from "@/lib/strategy/verdict/format-odds";
 import { nextGameDayLabel } from "@/lib/email/brief-schedule";
 import type { PlanRead } from "@/lib/strategy/posture/plan-read";
@@ -72,6 +72,8 @@ export interface DeskLeague {
    * keeps the email's claim (emailed-claims.ts).
    */
   waiversChecked?: boolean;
+  /** League settings turn waiver adds off (#410): the hold says so, never "no claim named". */
+  addsOff?: boolean;
   /** Every roster's players (taxi and reserve included) by its managerLabel, so /home can re-check an emailed trade's buyer side (emailed.ts). */
   playersByManager?: Record<string, string[]>;
   /** Dynasty and keeper only: the facts behind this team's plan (plan-read.ts). */
@@ -152,6 +154,8 @@ export interface DeskPlayoff {
    * ahead, its chance to win that game. Null when the bracket sim declined.
    */
   odds?: { title_pct: number; alive: boolean; game_win_pct: number | null } | null;
+  /** The outcome of a playoff game that is played but not posted by Sleeper yet (`settleLeague`, #979). */
+  decided?: string | null;
 }
 
 export const MAX_CARDS = 3;
@@ -191,10 +195,9 @@ export interface TradeCard {
 export function hasNamedAsk(b: BuyerRead): boolean {
   return !!(b.ask && (b.ask.fair || b.ask.floor || b.ask.great));
 }
-/** A buyer the email may name: short at the position, not merely deep. */
-export function isShortAt(b: BuyerRead): boolean {
-  return b.startable_at_pos <= b.starters_at_pos;
-}
+/** A buyer the email may name: short at the position, not merely deep. One test, in buyers.ts. */
+import { isShortAt } from "@/lib/strategy/verdict/buyers";
+export { isShortAt };
 
 export function sellLeaningCount(p: Panel): number {
   return p.voices.filter((x) => SELL_LEANING.includes(x.stance)).length;
@@ -314,12 +317,15 @@ export function buildTradeDeskModel(args: {
     // brief (2026-12-02 Send now).
     const first = l.week.shifts.findIndex((s) => s.role === "seller" && s.action);
     const shifts = l.week.shifts.map((s, i) =>
-      i === first ? { ...s, action: `${s.action} Send it before ${by.label}, the ${l.leagueName.trim()} week ${by.week} deadline.` } : s,
+      i === first ? { ...s, action: `${s.action} Send it before ${by.label}, ${/^the\s/i.test(l.leagueName.trim()) ? "" : "the "}${l.leagueName.trim()} week ${by.week} deadline.` } : s,
     );
     return { ...l, week: { ...l.week, shifts } };
   });
-  const claims = topClaims(rankableClaims(args.leagues));
-  const rankedOut = rankedOutHolds(args.leagues, claims);
+  const ranked = topClaims(rankableClaims(args.leagues));
+  const rankedOut = rankedOutHolds(args.leagues, ranked);
+  // A bid only while this week's waiver run is still ahead; after it, an add now before his
+  // kickoff; once his game has kicked off the claim is gone (#796).
+  const claims = openClaims(ranked.map((c) => claimTiming(c, args.now)));
   const recsByLeague: Record<string, number> = {};
   for (const c of cards) recsByLeague[c.leagueId] = (recsByLeague[c.leagueId] ?? 0) + 1;
 

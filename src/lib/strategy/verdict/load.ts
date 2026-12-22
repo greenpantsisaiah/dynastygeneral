@@ -62,10 +62,26 @@ export function playoffSettings(league: SleeperLeague): {
   };
 }
 
-/** Every regular-season week's matchups, one fetch per week. */
-export async function fetchSeasonMatchups(league: SleeperLeague): Promise<Record<number, SleeperMatchup[]>> {
-  const { playoffWeekStart } = playoffSettings(league);
-  const weeks = Array.from({ length: playoffWeekStart - 1 }, (_, i) => i + 1);
+/** The last NFL regular-season week. */
+const LAST_NFL_WEEK = 18;
+
+/**
+ * Every regular-season week's matchups plus, in the fantasy playoffs, each
+ * playoff week through `nflWeek`, one fetch per week. It stopped at the
+ * regular season until #1029, so lastCompletedWeek never saw a playoff
+ * week's scores. `nflWeek` null: regular season only.
+ */
+export async function fetchSeasonMatchups(league: SleeperLeague, nflWeek: number | null): Promise<Record<number, SleeperMatchup[]>> {
+  return fetchWeeks(league, 1, Math.max(playoffSettings(league).playoffWeekStart - 1, Math.min(nflWeek ?? 0, LAST_NFL_WEEK)));
+}
+
+/** The playoff weeks alone through `nflWeek`, for a caller that needs only the bracket's scores. */
+export async function fetchPlayoffWeeks(league: SleeperLeague, nflWeek: number): Promise<Record<number, SleeperMatchup[]>> {
+  return fetchWeeks(league, playoffSettings(league).playoffWeekStart, Math.min(nflWeek, LAST_NFL_WEEK));
+}
+
+async function fetchWeeks(league: SleeperLeague, first: number, last: number): Promise<Record<number, SleeperMatchup[]>> {
+  const weeks = Array.from({ length: Math.max(0, last - first + 1) }, (_, i) => first + i);
   const out: Record<number, SleeperMatchup[]> = {};
   await Promise.all(
     weeks.map(async (w) => {
@@ -152,7 +168,7 @@ export async function loadContendOrSellVerdict(args: {
   const me = args.snapshot.rosters.find((r) => r.is_me);
   if (!me) return { ok: false, reason: "your roster was not identified in this league" };
 
-  const matchupsByWeek = args.matchupsByWeek ?? (await fetchSeasonMatchups(args.league));
+  const matchupsByWeek = args.matchupsByWeek ?? (await fetchSeasonMatchups(args.league, args.nflWeek));
   // One rule for "which week just finished", shared with the email
   // (buildBriefLeagues), the league page and Coach. Before 2026-11-27 the page
   // and Coach used nflWeek - 1 while the email used lastCompletedWeek, so on a
@@ -190,12 +206,17 @@ export async function loadContendOrSellVerdict(args: {
   // pulled toward the league bench level before it stands in for a sold
   // starter (#383 review), so the sell package never reads "no loss" off a fluke.
   const benchLevel = leagueBenchLevels(matchupsByWeek, scoredRegularWeeks(matchupsByWeek, firstUnplayedWeek, playoffWeekStart), (id) => playerPosition(playersMap.get(id)));
+  // The player who takes a sold starter's slot comes off the bench: a teammate who also starts keeps his own
+  // slot, so he is never the replacement (#196: 12 Man. Saquon Barkley read "costs your lineup almost nothing"
+  // because another starting RB stood in for him). Starters are the last finished week's lineup.
+  const lastMine = (matchupsByWeek[firstUnplayedWeek - 1] ?? []).find((r) => r.roster_id === me.roster_id);
+  const myStarters = new Set<string>(lastMine?.starters ?? []);
   for (const m of meta) {
     if (!m.position || !SKILL.includes(m.position)) continue;
     const value = args.playerValuesById[m.id];
     if (typeof value !== "number" || value <= 0) continue;
     const started = startedPoints(matchupsByWeek, me.roster_id, m.id, firstUnplayedWeek);
-    const others = meta.filter((o) => o.id !== m.id && o.position === m.position).map((o) => o.id);
+    const others = meta.filter((o) => o.id !== m.id && o.position === m.position && !myStarters.has(o.id)).map((o) => o.id);
     const repl = replacementPpg(matchupsByWeek, me.roster_id, others, firstUnplayedWeek, benchLevel(m.position));
     players.push({
       player_id: m.id,
@@ -210,6 +231,19 @@ export async function loadContendOrSellVerdict(args: {
   }
 
   const inactive = inactiveRosterIds(matchupsByWeek, resultsWeek);
+  // Teams whose next-draft 1st the seller holds: arming them costs the seller
+  // that pick, so they are never named as buyers (#196 design QA, OR28).
+  const heldFirsts = new Set(
+    ownedPicksWithOrigin({
+      rosterId: me.roster_id,
+      rosterIds: args.snapshot.rosters.map((r) => r.roster_id),
+      tradedPicks: args.snapshot.draft.traded_picks,
+      season: String(Number(args.snapshot.season) + 1),
+      rounds: 1,
+    })
+      .map((p) => p.original_owner)
+      .filter((rid) => rid !== me.roster_id),
+  );
   const buyers = (position: string): BuyerInput[] => {
     const pos = normalizePosition(position);
     if (!pos) return [];
@@ -221,6 +255,7 @@ export async function loadContendOrSellVerdict(args: {
       startable_at_pos: r.startable_counts?.[pos] ?? r.position_counts[pos] ?? 0,
       starters_at_pos: getRealisticStarterMax(args.snapshot, pos),
       inactive: inactive.has(r.roster_id),
+      seller_holds_pick: heldFirsts.has(r.roster_id),
     }));
   };
 
@@ -235,6 +270,17 @@ export async function loadContendOrSellVerdict(args: {
     now,
   });
   if (result.ok && result.verdict.candidates.length > 0) {
+    // One line per league: who was named and who was passed over, so a missing buyer is traceable (#196).
+    console.info(
+      "[buyers]",
+      args.snapshot.league_id,
+      result.verdict.candidates
+        .map((c) => {
+          const p = c.buyers_passed;
+          return `${c.player.position} ${c.player.name}: ${c.buyers.length} named${p ? `, passed rivals ${p.rivals} inactive ${p.inactive} holds_pick ${p.holds_pick}` : ""}`;
+        })
+        .join("; "),
+    );
     // Last finished week's lineups: a contender's starters are not on the table.
     const lastRows = matchupsByWeek[firstUnplayedWeek - 1] ?? [];
     const starters = new Set(lastRows.flatMap((m) => m.starters ?? []));
