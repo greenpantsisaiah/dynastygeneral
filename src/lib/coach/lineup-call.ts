@@ -51,7 +51,7 @@ export interface CoachLineupCall {
    * read against the weakest unlocked starter he fits (`clears` true only
    * when the gap reaches the swap bar, which is when `moves` names him).
    */
-  bench: Array<{ name: string; injury_status: string | null; cannot_play: string | null; ppg: number | null; ppg_games: number; vs: { slot: string; starter: string; starter_ppg: number | null; starter_ppg_games: number; clears: boolean } | null }>;
+  bench: Array<{ name: string; injury_status: string | null; cannot_play: string | null; ppg: number | null; ppg_games: number; recent_ppg: number | null; recent_games: number; vs: { slot: string; starter: string; starter_ppg: number | null; starter_ppg_games: number; clears: boolean } | null }>;
   /** What `ppg` and `starter_ppg` count, in one sentence (PPG_BASIS). */
   ppg_basis: string;
   /**
@@ -103,6 +103,9 @@ export function coachLineupCall(l: LeagueLineup, week: number): CoachLineupCall 
       cannot_play: b.offRoster,
       ppg: b.ppg,
       ppg_games: b.games,
+      // His last RECENT_RATE_WEEKS weeks for this roster when they differ from ppg (#1022): a season rate that no longer fits his role never stands alone.
+      recent_ppg: b.recent?.ppg ?? null,
+      recent_games: b.recent?.games ?? 0,
       vs: b.vs ? { slot: b.vs.slot, starter: b.vs.starter, starter_ppg: b.vs.starterPpg, starter_ppg_games: b.vs.starterGames ?? 0, clears: b.vs.clears } : null,
     })),
     ppg_basis: PPG_BASIS,

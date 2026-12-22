@@ -120,6 +120,39 @@ export interface PpgRead {
   shrunk: number;
   /** Variance of the shrunk rate. */
   var: number;
+  /**
+   * His scoring games for this roster in the last RECENT_RATE_WEEKS NFL weeks (#1022). Context only: the pick never reads
+   * it (the backtests in #467 and #914 found recency added noise). Null when the window holds no game, or holds
+   * every game he has (then it is the season rate).
+   */
+  recent?: { games: number; raw: number } | null;
+}
+
+/**
+ * The window a season rate is checked against (#1022): the last 8 NFL weeks, half a regular season. Measured on the
+ * Dec 19 capture (124 rated players on Isaiah's rosters, gap 3): 4 weeks flagged 45 players and missed his case
+ * (LaPorta, Imaginary Football: 7.1 over 4 weeks against an 8.4 season rate, because of one 12.4 week); 8 weeks
+ * flags 27 and catches it (5.3 against 8.4, the September games he questioned). A judgment, routed to the stats steward.
+ */
+export const RECENT_RATE_WEEKS = 8;
+
+/**
+ * How far his recent rate must sit from his season average, in points a game, before a printed season rate carries
+ * it (#1022). The stats steward's starting guess was 3; on the Dec 19 capture 3 misses Isaiah's own case (LaPorta in
+ * Imaginary Football, 8.1 season average against 5.4 over 8 weeks), so 2.5. A judgment, not a measured cutoff:
+ * evals/season-rate-recent.test.ts prints how many snapshot players cross it at 2, 2.5, 3 and 4.
+ * Measured on the raw average (his role), so a rate the sample-size shrink moved is never flagged as a role change.
+ */
+export const RECENT_RATE_GAP = 2.5;
+/** His recent rate sits RECENT_RATE_GAP or more from his season average. Context only: the pick never reads it. */
+export const recentDiffers = (p: Partial<Pick<PpgRead, "recent" | "raw">>): boolean =>
+  !!p.recent && p.raw != null && Math.abs(p.recent.raw - p.raw) >= RECENT_RATE_GAP;
+
+/** His scoring games for this roster in the RECENT_RATE_WEEKS weeks before `week`, or null. */
+export function recentRate(season: { games: number; weeks: number[]; points: number[] }, week: number): { games: number; raw: number } | null {
+  const pts = season.points.filter((_, i) => season.weeks[i] >= week - RECENT_RATE_WEEKS);
+  if (!pts.length || pts.length >= season.games) return null;
+  return { games: pts.length, raw: pts.reduce((a, b) => a + b, 0) / pts.length };
 }
 
 export interface LineupPlayer {
@@ -531,7 +564,7 @@ export interface LeagueLineup {
    * starter (Isaiah 2026-12-06, 12 Man.: Coach said Barkley "is starting at
    * RB" while Sleeper had him on the bench behind Ollie Gordon II).
    */
-  benchAtSend?: Array<{ id: string; name: string; pos: Position | null; injury: string | null; offRoster: string | null; /** Healthy, on a game this week and not yet locked: he could be started. */ playable?: boolean; ppg: number | null; proj?: number | null; games: number; /** The engine's expected points this week (expectedPts). */ exp?: number | null; vs: { slot: string; starter: string; starterPpg: number | null; starterGames?: number; /** Shrunk rate, the number expectedPts blends. */ starterRate?: number | null; starterProj?: number | null; starterExp?: number | null; clears: boolean } | null; /** Shrunk rate, the number expectedPts blends. */ rate?: number | null }>;
+  benchAtSend?: Array<{ id: string; name: string; pos: Position | null; injury: string | null; offRoster: string | null; /** Healthy, on a game this week and not yet locked: he could be started. */ playable?: boolean; ppg: number | null; proj?: number | null; games: number; /** The engine's expected points this week (expectedPts). */ exp?: number | null; vs: { slot: string; starter: string; starterPpg: number | null; starterGames?: number; /** Shrunk rate, the number expectedPts blends. */ starterRate?: number | null; starterProj?: number | null; starterExp?: number | null; clears: boolean } | null; /** Shrunk rate, the number expectedPts blends. */ rate?: number | null; /** His last RECENT_RATE_WEEKS weeks for this roster, set only when recentDiffers; context only. */ recent?: { games: number; ppg: number } | null }>;
   /** Bracket state when this is a fantasy playoff week (null in the regular season). */
   playoffWeek?: PlayoffStatus | null;
   /** When the read was made; times on another day print with the weekday. */
@@ -562,6 +595,14 @@ export function nothingToSet(p: LineupPanel): boolean {
 }
 
 // ---------- helpers ----------
+
+const withRecent = (p: PpgRead | null, recent: PpgRead["recent"]): PpgRead | null => (p && recent ? { ...p, recent } : p);
+
+/** His season rate on this roster before `week`, shrunk, with his recent weeks attached (the lineup row's read, #860, #1022). */
+export function rosterRate(matchupsByWeek: Record<number, SleeperMatchup[]>, rosterId: number, playerId: string, week: number, pos: string): PpgRead | null {
+  const g = seasonPpg(matchupsByWeek, rosterId, playerId, week);
+  return withRecent(shrinkPpg(pos, g.games, g.raw), recentRate(g, week));
+}
 
 /** Shrink a raw scoring rate toward the position mean (normal-normal). */
 export function shrinkPpg(pos: string, games: number, raw: number): PpgRead | null {
@@ -1021,7 +1062,7 @@ export function buildLeagueLineup(args: {
       offRoster,
       kickoff, bye,
       locked,
-      ppg: pos && SKILL.has(pos) ? shrinkPpg(pos, s.games, s.raw) : null,
+      ppg: pos && SKILL.has(pos) ? withRecent(shrinkPpg(pos, s.games, s.raw), recentRate(season, args.week)) : null,
       proj: projections?.get(id) ?? null,
       roleShift,
       roleGrowth,
@@ -1533,7 +1574,7 @@ export function buildLeagueLineup(args: {
           vs = { slot: worst.slot, starter: worst.p.name, starterPpg: worst.p.ppg ? Math.round(worst.p.ppg.raw * 10) / 10 : null, starterGames: worst.p.ppg?.games ?? 0, starterRate: worst.p.ppg?.shrunk ?? null, starterProj: worst.p.proj != null ? Math.round(worst.p.proj * 10) / 10 : null, starterExp: expectedPts(worst.p), clears: healthy(b) && !!e?.clears };
         }
       }
-      return { id: b.id, name: b.name, pos: b.pos, injury: b.injury, offRoster: b.offRoster, playable: healthy(b), ppg: b.ppg ? Math.round(b.ppg.raw * 10) / 10 : null, proj: b.proj != null ? Math.round(b.proj * 10) / 10 : null, games: b.ppg?.games ?? 0, rate: b.ppg?.shrunk ?? null, exp: expectedPts(b), vs };
+      return { id: b.id, name: b.name, pos: b.pos, injury: b.injury, offRoster: b.offRoster, playable: healthy(b), ppg: b.ppg ? Math.round(b.ppg.raw * 10) / 10 : null, proj: b.proj != null ? Math.round(b.proj * 10) / 10 : null, games: b.ppg?.games ?? 0, rate: b.ppg?.shrunk ?? null, exp: expectedPts(b), vs, recent: b.ppg?.recent && recentDiffers(b.ppg) ? { games: b.ppg.recent.games, ppg: Math.round(b.ppg.recent.raw * 10) / 10 } : null };
     }),
     playoffWeek: inPlayoffs ? args.playoff ?? { kind: "unknown", round: 0, opponentRosterId: null, final: false } : null,
   };
