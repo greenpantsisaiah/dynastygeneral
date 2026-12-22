@@ -7,6 +7,7 @@
  */
 
 import Stripe from "stripe";
+import { founderProOpen } from "@/lib/billing/founder-pro-open";
 
 let cached: Stripe | null = null;
 
@@ -61,6 +62,8 @@ export function isOneShotPlan(plan: Plan): boolean {
  * Stripe price is created).
  */
 export function isPlanAvailable(plan: Plan): boolean {
+  // While the offer is closed /api/checkout refuses every plan, so no button may show.
+  if (!founderProOpen()) return false;
   const map: Record<Plan, string | undefined> = {
     pro_monthly: process.env.STRIPE_PRICE_ID_PRO_MONTHLY,
     pro_annual: process.env.STRIPE_PRICE_ID_PRO_ANNUAL,

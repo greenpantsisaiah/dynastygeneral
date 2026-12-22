@@ -1240,6 +1240,10 @@ export function buildLeagueLineup(args: {
   // A hole with no bench fit needs a free agent; the next kickoff is the clock, because after it every
   // free agent in that game is locked too (design-qa on #244: a numbered move with no deadline).
   const nextKick = [...args.schedule.byTeam.values()].map((k) => k.at).filter((d) => d.getTime() > args.now.getTime()).sort((a, b) => a.getTime() - b.getTime())[0] ?? null;
+  // A fill is due at the first kickoff of the two men: Sleeper locks the slot when the starter in it kicks
+  // off, Out or not, so the replacement's later game is no deadline (evals/lineup-lock-deadline.test.ts).
+  const fillBy = (rep: LineupPlayer | null, fa: { kickoff: Date } | null, starter?: LineupPlayer) =>
+    rep || fa ? minTime(starter?.kickoff?.at, rep ? rep.kickoff?.at : fa?.kickoff) : nextKick;
   slots.forEach((slot, i) => {
     const id = starters[i];
     if (isEmpty(id)) {
@@ -1249,7 +1253,7 @@ export function buildLeagueLineup(args: {
       const { rep, fa, skip, passed } = holeFill(slot);
       const none = !rep && !fa ? faMiss(slot) : null;
       if (none?.full) { fullHolds.push({ kind: "empty", slot, starter: null, pos: none.pos, pass: none.full }); return; }
-      fixes.push({ kind: "empty", slot, starter: null, replacement: rep, lock: rep ? rep.kickoff?.at ?? null : fa ? fa.kickoff : nextKick, freeAgent: fa, faNone: none, claimSkip: skip, faPassed: passed });
+      fixes.push({ kind: "empty", slot, starter: null, replacement: rep, lock: fillBy(rep, fa), freeAgent: fa, faNone: none, claimSkip: skip, faPassed: passed });
       return;
     }
     const p = read(id);
@@ -1267,7 +1271,7 @@ export function buildLeagueLineup(args: {
       const { rep, fa, skip, passed } = holeFill(slot, p);
       const none = !rep && !fa ? faMiss(slot, p) : null;
       if (none?.full) { fullHolds.push({ kind: cant ? "cant_play" : "bye", slot, starter: p, pos: none.pos, pass: none.full }); return; }
-      fixes.push({ kind: cant ? "cant_play" : "bye", slot, starter: p, replacement: rep, lock: rep ? rep.kickoff?.at ?? null : fa ? fa.kickoff : nextKick, freeAgent: fa, faNone: none, claimSkip: skip, faPassed: passed });
+      fixes.push({ kind: cant ? "cant_play" : "bye", slot, starter: p, replacement: rep, lock: fillBy(rep, fa, p), freeAgent: fa, faNone: none, claimSkip: skip, faPassed: passed });
       return;
     }
     starterReads.push({ i, slot, p });

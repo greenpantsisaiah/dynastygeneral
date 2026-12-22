@@ -27,6 +27,7 @@ import {
   isProPlan,
   stripePriceMismatch,
 } from "../src/lib/billing/founder-pro";
+import { FLAGS } from "../src/lib/flags/registry";
 import { composeWelcomeBrief } from "../src/lib/email/welcome-brief";
 import { FOUNDER_PRO_LINES, PRICE_LINES, priceLine, priceShort } from "../src/lib/landing/pricing-includes";
 import type Stripe from "stripe";
@@ -121,6 +122,17 @@ const pricing = readFileSync("src/app/pricing/page.tsx", "utf8");
 check("/pricing reads the shared reader", pricing.includes("founderProOpen()"));
 const route = readFileSync("src/app/api/checkout/route.ts", "utf8");
 check("checkout refuses when the offer is off", route.includes("if (!founderProOpen())"));
+// Isaiah, 2026-12-22: "turn off checkout, make it all free for now". The refusal must
+// cover every plan (the Day Pass skipped it before) and run before Stripe is touched.
+{
+  const closed = route.indexOf("if (!founderProOpen())");
+  check("a closed offer refuses every plan before Stripe is touched", closed > 0 && closed < route.indexOf("stripe = getStripe()") && closed < route.indexOf("if (isProPlan(plan))"));
+  const client = readFileSync("src/lib/stripe/client.ts", "utf8");
+  check("a closed offer hides the Day Pass button too", /function isPlanAvailable[\s\S]*?if \(!founderProOpen\(\)\) return false;/.test(client));
+  check("checkout is closed until Isaiah reopens it (Sleeper permission first)", FLAGS.founder_pro_offer.rollout[0] === 0);
+  const pricingClosed = readFileSync("src/app/pricing/page.tsx", "utf8");
+  check("a closed /pricing names no paid plan", !/Paid plan|Coming/.test(pricingClosed));
+}
 const reader = readFileSync("src/lib/billing/founder-pro-open.ts", "utf8");
 check("the reader uses the one flag unit", reader.includes(`flagOn("founder_pro_offer", FOUNDER_PRO_FLAG_UNIT)`));
 
@@ -322,7 +334,7 @@ console.log("Sold out and signed-out buyers (design-qa follow-ups on #394)");
   check("checkout refuses (no raw 500) when Stripe is not configured", co.includes('"[checkout:stripe-config]"') && /try \{\s*stripe = getStripe\(\);/.test(co));
   check("a new account's signup flag rides through Stripe's return URLs", co.includes("SIGNUP_FLAG_PARAM") && co.includes("returnPath(`/account?checkout=success") && co.includes('returnPath("/pricing?checkout=canceled")'));
   const og = readFileSync("src/app/opengraph-image.tsx", "utf8");
-  check("share image drops 'Private beta' once Founder Pro is on sale (per request, so the kill switch flips it)", og.includes('founderProOpen() ? "Free to use" : "Private beta"') && og.includes('export const dynamic = "force-dynamic"') && !/>\s*Private beta\s*</.test(og));
+  check("share image prints the short price line (per request, so the kill switch flips it) and never 'Private beta'", og.includes("priceShort(founderProOpen())") && og.includes('export const dynamic = "force-dynamic"') && !/>\s*Private beta\s*</.test(og));
   const meter = readFileSync("src/components/billing/usage-meter.tsx", "utf8");
   const usageRoute = readFileSync("src/app/api/account/usage/route.ts", "utf8");
   const detailUnenforced = (() => {
