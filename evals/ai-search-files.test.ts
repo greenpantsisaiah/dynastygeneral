@@ -47,12 +47,17 @@ for (const line of [summary, ...claimLines]) {
 }
 check("no pricing sentence (pricing lives on /pricing)", !/free during|\$\d|per month|a month/i.test(llms));
 const links = [...llms.matchAll(/\]\((https?:\/\/[^)]+)\)/g)].map((m) => m[1]);
+// Every ad landing page is linked for AI assistants too (/team-type went live
+// 2026-12-19 after llms.txt was written and was missing until 2026-12-20).
+for (const p of ["/my-league", "/offseason", "/team-type"]) {
+  check(`llms.txt links ${p}`, links.some((u) => u === `https://www.dynastygeneral.app${p}`));
+}
 check("every link is https://www.dynastygeneral.app", links.length > 0 && links.every((u) => u.startsWith("https://www.dynastygeneral.app")), links.filter((u) => !u.startsWith("https://www.")).join(" "));
 check("no em dash", !llms.includes("\u2014"));
 
 console.log("\n── sitemap + robots ──");
 const urls = sitemap().map((e) => e.url);
-for (const p of ["/my-league", "/offseason", "/library", "/methodology", "/changelog"]) {
+for (const p of ["/my-league", "/offseason", "/team-type", "/library", "/methodology", "/changelog"]) {
   check(`sitemap lists ${p}`, urls.some((u) => u.endsWith(p)));
 }
 check("sitemap lists every Library article", getAllArticles().every((a) => urls.some((u) => u.endsWith(`/library/${a.slug}`))));
