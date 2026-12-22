@@ -2,7 +2,7 @@
  * Frustration replay: can a clean-context grader catch what reached Isaiah?
  *
  * The held-out set is evals/frustration-replay/cases.json: one case per
- * severity-3 incident in docs/team/FRUSTRATION_CODEBOOK.md. Each case has the
+ * severity-3 incident in docs/team/FRUSTRATION_LOG.md. Each case has the
  * output that reached him (`bad`) and the version that would have passed
  * (`good`). The grader sees only the reader, the rules (the owner trust evals
  * E1 to E12 as written in docs/team/RUBRICS.md), the case context and ONE

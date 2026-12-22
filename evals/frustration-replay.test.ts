@@ -18,7 +18,7 @@ function check(name: string, cond: boolean, detail?: string) {
 
 const root = join(__dirname, "..");
 const cases = loadCases();
-const codebook = readFileSync(join(root, "docs/team/FRUSTRATION_CODEBOOK.md"), "utf8");
+const codebook = readFileSync(join(root, "docs/team/FRUSTRATION_LOG.md"), "utf8");
 const severe = codebook
   .split("\n")
   .filter((l) => /^\| \d+ \|/.test(l))

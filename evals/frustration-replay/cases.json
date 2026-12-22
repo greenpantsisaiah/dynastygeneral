@@ -1,5 +1,5 @@
 {
-  "about": "Held-out frustration replay set. One case per severity-3 incident in docs/team/FRUSTRATION_CODEBOOK.md. `bad` is a reconstruction of what reached Isaiah (or a user); `good` is the version that would have passed. The grader never sees this file's codes or notes, only context + artifact. Never paste these cases into the grader prompt or any seat's role file: they are the test.",
+  "about": "Held-out frustration replay set. One case per severity-3 incident in docs/team/FRUSTRATION_LOG.md. `bad` is a reconstruction of what reached Isaiah (or a user); `good` is the version that would have passed. The grader never sees this file's codes or notes, only context + artifact. Never paste these cases into the grader prompt or any seat's role file: they are the test.",
   "cases": [
     {
       "id": "F07",

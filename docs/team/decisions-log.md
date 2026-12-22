@@ -4,6 +4,15 @@ Isaiah's decisions, newest first, with where he made them. Agents read this befo
 
 | Date | Decision | Where | Recorded by |
 |---|---|---|---|
+| 2026-12-21 | Off his list: blind grading (#498, closed; seat scores stay draft) and the trade advisor routine (stays off). He had never heard of either | In session, answering brief #1026 | Chief of staff, 2026-12-21 brief |
+| 2026-12-21 | No creator outreach until he rearchitects the product: "I don't want to send any [pitches] to anyone while the product has been such an abysmal disaster ... I'm going to have to rearchitect now and figure it out before I want to do any outreach." Closes #826, #404 to #407 | In session with the chief of staff, answering brief #1026 decision 3; owner feedback #1032 | Chief of staff, 2026-12-21 brief |
+| 2026-12-21 | Switch the offseason Meta ads (offseason-1) off: "2. I say switch them off." Closes #825 | Typed by Isaiah in the chief of staff's session https://claude.ai/code/session_014dZxKbzQSEfep8p3w89EXw | Chief of staff, 2026-12-21 brief |
+| 2026-12-21 | Yes: email links open a signup's own read signed out, and count the visit (#996). His words, typed in reply to brief #1026 decision 1: "1. I say yes." | Typed by Isaiah in the chief of staff's session https://claude.ai/code/session_014dZxKbzQSEfep8p3w89EXw, Mon Dec 21 evening CT | Chief of staff, 2026-12-21 brief |
+| 2026-12-20 | Qualify ad signups by whether they play dynasty: "use it to qualify if they even do dynasty fantasy" (built as #948; migration #949 waits) | Project thread, quoted in PR #949 | Chief of staff, 2026-12-21 brief |
+| 2026-12-15 | Paused scout-test-1 after confirming Meta has no fantasy football interest to target | Recorded in `ledger/experiments.md` (EXP-G6) | Chief of staff, 2026-12-21 brief |
+| 2026-12-14 | Monthly spend cap raised from $500 to $700. Secondhand: from the coordinator's project notes, cited on #702 and in `ledger/spend.md`; no quote in GitHub. Closes #702 | Coordinator notes, cited by the product lead on #702 | Chief of staff, 2026-12-21 brief |
+| 2026-12-14 | offseason-1 Meta ads (3 ads, /offseason) at $60 a week from Mon Dec 21 | Decision card 4:49 PM CT, recorded in `ledger/spend.md` | Chief of staff, 2026-12-21 brief |
+| 2026-12-14 | UX principles: "implement them" (built as PR #763; merge asked on #768) | Project thread, quoted on #768 | Chief of staff, 2026-12-21 brief |
 | 2026-12-15 | Instructions architecture Option A: thin always-loaded core (AGENTS.md plus purpose card), rules load on demand, must-hold rules become tests, CI size ceilings that only go down | Decision card in thread "Choose an instructions architecture for the agent team"; doc https://claude.ai/artifact/MKbBBLJFrZLmERn6DSSJL6; PR #714 | Instructions architecture thread |
 | 2026-12-14 | Privacy wording for the Meta pixel: "Yes. Obvious yes you shouldn't need me for." (#622, merged as #617). Also: obvious-yes asks should not reach him (#708) | Project thread 14:18 UTC, quoted on #622 | Chief of staff, 2026-12-14 brief |
 | 2026-12-14 | Migration 0023 (ad visitor drop-off events) approved on a card; merged as #618 | Decision card, quoted on #618 | Chief of staff, 2026-12-14 brief |
@@ -47,3 +56,7 @@ No comment from Isaiah on the 2026-11-23 brief (#111) or on #93, #96, #101, #108
 ## Open decisions awaiting Isaiah (as of brief 2026-12-14)
 
 No human comment on brief #515 or any decision issue on GitHub this week; every decision above was made in project threads or on cards and quoted by the work that acted on it. Closed as answered: #504 (paused Dec 7), #509 (DNS added Dec 7), #303 (Nov 30 card). Open: #702 (cap the scout ad to stay under $500, interrupt), #404 to #407 (send the creator pitches), #498 (December blind grades, 14 days). Routed away from him: #92 prediction ledger migration (reviewer checks it against the Dec 3 auto-apply approval); PR #246 (default from the Dec 7 brief: reviewer closes as superseded by auto-send). See `docs/team/briefs/2026-12-14.md`.
+
+## Open decisions awaiting Isaiah (as of brief 2026-12-21)
+
+No human comment on brief #712 or any decision issue on GitHub this week (every greenpantsisaiah comment since Dec 14 carries an agent footer). Decisions above were made in project threads or on cards and quoted by the work that acted on them. Closed as answered: #702 (the $700 cap). Asked in the brief and answered the same evening: #996 yes, #825 switch off, #826 no outreach until he rearchitects. Waiting, no default: #973 (`GH_WATCH_TOKEN` in Vercel), #768 (merge PR #763). Removed from his list: #498 and the trade advisor routine. Routed away from him: #949 and #835 migrations (reviewer checks them against the Dec 3 auto-apply approval). See `docs/team/briefs/2026-12-21.md`.
