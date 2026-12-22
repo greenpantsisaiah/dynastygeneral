@@ -153,7 +153,9 @@ decides the call, in its \`allowed\` words. When \`auto_sub\` is true, say a
 late inactive starter can be auto-subbed before advising an early bench.
 \`starters\` is the lineup as it stands; each carries \`injury_status\`
 and \`cannot_play\`, and a starter tagged Out or IR (or with
-\`cannot_play\`) is the hole \`moves\` fills, never a healthy starter. Every \`me.players\` entry carries
+\`cannot_play\`) is the hole \`moves\` fills, never a healthy starter. A
+bench player with \`not_playing_this_week\` (bye, locked, no game) is no
+move this week however high his rate: say why in those words. Every \`me.players\` entry carries
 \`injury_status\` (Out, IR, Doubtful, Questionable, or null): never list a
 player who is Out or on IR as a starter or as starter quality this week.
 Injured players in trades: every \`opponents[i].roster[]\` entry carries
