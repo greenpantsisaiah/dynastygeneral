@@ -951,7 +951,8 @@ export function playoffGamblerRead(leagues: LeagueLineup[]): VoiceRead {
   const open = (n: string) => !over.some((o) => o.name === n);
   const finals = withGame((p) => p.kind === "alive" && p.final).filter(open);
   const elim = withGame((p) => p.kind === "alive" && !p.final).filter(open);
-  const placement = withGame((p) => p.kind === "consolation");
+  // A consolation team whose opponent Sleeper has not named has no game to show, but its week is known (#1029).
+  const placement = leagues.filter((l) => l.game?.playoff?.kind === "consolation" || (!l.game && l.playoffWeek?.kind === "consolation")).map((l) => l.leagueName);
   // Only a lineup that can still change is one to set, the test the league's own header uses (design-qa round 2 on #1028).
   const isSettable = (n: string) => leagues.some((l) => l.leagueName === n && settable(l));
   const setClause = (names: string[], all: string) => {

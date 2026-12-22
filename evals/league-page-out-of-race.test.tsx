@@ -32,7 +32,8 @@ async function main() {
   console.error = () => {};
   const snap = loadRealLeagueSnapshot("izzydabomb");
   const ns = snap.nfl_state as { season: string; week: number; season_type: string; season_start_date?: string };
-  const now = new Date("2026-12-15T15:00:00Z");
+  // The capture's own clock. A fixed Tue Dec 15 over a Dec 19 capture read its Thursday points as a finished week 15 (#1029).
+  const now = new Date(String((snap as unknown as { captured_at: string }).captured_at));
   const restore = installSnapshotFetch(snap, { sleeperWeeks: true });
   try {
     const { loadWeekInputs, composeWeekDecisions } = await import("../src/lib/decisions/week-decisions");
@@ -56,6 +57,7 @@ async function main() {
     let outTeams = 0;
     let consolation = 0;
     let bestBallOut = 0;
+    let named = 0;
     // The page's path: loadWeekInputs then composeWeekDecisions. `onlyLeagueId` narrows only the
     // lineup panel (the brief leagues are always all of them), so one build covers every league page.
     console.log = () => {};
@@ -96,11 +98,14 @@ async function main() {
           .map((uid) => users.find((u) => u.user_id === uid))
           .flatMap((u) => [u?.metadata?.team_name, u?.display_name])
           .filter((x): x is string => !!x && x.trim().length > 0);
-        check(`${name}: the opponent is one Sleeper's bracket names`, oppNames.some((o) => text.includes(o.trim())), { text, oppNames });
+        // Sleeper names a consolation opponent only once it fills the round; until then the line names nobody.
+        if (/ vs /.test(p.line)) named++;
+        check(`${name}: the opponent is one Sleeper's bracket names`, !/ vs /.test(p.line) || oppNames.some((o) => text.includes(o.trim())), { text, oppNames });
       }
     }
     console.log(`  (${outTeams} teams out of the title race, ${consolation} in a consolation game, ${bestBallOut} best ball)`);
     check("the capture has teams out of the title race to check", outTeams >= 3, outTeams);
+    check("a capture taken before the round is over names its opponents", ns.week !== 15 || named === consolation, { named, consolation });
     check("a best ball team out of the race is covered", bestBallOut >= 1, bestBallOut);
   } finally {
     restore?.();

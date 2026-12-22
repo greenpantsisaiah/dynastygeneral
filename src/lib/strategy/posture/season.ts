@@ -21,9 +21,10 @@
  */
 import type { SleeperLeague } from "@/lib/sleeper/schemas";
 import type { ContendOrSellVerdict } from "@/lib/strategy/verdict/compose";
-import { getLosersBracket, getMatchups, getRosters, getWinnersBracket } from "@/lib/sleeper/client";
+import { getRosters } from "@/lib/sleeper/client";
 import { playoffStatus, type PlayoffStatus, type PlayoffStatusKind } from "@/lib/sleeper/playoff-status";
-import { playoffSettings } from "@/lib/strategy/verdict/load";
+import { fetchSeasonMatchups, playoffSettings } from "@/lib/strategy/verdict/load";
+import { loadLiveBrackets } from "@/lib/strategy/verdict/live-bracket";
 import { loadPlayoffOdds, teamPlayoffOdds, type PlayoffOddsRoster } from "@/lib/strategy/verdict/playoff-odds";
 import { isContending } from "@/lib/strategy/verdict/title-race";
 import { lastCompletedWeek } from "@/lib/strategy/verdict/weeks";
@@ -91,7 +92,9 @@ export async function loadPostureSeason(args: {
   const { playoffWeekStart } = playoffSettings(args.league);
   if (args.seasonType !== "regular" || args.nflWeek == null || args.nflWeek < playoffWeekStart) return null;
   try {
-    const [winners, losers] = await Promise.all([getWinnersBracket(args.league.league_id), getLosersBracket(args.league.league_id)]);
+    const rosters = args.rosters ?? (await getRosters(args.league.league_id));
+    const matchupsByWeek = await fetchSeasonMatchups(args.league, args.nflWeek);
+    const { winners, losers } = await loadLiveBrackets({ league: args.league, nflWeek: args.nflWeek, rosters, matchupsByWeek });
     const bracket = playoffStatus({
       week: args.nflWeek,
       playoffWeekStart,
@@ -105,11 +108,9 @@ export async function loadPostureSeason(args: {
     let bracketTitlePct: number | null = null;
     if (bracket.kind === "alive" || bracket.kind === "bye") {
       try {
-        const rosters = args.rosters ?? (await getRosters(args.league.league_id));
         // The brief's clock: odds start from the first week without final scores.
-        const nowRows = await getMatchups(args.league.league_id, args.nflWeek);
-        const firstUnplayedWeek = lastCompletedWeek({ nflWeek: args.nflWeek, matchupsByWeek: { [args.nflWeek]: nowRows } }) + 1;
-        const po = await loadPlayoffOdds({ league: args.league, rosters, firstUnplayedWeek, winners });
+        const firstUnplayedWeek = lastCompletedWeek({ nflWeek: args.nflWeek, matchupsByWeek }) + 1;
+        const po = await loadPlayoffOdds({ league: args.league, rosters, firstUnplayedWeek, matchupsByWeek, winners });
         bracketTitlePct = teamPlayoffOdds(po, { rosterId: args.rosterId, aheadWeek: firstUnplayedWeek })?.title_pct ?? null;
       } catch (err) {
         console.error(`[${args.logTag}:posture-bracket-odds]`, args.league.league_id, err instanceof Error ? `${err.message}\n${err.stack}` : err);

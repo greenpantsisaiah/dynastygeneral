@@ -62,9 +62,9 @@ async function main() {
   }) as typeof fetch;
   try {
     const league = { league_id: "bb", name: "bb", roster_positions: fx.roster_positions, settings: { best_ball: 1, playoff_week_start: 15 } };
-    const bb = await fetchSeasonMatchups(league as never);
+    const bb = await fetchSeasonMatchups(league as never, null);
     check("best-ball league: week 13 roster 7 at its best lineup", Math.abs((bb[13]?.find((r) => r.roster_id === 7)?.points ?? 0) - 49.94) < 0.05, String(bb[13]?.find((r) => r.roster_id === 7)?.points));
-    const plain = await fetchSeasonMatchups({ ...league, settings: { playoff_week_start: 15 } } as never);
+    const plain = await fetchSeasonMatchups({ ...league, settings: { playoff_week_start: 15 } } as never, null);
     check("set-lineup league: points left as Sleeper reports", plain[13]?.find((r) => r.roster_id === 7)?.points === 6);
   } finally {
     globalThis.fetch = original;

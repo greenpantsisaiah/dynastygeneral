@@ -17,6 +17,7 @@
 
 import { playoffPath } from "@/lib/strategy/verdict/playoff-path";
 import { titleStanding, titleRankWords, type TitleStanding } from "@/lib/strategy/verdict/title-race";
+import { placementName } from "@/lib/sleeper/playoff-status";
 import { printedPct } from "@/lib/email/trade-desk/league-week";
 import { GAME_DAY_WEEKDAY, gameDayEmailSent } from "@/lib/email/brief-schedule";
 import { BUILD_POSITIONS, type TeamBuild } from "@/lib/strategy/build/bands";
@@ -92,7 +93,7 @@ function tiedWithWords(ties: string[]): string {
 const PLAYOFF_TEAM_PCT = 0.5;
 const LONG_SHOT_PCT = 0.15;
 
-export type SeasonPlanName = "Title run" | "Title game" | "Champion" | "Playoff team" | "Bubble" | "Long shot" | "Season over";
+export type SeasonPlanName = "Title run" | "Title game" | "Champion" | "Playoff team" | "Bubble" | "Long shot" | "Out of the race" | "Season over";
 
 export interface SeasonPlanCard {
   name: SeasonPlanName;
@@ -117,6 +118,8 @@ function planName(l: SeasonLeague): SeasonPlanName {
   if (st === "champion") return "Champion";
   if (st === "alive") return l.playoff!.status.final ? "Title game" : "Title run";
   if (st === "bye") return "Title run";
+  // Out of the title race with a game and a lineup this week is not "over" (OR38); best ball sets itself, so nothing is left to do there.
+  if (st === "consolation" && l.kind !== "best_ball") return "Out of the race";
   if (st === "eliminated" || st === "consolation") return "Season over";
   if (st === "unknown") return l.playoff!.odds?.alive === false ? "Season over" : "Title run";
   const pct = l.verdict?.odds.playoff_pct ?? l.week?.playoff_now ?? null;
@@ -126,7 +129,14 @@ function planName(l: SeasonLeague): SeasonPlanName {
   return printed >= LONG_SHOT_PCT ? "Bubble" : "Long shot";
 }
 
-const isOver = (name: SeasonPlanName) => name === "Season over" || name === "Champion";
+/** No title left to play for: no rooms and no read of the race, only what is left. */
+export const isFinished = (name: SeasonPlanName) => name === "Season over" || name === "Champion" || name === "Out of the race";
+
+/** "third-place game against X", "consolation game": the game an out-of-the-race team still plays. */
+function gameLeft(l: SeasonLeague): string {
+  const what = `${placementName(l.playoff?.status.placement) ?? "consolation"} game`;
+  return l.playoff?.opponent ? `${what} against ${l.playoff.opponent}` : what;
+}
 
 /** The thinnest starting room, from the build's own room ranks (null without a build). */
 function thinRoom(build: Pick<TeamBuild, "rooms"> | null | undefined) {
@@ -145,6 +155,7 @@ function thinRoom(build: Pick<TeamBuild, "rooms"> | null | undefined) {
  */
 function readLine(l: SeasonLeague, name: SeasonPlanName, claim: WaiverClaim | null, hold: ClaimHold | null, rankedOut: ClaimHold | null, clock: GameClock | null): string {
   if (name === "Champion") return "Nothing on this roster carries to next season's draft.";
+  if (name === "Out of the race") return endSentence(`Still to play: your ${gameLeft(l)}`);
   if (name === "Season over") return "Nothing on this roster carries over; next season starts at the draft.";
   // A game already won is not the next one to play.
   const opp = l.playoff?.decided ? null : (l.playoff?.opponent ?? null);
@@ -193,8 +204,9 @@ function readLine(l: SeasonLeague, name: SeasonPlanName, claim: WaiverClaim | nu
 function leadLine(l: SeasonLeague, name: SeasonPlanName): string {
   const league = l.leagueName.trim();
   if (name === "Champion") return endSentence(`League champion in ${league}`);
-  if (name === "Season over") {
+  if (name === "Season over" || name === "Out of the race") {
     const rec = l.playoff?.eliminated?.record ?? (l.week ? `${l.week.record.wins}-${l.week.record.losses}${l.week.record.ties ? `-${l.week.record.ties}` : ""}` : null);
+    if (name === "Out of the race") return `${endSentence(`Out of the title race in ${league}${rec ? ` at ${rec}` : ""}`)} ${endSentence(`Your ${gameLeft(l)} is still to play`)}`;
     return `Your season in ${league} is over${rec ? ` at ${rec}` : ""}. Next season starts at the draft.`;
   }
   const f = l.titleField;
@@ -257,7 +269,7 @@ function startedLine(clock: GameClock, against: string): string {
 
 function moveLine(l: SeasonLeague, name: SeasonPlanName, claim: WaiverClaim | null, hold: ClaimHold | null, named: boolean, holdShown = false, now: Date | null = null, clock: GameClock | null = null): SeasonPlanCard["move"] {
   const here = named ? `in ${l.leagueName.trim()}` : "in this league";
-  if (isOver(name)) return { kind: "hold", text: `Hold: no move left ${here} this season.` };
+  if (name === "Season over" || name === "Champion") return { kind: "hold", text: `Hold: no move left ${here} this season.` };
   if (claim) {
     const drops = [claim.drop, ...(claim.extraDrops ?? [])].filter((d): d is NonNullable<typeof d> => d != null).map((d) => d.name);
     return { kind: "move", text: `Move: add ${claim.add.name}${drops.length ? `, drop ${drops.join(" and ")}` : ""}${claim.position ? `, for your ${claim.position} room` : ""}.` };
@@ -277,6 +289,7 @@ function moveLine(l: SeasonLeague, name: SeasonPlanName, claim: WaiverClaim | nu
     // This week's game-day email already went (Saturday to Monday): say the action, not an email that is past (#918).
     ? endSentence(`Set your lineup${opp ? ` against ${opp}` : where} before kickoff`)
     : endSentence(`${GAME_DAY_WEEKDAY}'s game-day email sets your lineup${opp ? ` against ${opp}` : where}`);
+  if (name === "Out of the race") return { kind: "hold", text: `Hold: no claim ${here} carries to next season. ${lineup}` };
   // Adds turned off in the league's settings: say so, so the hold never reads like a check that found nothing (#410, OR11).
   if (l.addsOff) return { kind: "hold", text: `Hold: adds are turned off ${here}, so there is no claim to make. ${lineup}` };
   if (hold) {
@@ -308,7 +321,7 @@ export function buildSeasonPlan(l: SeasonLeague, opts: { claim?: WaiverClaim | n
     lead: leadLine(l, name),
     standing: standingLine(l, named),
     path: playoffPath(l.playoff, { numbers: false })?.line ?? null,
-    rooms: isOver(name) ? null : roomsLine(l.builds?.find((b) => b.isMe)),
+    rooms: isFinished(name) ? null : roomsLine(l.builds?.find((b) => b.isMe)),
     // A claim the cross-league cap left out is this league's hold: it names the add and why it waits.
     move: moveLine(l, name, opts.claim ?? null, opts.rankedOut ?? opts.hold ?? null, named, !!opts.holdShown && !opts.rankedOut, opts.now ?? null, opts.clock ?? null),
   };
