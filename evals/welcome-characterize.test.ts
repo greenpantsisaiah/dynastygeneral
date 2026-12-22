@@ -94,7 +94,11 @@ async function main() {
       resultsWeek: built.resultsWeek, season: ns.season, seasonStartDate: ns.season_start_date, now, scouts, mapKey: KEY, readerToken: tok,
     });
     const appLinks = [...wr.html.matchAll(/href="(https:\/\/www\.dynastygeneral\.app\/(?!api\/)[^"]*)"/g)].map((m) => m[1]);
-    check("reader token on every app link, lint clean, under the clip", appLinks.length > 0 && appLinks.every((h) => h.includes(`r=${encodeURIComponent(tok)}`)) && wr.lint.length === 0 && Buffer.byteLength(wr.html, "utf8") <= CLIP, `${appLinks.length} links, ${wr.lint.join(" | ")}`);
+    // Only /home and /leagues/* carry the token: the proxy strips it there and nowhere else (#996 review).
+    const isReaderPath = (h: string) => /^https:\/\/www\.dynastygeneral\.app\/(home(?=[?#]|$)|leagues\/)/.test(h);
+    const readerLinks = appLinks.filter(isReaderPath);
+    check("reader token on every /home and league link, lint clean, under the clip", readerLinks.length > 0 && readerLinks.every((h) => h.includes(`r=${encodeURIComponent(tok)}`)) && wr.lint.length === 0 && Buffer.byteLength(wr.html, "utf8") <= CLIP, `${readerLinks.length} links, ${wr.lint.join(" | ")}`);
+    check("no token on any other app link (/connect, the site root)", appLinks.filter((h) => !isReaderPath(h)).every((h) => !/[?&;]r=/.test(h)), appLinks.filter((h) => !isReaderPath(h) && /r=/.test(h)).join(" "));
   }
   // A league with no read and no tile is named, not dropped (incident #841: "league not named: Last Man Standing" blocked a send).
   {

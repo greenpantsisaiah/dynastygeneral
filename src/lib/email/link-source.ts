@@ -28,6 +28,16 @@ export function tagUrl(url: string, source: EmailSource, amp = "&", reader?: str
 }
 
 /**
+ * Paths where `src/proxy.ts` moves `r=` into the reader cookie and strips it
+ * from the address. Only these get the token, so no other page (/connect, the
+ * site root) keeps it in the address bar, a bookmark or a screenshot.
+ */
+export function readerPath(path: string): boolean {
+  const p = path.split(/[?#]/)[0];
+  return p === "/home" || p.startsWith("/leagues/");
+}
+
+/**
  * Tag every link to `appUrl` in an email body. `html: true` joins with
  * `&amp;` (hrefs are HTML-escaped); plain text joins with `&`.
  */
@@ -43,7 +53,7 @@ export function tagEmailLinks(body: string, appUrl: string, source: EmailSource,
     // Text bodies end sentences with a period after a link.
     const trail = !opts.html && /[.,;:]$/.test(url) ? url.slice(-1) : "";
     const core = trail ? url.slice(0, -1) : url;
-    return tagUrl(core, source, opts.html ? "&amp;" : "&", opts.reader) + trail;
+    return tagUrl(core, source, opts.html ? "&amp;" : "&", readerPath(path) ? opts.reader : null) + trail;
   });
 }
 
