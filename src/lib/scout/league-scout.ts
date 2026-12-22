@@ -21,10 +21,8 @@
 import {
   getLeagueUsers,
   getLeaguesForUser,
-  getLosersBracket,
   getRosters,
   getUserByUsername,
-  getWinnersBracket,
   type SleeperBracketEntry,
   type SleeperLeague,
 } from "@/lib/sleeper";
@@ -33,6 +31,7 @@ import { playoffStatus, type PlayoffStatus } from "@/lib/sleeper/playoff-status"
 import { buildLeagueContext, prewarmLeagueContext, type ContextReadTimings } from "@/lib/engine/league-context";
 import { buildFormatRulesFromSnapshot } from "@/lib/engine/llm-contract";
 import { fetchSeasonMatchups, loadContendOrSellVerdict, loadSimPlayers, playoffSettings } from "@/lib/strategy/verdict/load";
+import { loadLiveBrackets } from "@/lib/strategy/verdict/live-bracket";
 import { lastCompletedWeek } from "@/lib/strategy/verdict/weeks";
 import { tradeReopens } from "@/lib/strategy/verdict/trade-window";
 import { offseasonReadShows, seasonPhase } from "@/lib/strategy/verdict/season-phase";
@@ -54,6 +53,8 @@ import { offseasonDrops, playerFacts } from "@/lib/email/trade-desk/eliminated";
 import { MIN_CARD_VALUE_KEPT } from "@/lib/email/trade-desk/model";
 import { draftTop, offseasonRead, type OffseasonRead } from "./offseason";
 import { draftSlotBasisFor, resolveRookieRounds } from "@/lib/players/future-picks";
+import { leaguePickFloor } from "@/lib/players/value-mode";
+import { pastPeakSells, planSells } from "@/lib/strategy/posture/plan-read";
 
 export type ScoutLeagueKind = "dynasty" | "keeper" | "redraft" | "best_ball";
 
@@ -213,17 +214,19 @@ async function scoutOneLeague(args: {
         })
     : Promise.resolve(null);
   const inBracket = args.seasonType === "regular" && args.nflWeek != null && args.nflWeek >= playoffWeekStart;
-  const bracketsP: Promise<[SleeperBracketEntry[], SleeperBracketEntry[]] | null> = inBracket
-    ? Promise.all([getWinnersBracket(lg.league_id), getLosersBracket(lg.league_id)]).catch((err) => {
+  const seasonP = fetchSeasonMatchups(lg, args.seasonType === "regular" ? args.nflWeek : null);
+  const rostersP = getRosters(lg.league_id);
+  const bracketsP: Promise<{ winners: SleeperBracketEntry[]; losers: SleeperBracketEntry[] } | null> = inBracket
+    ? Promise.all([rostersP, seasonP]).then(([r, matchupsByWeek]) => loadLiveBrackets({ league: lg, nflWeek: args.nflWeek!, rosters: r, matchupsByWeek, now })).catch((err) => {
         console.error("[league-scout:bracket]", lg.league_id, err instanceof Error ? `${err.message}\n${err.stack}` : err);
         return null;
       })
     : Promise.resolve(null);
   const [rosters, users, draftState, matchupsByWeek] = await Promise.all([
-    getRosters(lg.league_id),
+    rostersP,
     getLeagueUsers(lg.league_id),
     resolveDraftState(lg.league_id, args.userId),
-    fetchSeasonMatchups(lg),
+    seasonP,
   ]);
   timings.sleeper = since(t);
   t = Date.now();
@@ -233,6 +236,10 @@ async function scoutOneLeague(args: {
   const snap = ctx.snapshot;
   const valueOf = (id: string): number | undefined => ctx.pricedPool.playerValuesById[id];
   const totalTeams = snap.total_teams;
+  // The plan's sell list is cut at the league's cheapest pick (the brief's floor, #995); read beside the sim, not after it.
+  const pickFloorP: Promise<number | null> = planKind
+    ? leaguePickFloor({ snap: { ...snap, rounds: resolveRookieRounds(snap.draft.rounds) }, leagueId: lg.league_id, scoredById: ctx.pricedPool.playerValuesById, logTag: "league-scout" })
+    : Promise.resolve(null);
   const players = await loadSimPlayers({ rosterPlayerIds: snap.rosters.flatMap((r) => r.player_ids), matchupsByWeek });
   timings.players = since(t);
 
@@ -289,7 +296,7 @@ async function scoutOneLeague(args: {
     // A failed bracket read was already logged where it was fetched.
     const brackets = await bracketsP;
     if (brackets) try {
-      const [winners, losers] = brackets;
+      const { winners, losers } = brackets;
       bracketOf = (rosterId) => playoffStatus({ week: args.nflWeek!, playoffWeekStart, roundType, rosterId, winners, losers });
       const firstUnplayedWeek = lastCompletedWeek({ nflWeek: args.nflWeek!, matchupsByWeek, now }) + 1;
       const po = await loadPlayoffOdds({ league: lg, rosters, firstUnplayedWeek, matchupsByWeek, playersMap: players, winners });
@@ -415,8 +422,16 @@ async function scoutOneLeague(args: {
         const t = teams.find((x) => x.rosterId === r.roster_id)!;
         return { rosterId: r.roster_id, label: t.label, plan: t.plan, build: t.build, roster: rosterOf(r.player_ids) };
       };
+      const myPlan = teams.find((t) => t.isMe)?.plan ?? null;
+      const pickFloor = await pickFloorP;
+      // Who this team sells is the plan's list (planSells), the one the brief and the league page print; the drops are facts beside it.
+      const sells = myPlan
+        ? planSells({ category: myPlan, sell: pastPeakSells({ playerIds: meRoster.player_ids, playerOf: (id) => playerFacts(players.get(id)), valueOf, pickFloor }) })
+        : null;
       offseason = offseasonRead({
         kind,
+        planSells: sells,
+        pickFloor,
         trade: trade.open ? { open: true } : { open: false, reopens: trade.reopens },
         me: teamOf(meRoster),
         opponents: snap.rosters.filter((r) => !r.is_me).map(teamOf),

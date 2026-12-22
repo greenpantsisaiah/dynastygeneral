@@ -41,6 +41,7 @@ async function main() {
   const { buildWelcomeReads, WELCOME_RESEARCH } = await import("../src/lib/email/welcome-read");
   const { peakPosition } = await import("../src/lib/players/age-curve");
   const { planName } = await import("../src/lib/strategy/posture/plan");
+  const { planSells } = await import("../src/lib/strategy/posture/plan-read");
   const { slotLabel } = await import("../src/lib/players/future-picks");
   type LeagueScout = Awaited<ReturnType<typeof loadLeagueScout>> extends infer R ? (R extends { ok: true; scout: infer S } ? S : never) : never;
 
@@ -73,7 +74,7 @@ async function main() {
     const register = (await import("node:fs")).readFileSync("docs/team/claims-register.md", "utf8");
     const dflt = buildWelcomeReads(built.leagues, scouts, KEY);
     check("pending research findings are off without the flag", dflt.every((r) => r.research.every((c) => !PENDING_RESEARCH.has(c.id))));
-    check("welcome_wr_research is on only with both claims approved in the register", FLAGS.welcome_wr_research.rollout[0] === 0 || ["C-071", "C-072"].every((id) => new RegExp(`\\| ${id} \\|.*\\| approved`).test(register)));
+    check("welcome_wr_research is on only with both claims approved in the register", (FLAGS.welcome_wr_research.rollout[0] as number) === 0 || ["C-071", "C-072"].every((id) => new RegExp(`\\| ${id} \\|.*\\| approved`).test(register)));
     const wd = composeWelcomeFromLeagues({
       username: snap.user.username, displayName: snap.user.display_name, tier: "pro", appUrl: "https://www.dynastygeneral.app",
       unsubscribeUrl: "https://www.dynastygeneral.app/u", mailingAddress: "1 Sample Street, Chicago, IL", leagues: built.leagues,
@@ -82,6 +83,23 @@ async function main() {
     check("without the flag the welcome prints no WR claim", !wd.text.includes(WELCOME_RESEARCH.wr_round.claim) && !wd.text.includes(WELCOME_RESEARCH.wr_age.claim) && wd.lint.length === 0, wd.lint.join(" | "));
   }
   check("all leagues: lint clean", w.lint.length === 0, w.lint.join(" | "));
+  // The recipient's copy carries the reader token on every app link and still lints clean and fits (signed-out links, Dec 20).
+  {
+    const { emailReaderToken } = await import("../src/lib/auth/home-preview");
+    const { MAX_HTML_BYTES: CLIP } = await import("../src/lib/email/trade-desk/lint");
+    const tok = emailReaderToken("8ed8dbcc-2e21-4132-af4d-accac85bf1fc", snap.user.username, now.getTime(), "eval-key")!;
+    const wr = composeWelcomeFromLeagues({
+      username: snap.user.username, displayName: snap.user.display_name, tier: "pro", appUrl: "https://www.dynastygeneral.app",
+      unsubscribeUrl: "https://www.dynastygeneral.app/u", mailingAddress: "1 Sample Street, Chicago, IL", leagues: built.leagues,
+      resultsWeek: built.resultsWeek, season: ns.season, seasonStartDate: ns.season_start_date, now, scouts, mapKey: KEY, readerToken: tok,
+    });
+    const appLinks = [...wr.html.matchAll(/href="(https:\/\/www\.dynastygeneral\.app\/(?!api\/)[^"]*)"/g)].map((m) => m[1]);
+    // Only /home and /leagues/* carry the token: the proxy strips it there and nowhere else (#996 review).
+    const isReaderPath = (h: string) => /^https:\/\/www\.dynastygeneral\.app\/(home(?=[?#]|$)|leagues\/)/.test(h);
+    const readerLinks = appLinks.filter(isReaderPath);
+    check("reader token on every /home and league link, lint clean, under the clip", readerLinks.length > 0 && readerLinks.every((h) => h.includes(`r=${encodeURIComponent(tok)}`)) && wr.lint.length === 0 && Buffer.byteLength(wr.html, "utf8") <= CLIP, `${readerLinks.length} links, ${wr.lint.join(" | ")}`);
+    check("no token on any other app link (/connect, the site root)", appLinks.filter((h) => !isReaderPath(h)).every((h) => !/[?&;]r=/.test(h)), appLinks.filter((h) => !isReaderPath(h) && /r=/.test(h)).join(" "));
+  }
   // A league with no read and no tile is named, not dropped (incident #841: "league not named: Last Man Standing" blocked a send).
   {
     const oneSeason = built.leagues.find((l) => l.kind !== "dynasty" && l.kind !== "keeper");
@@ -105,8 +123,10 @@ async function main() {
 
     // 2. Research: each finding fits this team (design-qa on #838), true of its roster, cited.
     const scout = scouts.get(r.leagueId) ?? null;
-    const sellNames = new Set((scout?.offseason?.sells ?? []).map((x) => x.name));
-    const sellPos = new Set((scout?.offseason?.sells ?? []).map((x) => x.pos));
+    // The plan's one sell list (planSells, #995); the scout's age drops are the Age watch beside it.
+    const sells = planSells(l.plan!);
+    const sellNames = new Set(sells.map((x) => x.name));
+    const sellPos = new Set([...sells.map((x) => x.position), ...(scout?.offseason?.sells ?? []).map((x) => x.pos)]);
     check(`${r.leagueName}: at most two findings`, r.research.length <= 2);
     for (const rc of r.research) {
       const src = WELCOME_RESEARCH[rc.id];
@@ -116,7 +136,7 @@ async function main() {
         const n = rc.players.filter((p) => p.past).length;
         if (n) {
           check(`${r.leagueName}: the count is the strip's`, rc.mine.startsWith(`${n} of your top ${rc.players.length}`), rc.mine);
-          check(`${r.leagueName}: a past-peak study sits on a team selling at that position`, sellPos.has(rc.pos), rc.pos);
+          check(`${r.leagueName}: a past-peak study sits on a position the move names`, sellPos.has(rc.pos), rc.pos);
         }
       } else {
         const best = [...l.plan!.nextFirsts].sort((a, b) => a.slot.lo - b.slot.lo)[0];
@@ -124,12 +144,12 @@ async function main() {
         check(`${r.leagueName}: round rates say they are not a pick forecast (claims-steward)`, /not a forecast for that pick/.test(rc.mine) && WELCOME_RESEARCH.wr_round.rows.every((x) => x.label.startsWith("NFL round")));
       }
     }
-    // 3. The move never sells below the brief's value bar (design-qa on #838, Dynasty Disasters).
+    // 3. The move sells only from the plan's list, floored at the league's cheapest pick (#988, #995).
     if (r.move && /\b(Sell|Shop)\b/.test(r.move.text) && !/^Pick a direction/.test(r.move.text)) {
       const named = [...r.move.text.matchAll(/(?:sell|Sell) ([A-Z][^(,.]+?) \(/g)].map((m) => m[1].trim());
-      check(`${r.leagueName}: every sold player is on the scout's sell list`, named.length > 0 && named.every((n) => sellNames.has(n)), named.join(", "));
+      check(`${r.leagueName}: every sold player is on the plan's sell list`, named.length > 0 && named.every((n) => sellNames.has(n)), named.join(", "));
     }
-    if (!scout?.offseason?.sells.length && r.move) check(`${r.leagueName}: no sell when nothing clears the bar`, !/\b(Sell|Shop) /.test(r.move.text.replace(/sell it for a starter/, "")), r.move.text);
+    if (!sells.length && r.move) check(`${r.leagueName}: no sell when the plan sells nobody`, !/\b(Sell|Shop) /.test(r.move.text.replace(/sell it for a starter/, "")), r.move.text);
     // 4. The week: a bye or a finished season is said, not dropped.
     const st = l.playoff?.status.kind;
     if (st === "bye") check(`${r.leagueName}: bye is printed`, /This week: on a bye/.test(w.text), r.weekNote ?? "");

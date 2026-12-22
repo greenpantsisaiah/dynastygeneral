@@ -3,9 +3,11 @@
  * "Win your offseason" landing at /offseason; Isaiah 2026-12-14). Dynasty and
  * keeper leagues only: redraft rosters reset, so there is no offseason move.
  *
- * Two halves, each a fact the engine already computes, never a new judgment:
- *   - Sell before August: the veterans on your roster with the largest
- *     age-curve value drop by August (offseasonDrops in
+ * Each part is a fact the engine already computes, never a new judgment:
+ *   - The move: who your plan sells (planSells, the brief's and the league
+ *     page's one sell list, #995), or that it sells nobody.
+ *   - Age watch (a fact, never a sell instruction): the veterans on your
+ *     roster with the largest age-curve value drop by August (offseasonDrops in
  *     email/trade-desk/eliminated.ts, the same names the Tuesday brief and
  *     /home print for an eliminated team), each with the two opponents not on
  *     a selling plan whose room at his position ranks lowest (classifyLeagueBuilds
@@ -31,6 +33,8 @@
 import { BUILD_POSITIONS, type BuildPos, type RoomLevel, type TeamBuild } from "@/lib/strategy/build/bands";
 import type { PostureCategory } from "@/lib/strategy/posture/types";
 import { ordinal, planName } from "@/lib/strategy/posture/plan";
+import { noSaleReason, type PlanPlayer } from "@/lib/strategy/posture/plan-read";
+import { joinList } from "@/lib/voice/count-noun";
 import { sellerVeteran, type ScoutRoster } from "./angles";
 import { draftSlotBasisFor, maxPointsWords, ownedPicksWithOrigin, projectedDraftSlots, slotLabel, type DraftSlotBasis, type ProjectedSlot } from "@/lib/players/future-picks";
 import type { TradedPick } from "@/lib/sleeper/draft-state";
@@ -129,6 +133,8 @@ export interface DraftTop {
 }
 
 export interface OffseasonRead {
+  /** Your plan's sale or hold (planSells); null without a plan (the landing sample). */
+  move: { sells: PlanPlayer[]; text: string } | null;
   /** "while trades are open" or "when trades reopen (about Mon Jan 4)". */
   when: string;
   sells: OffseasonSell[];
@@ -256,6 +262,12 @@ export function shortAt(pos: BuildPos, opponents: OffseasonTeam[], totalTeams: n
     });
 }
 
+/** "Most short at RB: Hurricane Allen, 8th of 12; Whinos Rhinos, 7th.": the buyers line under a sale (scout card and welcome). Null with no team to name. */
+export function buyersLine(pos: BuildPos, buyers: OffseasonSell["short"], totalTeams: number): string | null {
+  if (!buyers.length) return null;
+  return `Most short at ${pos}: ${buyers.map((s, i) => `${s.label}, ${ordinal(s.rank)}${i === 0 ? ` of ${totalTeams}` : ""}`).join("; ")}.`;
+}
+
 export function offseasonRead(args: {
   kind: "dynasty" | "keeper" | "redraft" | "best_ball";
   trade: { open: true } | { open: false; reopens: string | null };
@@ -267,6 +279,10 @@ export function offseasonRead(args: {
   minLost: number;
   /** draftTop(...) for this league, computed by the caller (it needs records and traded picks). */
   draft?: DraftTop | null;
+  /** Who your plan sells (planSells), best value first; null or absent when the plan did not load. */
+  planSells?: PlanPlayer[] | null;
+  /** The floor the sell list was cut at (leaguePickFloor), null when picks were unpriced. */
+  pickFloor?: number | null;
 }): OffseasonRead | null {
   if (args.kind !== "dynasty" && args.kind !== "keeper") return null;
   const when = offseasonWhen(args.trade);
@@ -282,11 +298,29 @@ export function offseasonRead(args: {
       short: pos ? shortAt(pos, args.opponents, args.totalTeams) : [],
     };
   });
+  const planSelling = args.planSells ?? null;
+  // The plan's move first, in the brief's words ("Then sell Jordan Mason (27) for picks"), then the age facts under it.
+  let move: OffseasonRead["move"] = null;
+  if (planSelling && args.me.plan) {
+    const lead = planSelling[0];
+    const pos = lead ? asPos(lead.position) : null;
+    // Teams short at his position print once: under the age watch when it already lists that position.
+    const buyers = pos && !sells.some((x) => x.pos === pos) ? buyersLine(pos, shortAt(pos, args.opponents, args.totalTeams), args.totalTeams) : null;
+    move = {
+      sells: planSelling,
+      text: lead
+        ? `Sell ${joinList(planSelling.map((p) => (p.age != null ? `${p.name} (${p.age})` : p.name)))} ${args.pickFloor != null ? `for picks ${when}.` : `${when}. Pick prices did not load, so this list is not checked against your cheapest pick.`}${buyers ? ` ${buyers}` : ""}`
+        : `Hold. ${noSaleReason(args.me.plan, args.pickFloor != null)}`,
+    };
+  }
   // With trades open (the NFL postseason) there is nothing to "check again" for: say what the age
   // curve shows and stop, the offseason brief's wording (offseasonLeagueRead; design-qa on #907).
   const hold = sells.length
     ? null
-    : args.trade.open
+    : planSelling?.length
+      ? // The plan's sale is the move: an age read with nothing to report never says hold beside it (#995).
+        `No veteran on your roster is set to lose ${args.minLost} or more value points (of 100) by August.`
+      : args.trade.open
       ? `No veteran on your roster is set to lose ${args.minLost} or more value points (of 100) by August, so age gives you no reason to sell this offseason.`
       : `No veteran on your roster is set to lose ${args.minLost} or more value points (of 100) by August, so hold the core and check again ${when}.`;
 
@@ -323,11 +357,13 @@ export function offseasonRead(args: {
     .map(({ value: _value, ...b }) => b);
 
   // design-qa on #659: a shared line prints once per group, never under every player.
+  // A plan that holds names no buyers for the players it holds (design-qa on #1011).
+  const holding = !!move && move.sells.length === 0;
   const sellGroups: OffseasonSellGroup[] = [];
   for (const x of sells) {
     const g = sellGroups.find((y) => y.pos === x.pos);
     if (g) g.sells.push(x);
-    else sellGroups.push({ pos: x.pos, sells: [x], short: x.short.length ? `Most short at ${x.pos}: ${x.short.map((t) => t.text).join("; ")}.` : null });
+    else sellGroups.push({ pos: x.pos, sells: [x], short: x.short.length && !holding ? `Most short at ${x.pos}: ${x.short.map((t) => t.text).join("; ")}.` : null });
   }
   const buyGroups: OffseasonBuyGroup[] = [];
   for (const b of buys) {
@@ -341,5 +377,5 @@ export function offseasonRead(args: {
   const buyWhy = buyHalf
     ? `${myPlan ? `Your plan reads ${planName(myPlan)}, so a veteran can still help. ` : ""}Each is a selling team's most valuable player past his peak years, in a room where you are Middle or Light.`
     : null;
-  return { when, sells, hold, buys, sellGroups, buyGroups, buyWhy, buyHalf, draft: args.draft ?? null };
+  return { move, when, sells, hold, buys, sellGroups, buyGroups, buyWhy, buyHalf, draft: args.draft ?? null };
 }

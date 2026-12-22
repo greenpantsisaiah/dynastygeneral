@@ -10,7 +10,7 @@
  * both off (reads exactly as before); a copy with both on must open the trade window and run the
  * waiver check.
  */
-import { loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
+import { loadOr39Snapshot } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
 import { tradeWindow, tradesOffLabel } from "../src/lib/strategy/verdict/trade-window";
 import { tradeClosedGuard } from "../src/lib/coach/trade-closed";
@@ -67,7 +67,7 @@ async function main() {
   check("tradesOffLabel is the one builder", tradesOffLabel(bbOff) === OLD);
 
   console.log("\n3. The brief on the real-league snapshot");
-  const snap = loadRealLeagueSnapshot("izzydabomb", { allowStale: true });
+  const snap = loadOr39Snapshot(); // names Imaginary Football in the title race; it lost its round-1 game by Dec 21
   const ns = snap.nfl_state as { season: string; week: number; season_type: string };
   const now = new Date(snap.captured_at);
   const log = console.log;

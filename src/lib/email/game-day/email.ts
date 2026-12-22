@@ -10,7 +10,7 @@ import { bannedCopy, exemptNames, visibleText, withoutNames } from "@/lib/email/
 import { esc } from "@/lib/email/trade-desk/render";
 import { tagEmailLinks } from "@/lib/email/link-source";
 import { nothingToSet, type LineupPanel } from "./lineup";
-import { collectMoves, gameDaySubject, heroSubLine, panelHeadline, swingLeague, tidy } from "./panel";
+import { collectMoves, gameDaySubject, heroSubLine, lintLineupStatus, panelHeadline, swingLeague, tidy } from "./panel";
 import { checkGroups } from "./moves";
 import { movesSummary, renderMovesHtml, renderMovesText, type MovesArgs, type TradeState } from "./moves";
 import type { WaiverClaim } from "@/lib/email/trade-desk/waivers";
@@ -186,6 +186,7 @@ ${hero}${panel}${ask}
   const lint = p.leagues.length === 0 ? [nothingToSet(p) ? "no league has a lineup to set this week; the send skips this user" : "no lineup was read, so there is nothing true to send"] : [];
   lint.push(...lintLineupLinks(html, p.leagues));
   lint.push(...lintCalendarLinks(html, new Date()));
+  lint.push(...lintLineupStatus(`${subject}\n${text}`, p.leagues));
   lint.push(...lintGameDay({ html, text, subject, unsubscribeUrl: args.unsubscribeUrl, mailingAddress: args.mailingAddress, userNames: [args.ownerName, ...(args.userNames ?? [])] }));
   if (args.preview && lint.length) {
     html = html.replace(/<body([^>]*)>/, `<body$1><div style="background-color:#FBE8E3;color:#AE3823;font:13px/1.5 sans-serif;padding:12px 16px;">Preview only. The content lint would block this broadcast:<br>${lint.map(esc).join("<br>")}</div>`);

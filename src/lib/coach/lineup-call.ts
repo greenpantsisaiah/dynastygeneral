@@ -15,6 +15,7 @@ import { ctWhen } from "@/lib/email/game-day/lineup";
 import { actionVerb, blindSpotLine, closeCallShort, closeCallWhy, ifOutClause, isCoinFlip, lineupMoves, pendingChecks, projectionSwapReason, rowLine, slotName } from "@/lib/email/game-day/panel";
 import { expectedPts } from "@/lib/email/game-day/lineup";
 import { bareSurname } from "@/lib/players/short-name";
+import { rankPhrase, type DefenseRead } from "@/lib/email/game-day/matchup";
 
 export interface CoachLineupCall {
   week: number;
@@ -65,7 +66,19 @@ export interface CoachLineupCall {
    * move from these, never from Sleeper's projection alone (Isaiah 2026-12-19, Nabers over Allgeier).
    */
   swaps: Array<{ slot: string; start: string; sit: string; start_expected: number | null; sit_expected: number | null; start_sleeper: number | null; sit_sleeper: number | null; chance: number; basis: "projection" | "rate"; why: string | null; blind_spot: string | null }>;
+  /**
+   * Starters facing one of the three stingiest defenses at their position (league scoring, this season), the
+   * same reads the Game Day email prints (#219). `allowed` is the rank phrase ("the 2nd-fewest") of points allowed
+   * to his position; `alt` is the bench fit with a softer matchup when the engine named one.
+   */
+  matchups: Array<{ slot: string; starter: string; position: string | null; opponent: string | null; allowed: string; alt: { name: string; opponent: string | null; allowed: string | null } | null }>;
+  /** The kept starter with the softest matchup (the email's "Best matchup"), or null. */
+  best_matchup: { starter: string; position: string | null; opponent: string | null; allowed: string } | null;
+  /** Sleeper auto-sub is on in this league (`readAutoSubPolicy`): a late Questionable starter can be swapped automatically. */
+  auto_sub: boolean;
 }
+
+const defenseLine = (d: DefenseRead) => `${rankPhrase(d)} points allowed to the position in this league`;
 
 /**
  * What a lineup points-a-game number counts. The inflection card's "Averaging
@@ -119,6 +132,12 @@ export function coachLineupCall(l: LeagueLineup, week: number): CoachLineupCall 
         blind_spot: blindSpotLine(s) || null,
       };
     }),
+    matchups: l.matchups.map((m) => ({
+      slot: slotName(m.slot), starter: m.starter.name, position: m.starter.pos, opponent: m.starter.kickoff?.opponent ?? null, allowed: defenseLine(m.def),
+      alt: m.alt ? { name: m.alt.name, opponent: m.alt.kickoff?.opponent ?? null, allowed: m.altDef ? defenseLine(m.altDef) : null } : null,
+    })),
+    best_matchup: l.bestMatchup ? { starter: l.bestMatchup.starter.name, position: l.bestMatchup.starter.pos, opponent: l.bestMatchup.starter.kickoff?.opponent ?? null, allowed: defenseLine(l.bestMatchup.def) } : null,
+    auto_sub: !!l.autoSub,
   };
 }
 
@@ -231,3 +250,38 @@ export function unreadLineupClaim(reply: string, unread: boolean): boolean {
 }
 
 export const UNREAD_LINEUP_CORRECTION = "\n\nCorrection: I could not read your Sleeper lineup this turn, so I cannot say who is starting or that it is set. Open the league's lineup page for the current call.";
+
+/**
+ * Post-model matchup check (#219): a reply that calls a starter's matchup soft when the packet lists him against a
+ * bottom-3 defense (or tough when he is the best matchup), or that benches a Questionable starter "in case he sits"
+ * in a league that auto-subs without saying so. The route appends `detail` and logs `[coach:lineup-matchup]`.
+ */
+export function findMatchupContradictions(reply: string, call: CoachLineupCall | null): Array<{ name: string; detail: string }> {
+  if (!call) return [];
+  const out: Array<{ name: string; detail: string }> = [];
+  const sentences = reply.split(/(?<=[.!?])(?<!\b(?:Jr|Sr|St|vs)\.)\s+|\n+/);
+  // A name ending in "Sr." or "Jr." has no word boundary after its period, and its period ends no sentence.
+  const named = (n: string) => new RegExp(`\\b(${reEsc(n)}|${reEsc(bareSurname(n, { suffix: false }))})(?!\\w)`);
+  const SOFT = /\b(soft|easy|favorable|favourable|great|good|plus|juicy|smash) (?:matchup|spot|draw)\b|\bsmash spot\b/i;
+  const TOUGH = /\b(tough|hard|brutal|bad|difficult|rough|ugly) (?:matchup|spot|draw)\b/i;
+  // "not a great matchup" agrees with a tough read, so a negated word never counts.
+  const NEGATED = /\b(?:not|isn'?t|no|hardly) (?:a |an |the )?(?:soft|easy|favorable|favourable|great|good|plus|tough|hard|brutal|bad)\b/i;
+  for (const m of call.matchups) {
+    if (sentences.some((t) => named(m.starter).test(t) && SOFT.test(t) && !TOUGH.test(t) && !NEGATED.test(t))) {
+      out.push({ name: m.starter, detail: `${m.starter}'s matchup is a tough one: ${m.opponent ?? "his opponent"} has allowed ${m.allowed}.` });
+    }
+  }
+  const b = call.best_matchup;
+  if (b && sentences.some((t) => named(b.starter).test(t) && TOUGH.test(t) && !SOFT.test(t) && !NEGATED.test(t))) {
+    out.push({ name: b.starter, detail: `${b.starter} has the best matchup in this lineup: ${b.opponent ?? "his opponent"} has allowed ${b.allowed}.` });
+  }
+  if (call.auto_sub && !/auto-?sub/i.test(reply)) {
+    const questionable = call.starters.filter((s) => s.name && /questionable|doubtful/i.test(s.injury_status ?? ""));
+    for (const q of questionable) {
+      if (sentences.some((t) => named(q.name!).test(t) && /\b(bench|sit|pivot off|swap (?:him )?out)\b/i.test(t) && /\bin case\b|\bif he (?:sits|doesn'?t play|is inactive|can'?t go)\b|\bjust to be safe\b/i.test(t))) {
+        out.push({ name: q.name!, detail: `Auto-subs are on here, so Sleeper can swap in a bench player if ${q.name} is ruled inactive.` });
+      }
+    }
+  }
+  return out;
+}

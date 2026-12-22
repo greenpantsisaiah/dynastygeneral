@@ -23,9 +23,9 @@ function check(name: string, ok: boolean, detail?: unknown) {
 }
 
 const DAY: Record<string, number> = { Thu: 0, Fri: 1, Sat: 2, Sun: 3, Mon: 4, Tue: 5, Wed: 6 };
-/** Minutes from Thursday midnight CT for every "by <Day> h:mm AM|PM CT" in a string, in order. */
+/** Minutes from Thursday midnight CT for every move's "by <Day> h:mm AM|PM CT" in a string, in order. "If X is ruled out by Sun 10:30 AM CT" is when to look, not a move, and the verdict prints it after the moves. */
 function clocks(t: string): number[] {
-  return [...t.matchAll(/by (Thu|Fri|Sat|Sun|Mon|Tue|Wed) (\d{1,2}):(\d{2}) (AM|PM) CT/g)].map((m) => {
+  return [...t.matchAll(/(?<!ruled out )by (Thu|Fri|Sat|Sun|Mon|Tue|Wed) (\d{1,2}):(\d{2}) (AM|PM) CT/g)].map((m) => {
     const h = (Number(m[2]) % 12) + (m[4] === "PM" ? 12 : 0);
     return DAY[m[1]] * 1440 + h * 60 + Number(m[3]);
   });
@@ -46,13 +46,13 @@ async function main() {
   const pl = (name: string, at: Date) => ({ id: name, name, pos: "WR", team: "X", injury: null, offRoster: null, kickoff: { at, opponent: "Y" }, bye: false, locked: false, ppg: null });
   const l = {
     leagueId: "dd", leagueName: "Dynasty Disasters", asOf, rosterNames: ["Adonai Mitchell", "DeMario Douglas", "Brenton Strange", "Mike Washington Jr."],
-    fixes: [{ kind: "out", slot: "WR", starter: pl("DeMario Douglas", late), replacement: pl("Adonai Mitchell", late), lock: late }],
+    fixes: [{ kind: "cant_play", slot: "WR", starter: { ...pl("DeMario Douglas", late), injury: "Out" }, replacement: pl("Adonai Mitchell", late), lock: late }],
     swaps: [{ bench: pl("Brenton Strange", noon), starter: pl("Mike Washington Jr.", noon), lock: noon, slot: "FLEX" }],
     matchups: [], closeCalls: [], benchAtSend: [],
   } as unknown as LL;
   const moves = P.lineupMoves(l);
   check("the noon swap is the first move", /^start Brenton Strange over Mike Washington Jr\. by Sun 12:00 PM CT$/.test(moves[0] ?? ""), moves);
-  check("the 3:05 PM fix is the second move", /^start Adonai Mitchell for DeMario Douglas by Sun 3:05 PM CT$/.test(moves[1] ?? ""), moves);
+  check("the 3:05 PM fix is the second move", /^start Adonai Mitchell for DeMario Douglas \(out\) by Sun 3:05 PM CT$/.test(moves[1] ?? ""), moves);
   const verdict = P.lineupVerdict(l);
   check("the verdict names the noon move first and 'Then' the 3:05 PM one", sorted(clocks(verdict)) && clocks(verdict).length === 2, verdict);
   const row = P.rowLine(l);

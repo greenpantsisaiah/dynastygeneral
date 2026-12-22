@@ -22,7 +22,7 @@
  *
  *   npx tsx --tsconfig tsconfig.json evals/claim-timing.test.ts
  */
-import { loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
+import { loadPlayoffWeekSnapshot } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
 
 let passed = 0;
@@ -83,7 +83,7 @@ async function unit() {
 
 async function realLeagues() {
   const log = console.log;
-  const snap = loadRealLeagueSnapshot("izzydabomb");
+  const snap = loadPlayoffWeekSnapshot(); // the clocks above are that week's
   const ns = snap.nfl_state as { season: string; week: number; season_type: string };
   const { claimTiming, claimActionChip, waiverRuns } = await import("../src/lib/email/trade-desk/waivers");
   console.log("\n2. Every real league's waiver settings, read on Thursday");

@@ -173,6 +173,7 @@ async function tuesdayAfterRoundOne() {
     });
   const b = brief();
   check("the brief reads week 15 as final", resultsWeek === 15, resultsWeek);
+  check("a brief that points to Saturday says Thursday and Friday starters lock first (week 16 has games on Thu Dec 24 and Fri Dec 25)", b.text.includes("Saturday's game-day email sets the lineups. A starter who plays before Saturday locks at kickoff, so check those on the home page first."), b.text.match(/.*game-day email sets the lineups.*/)?.[0]);
   check("the subject leads with round 2, naming 777.", /^Week 16 playoffs: round 2 in .*777\./.test(b.subject), b.subject);
   check("the table counts playoff and consolation games apart", b.text.includes("1-1 in playoff games and 0-4 in consolation games last week."), b.text.match(/.*last week\..*/)?.[0]);
   check("nothing calls the six games playoff games", !/1-5 in (your )?playoff games/.test(`${b.subject}\n${b.text}\n${b.html}`));

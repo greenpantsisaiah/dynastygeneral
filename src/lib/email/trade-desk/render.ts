@@ -37,6 +37,7 @@ import { claimActionChip, type ClaimHold, type WaiverClaim } from "./waivers";
 import { type PlansEntry, type PlansSection, type SeasonEntry } from "./plans";
 import { BUILDS_KICKER } from "./builds";
 import { signedMapQuery } from "@/lib/strategy/build/map-image";
+import { isFinished } from "@/lib/strategy/posture/season-plan";
 import { planName } from "@/lib/strategy/posture/plan";
 import { acrossLeagues, countNoun, joinList } from "@/lib/voice/count-noun";
 import { LIVE_PLAYOFF_TIER, playoffGameLeads, rankLead, stakesTier } from "@/lib/decisions/lead-stakes";
@@ -355,7 +356,7 @@ export function heroSub(m: TradeDeskModel): string {
   }
   if (po.length) {
     const games = m.leagues.filter(hasGameDayRead).length;
-    const sunday = games ? `${GAME_DAY_WEEKDAY}'s game-day email sets the lineups.` : `No league has a lineup to set in Week ${m.aheadWeek}, so there is no game-day email this ${GAME_DAY_WEEKDAY}.`;
+    const sunday = games ? `${GAME_DAY_WEEKDAY}'s game-day email sets the lineups. A starter who plays before ${GAME_DAY_WEEKDAY} locks at kickoff, so check those on the home page first.` : `No league has a lineup to set in Week ${m.aheadWeek}, so there is no game-day email this ${GAME_DAY_WEEKDAY}.`;
     parts.push(`${endSentence(`Week ${m.aheadWeek} is a playoff week ${po.length === n ? inAllOf(m.leagues, "league") : `in ${po.length} of your ${plural(n, "league")}`}`)}${po.some((l) => kindOf(l) === "alive" || kindOf(l) === "consolation") ? " The table shows each bracket game." : ""} ${sunday}`);
   }
   if (closed > 0) parts.push(closed === n ? (n === 1 ? endSentence(`${m.leagues[0].leagueName} is past the trade deadline or best ball`) : `All ${n} leagues are past the trade deadline or best ball.`) : `${closed} of your ${plural(n, "league")} ${closed === 1 ? "is" : "are"} past the trade deadline or best ball.`);
@@ -832,7 +833,7 @@ export const GRADE: Record<CallGrade, { label: string; tone: Tone }> = {
 export function callsHeadline(m: TradeDeskModel): string {
   const cs = checkedCalls(m);
   // Game day sends on GAME_DAY_CRON's day (Saturday since 2026-12-05); the day before is only the Hold notice (design-qa #317).
-  if (cs.length === 0) return `Week ${m.resultsWeek} had no game-day calls to grade. Grading starts with ${GAME_DAY_WEEKDAY}'s game-day email${m.nextGameDay ? ` (${m.nextGameDay})` : ""} and shows here the Tuesday after.`;
+  if (cs.length === 0) return `Week ${m.resultsWeek} had no game-day calls to grade. The next ones come with ${GAME_DAY_WEEKDAY}'s game-day email${m.nextGameDay ? ` (${m.nextGameDay})` : ""} and are graded here the Tuesday after.`;
   // A stale call (a move you had already made when the email went out) is Wrong with no credit, but it
   // was never a real call: the headline counts real calls and names the stale ones apart (design-qa #391).
   const stale = cs.filter((c) => c.grade === "stale").length;
@@ -1113,7 +1114,7 @@ function seasonEntryHtml(e: SeasonEntry, m: TradeDeskModel, appUrl: string, show
   const href = `${leagueHref(appUrl, m, e.leagueId)}#plan`;
   const chipHtml = `<span style="display:inline-block;padding:2px 8px;border-radius:10px;background-color:${PLAN_PURPLE};font:700 11px ${SANS};color:#fff;">${esc(c.name)}</span>`;
   // A finished season has no read to give: one line, the way a Middle row is (design-qa on #739).
-  if (c.name === "Season over" || c.name === "Champion") {
+  if (isFinished(c.name)) {
     return `<div style="padding:10px 0;border-top:1px solid ${C.rule};font:13px/1.45 ${SANS};color:${C.ink2};"><a href="${esc(href)}" style="font-weight:600;color:${PLAN_PURPLE};">${esc(e.leagueName)}</a> ${chipHtml} ${esc([c.standing, c.move.text.replace(/^Hold: /, "").replace(/^./, (x) => x.toUpperCase())].filter(Boolean).join(" "))}</div>`;
   }
   return `<div style="padding:14px 0;border-top:1px solid ${C.rule};"><span style="font:700 11px ${SANS};letter-spacing:.04em;text-transform:uppercase;color:${C.ink};">${esc(e.leagueName)} <span style="font-weight:400;color:${C.mute};">· ${esc(KIND_LABEL[e.kind])}</span></span>
@@ -1127,7 +1128,7 @@ ${c.rooms ? `<div style="margin-top:4px;font:13px/1.45 ${SANS};color:${C.ink2};"
 function seasonEntryText(e: SeasonEntry, m: TradeDeskModel, appUrl: string, showMeans = true): string[] {
   const c = { ...e.card, standing: seasonStanding(m.plans!, e.card) };
   // A finished season: no read to give, the same short card as the HTML.
-  if (c.name === "Season over" || c.name === "Champion") showMeans = false;
+  if (isFinished(c.name)) showMeans = false;
   return [`${e.leagueName} (${KIND_LABEL[e.kind].toLowerCase()}): ${c.name}`, ...(c.standing ? [c.standing] : []), ...(showMeans ? [c.means] : []), ...(c.rooms ? [c.rooms] : []), c.move.text, `Plan for ${e.leagueName.trim()} at ${leagueHref(appUrl, m, e.leagueId)}#plan`, ""];
 }
 /** A shortened email: one line per one-season plan, the plan name and the move, linked to the league's plan. */

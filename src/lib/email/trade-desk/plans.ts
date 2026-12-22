@@ -7,6 +7,7 @@
  */
 
 import { playoffPath } from "@/lib/strategy/verdict/playoff-path";
+import { hasStarted, type GameClock } from "@/lib/decisions/game-clock";
 import { BUILD_DOTS } from "@/lib/strategy/build/geometry";
 import { buildPlanCard, otherPlansRead, planLine, ranksLine, type OtherPlansRead, type PlanCard, type PlanClock } from "@/lib/strategy/posture/plan-card";
 import { PLAN_NAME, PLAN_ORDER, isBuildPlan, mapPlacement, ordinal, planMap, planName, type PlanMapCell } from "@/lib/strategy/posture/plan";
@@ -48,7 +49,7 @@ export interface PlansSection {
   entries: PlansEntry[];
   /** Middle teams: no plan to be on or off, so one line each. */
   /** `slots` is the plan's projected-slot line, dropped when the email is shortened to fit. */
-  middles: Array<{ leagueName: string; kind: LeagueKind; line: string; slots: string | null }>;
+  middles: Array<{ leagueId: string; leagueName: string; kind: LeagueKind; line: string; slots: string | null }>;
   /**
    * One-season leagues (redraft, best ball): this season's plan for each
    * (season-plan.ts). They replaced "is a one-season league, so there is no
@@ -117,7 +118,7 @@ export function planCardFor(
   sale: PlanClock["sale"],
   named: boolean,
   /** The send or page time (the next brief and whether trades lock first), and this week's claim in this league. */
-  opts: { now?: Date | null; claim?: string | null } = {},
+  opts: { now?: Date | null; claim?: string | null; /** This league's game against the clock (`gameClockFor`), on a page read during the games. */ clock?: GameClock | null } = {},
 ): PlanCard {
   const v = l.verdict;
   const tw = l.tradeWindow ?? null;
@@ -140,7 +141,8 @@ export function planCardFor(
     playoffPct: v?.odds.playoff_pct ?? null,
     inBracket: !!l.playoff,
     noGame: l.playoff?.status.kind === "bye" ? { kind: "bye", next: l.playoff.status.next ?? null } : l.playoff?.status.kind === "champion" ? { kind: "champion" } : null,
-    pathLine: playoffPath(l.playoff, { numbers: !named })?.line ?? null,
+    pathLine: playoffPath(l.playoff, { numbers: !named, clock: opts.clock })?.line ?? null,
+    gameStarted: hasStarted(opts.clock),
     sale,
   });
 }
@@ -188,7 +190,7 @@ export function buildPlansSection(args: {
     const card = planCardFor(l, plan, args.seasonStartDate, tradeCard ? { player: tradeCard.lead.player.name, buyer: tradeCard.buyer.label } : null, true, { now: args.now, claim });
     if (plan.category === "balanced") {
       // A Middle row still ends in the move or hold the page prints (design-qa #438, AI1).
-      middles.push({ leagueName: l.leagueName, kind: l.kind, line: `${plan.name}: ${plan.valueRank != null ? ordinal(plan.valueRank) : "unranked"} of ${plan.totalTeams} in roster value, ${plan.futureRank != null ? ordinal(plan.futureRank) : "unranked"} in picks. ${card.move.text}`, slots: card.pickSlots });
+      middles.push({ leagueId: l.leagueId, leagueName: l.leagueName, kind: l.kind, line: `${plan.name}: ${plan.valueRank != null ? ordinal(plan.valueRank) : "unranked"} of ${plan.totalTeams} in roster value, ${plan.futureRank != null ? ordinal(plan.futureRank) : "unranked"} in picks. ${card.move.text}`, slots: card.pickSlots });
       continue;
     }
     entries.push({ leagueId: l.leagueId, leagueName: l.leagueName, kind: l.kind, dot: dotOf.get(l.leagueId)!, plan, card });

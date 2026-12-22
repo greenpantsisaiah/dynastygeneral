@@ -56,7 +56,7 @@ Brier score on probabilistic outputs (breakout odds, hit-rate ranges, decision c
 
 ### 1.7 Performance metrics
 
-The v1 backtest has run. Results live in **section 9.7** (not section 12; the "§12" pointer in VALIDATION_PLAN.md and LEGAL_GUARDRAILS.md predates the results landing in 9.7). Honest one-line read: Dynasty General v1 wins on AVERAGE across 2022-2024 (Spearman 0.421 vs KTC 0.346, FantasyPros ECR 0.365), but the win is a cross-position lift driven by bullish elite-QB calls and the 2024 injury-collapse year; WITHIN-position DG loses to FantasyPros on QB and RB, the average win is fragile (dataset-dependent on a few QB bets), and the 8% stretch bar is NOT met. See 9.7 for the full table, per-year picture, and known weaknesses. Section 9 specifies the validation framework. NOTE: the live board's value scale is market-dominant (FantasyCalc prior at weight 0.55) by design, because no per-position ranking signal has yet beaten the market (Phase B, `negative-results.md`); the 9.7 average-win result is a cross-position backtest metric, not a claim that each surfaced value beats the market.
+The v1 backtest has run. Results live in **section 9.7** (not section 12; the "§12" pointer in VALIDATION_PLAN.md and LEGAL_GUARDRAILS.md predates the results landing in 9.7). One-line read: Dynasty General v1 averages higher across 2022-2024 (Spearman 0.421 vs KTC 0.346, FantasyPros ECR 0.365), inside a 95% margin of about ±0.13, so it is not an established win; the gap is a cross-position lift driven by bullish elite-QB calls and the 2024 injury-collapse year; WITHIN-position DG loses to FantasyPros on QB and RB, the average win is fragile (dataset-dependent on a few QB bets), and the 8% stretch bar is NOT met. See 9.7 for the full table, per-year picture, and known weaknesses. Section 9 specifies the validation framework. NOTE: the live board's value scale is market-dominant (FantasyCalc prior at weight 0.55) by design, because no per-position ranking signal has yet beaten the market (Phase B, `negative-results.md`); the 9.7 average-win result is a cross-position backtest metric, not a claim that each surfaced value beats the market.
 
 ## 2. Factors
 
@@ -585,23 +585,14 @@ DG loses to FP within-position on QB and RB consistently. WR is roughly tied. TE
 3. **Aging-skill cliff at 30+ not steep enough.** Tyreek Hill 31, Cooper Kupp 32, Mark Andrews 30 all DG-bullish in 2024, all actual rank > 50. The age curve at 30+ for skill positions is too gentle.
 4. **DG's win is fragile to QB-aggressive bets.** If we removed Mahomes/Kyler/Herbert from 2024 calculation, DG might not beat FP at all. Doubling down on QB signal extraction (mobility, supporting cast, OC system stability) is the highest-leverage v2 priority. NOT extending RB extraction further.
 
-**The honest framing for marketing (revised 2026-05-07):**
-
-"Dynasty General makes higher-conviction calls than consensus rankings. On average across 2022-2024, our calibrated bullish bets on elite QBs and certain young breakouts deliver +0.022 absolute Spearman lift over FantasyPros (5.5% relative). Per-year results are mixed: we dominated 2024 where consensus collapsed on injury-driven busts; we trailed FP on 2022 and 2023 long-horizon ranks. We're transparent about the tradeoff: aggressive calls have variance, and we have specific known weaknesses (post-injury RB elevation, rookie WR differentiation, aging-skill cliff calibration) that v2 will address."
+**Public wording:** claims register C-005 and C-096 only.
 
 **Sample sizes:**
 - 86-89 joined pairs per source for 2022 (3yr)
 - 62-72 joined pairs per source for 2023 (2yr)
 - 64-73 joined pairs per source for 2024 (1yr)
 
-Sample sizes this small place a ±0.05 to ±0.10 confidence interval on the reported Spearman values. The v1 average win is real; the year-over-year deltas (especially 2023 and 2024 where v1 vs v0 is +0.007) are inside the noise band.
-
-**Sample sizes:**
-- 86-89 joined pairs per source for 2022 (3yr)
-- 62-72 joined pairs per source for 2023 (2yr)
-- 64-73 joined pairs per source for 2024 (1yr)
-
-Sample sizes this small place a ±0.05 to ±0.10 confidence interval on the reported Spearman values. The v1 average win is real; the year-over-year deltas (especially 2023 and 2024 where v1 vs v0 is +0.007) are inside the noise band.
+Sample sizes this small put a 95% margin of ±0.17 to ±0.24 on one Spearman value and about ±0.13 on a three-year average (`spearmanMargin`, `src/lib/scoreboard/rows.ts`). The v1 lead over FantasyPros ECR (0.056) and over v0 (0.022) are both inside it, so neither is an established win.
 
 **Caveats:**
 

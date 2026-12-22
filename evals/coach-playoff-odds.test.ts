@@ -9,7 +9,7 @@
  *
  *   npx tsx --tsconfig tsconfig.json evals/coach-playoff-odds.test.ts
  */
-import { loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
+import { loadPlayoffWeekSnapshot, loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
 
 let passed = 0;
@@ -52,8 +52,10 @@ async function main() {
   check("an eliminated team prints no title chance", out4?.me.alive === false && out4.me.title_odds === null && out4.me.sentence === null);
   check("a declined sim is null", coachPlayoffOddsFrom({ ok: false, reason: "x" }, { myRosterId: 1, rosters }) === null);
 
-  console.log("\n2. Coach equals the brief on the real-league snapshot (week 15, brackets posted)");
-  const snap = loadRealLeagueSnapshot("izzydabomb", { allowStale: true });
+  // `--live` (its own run in scripts/run-evals.mjs) reads this week's capture; the default is the pinned round-1 week.
+  const live = process.argv.includes("--live");
+  const snap = live ? loadRealLeagueSnapshot("izzydabomb", { allowStale: true }) : loadPlayoffWeekSnapshot();
+  console.log(`\n2. Coach equals the brief on the real-league snapshot (${live ? "live" : "pinned"}, week ${(snap.nfl_state as { week: number }).week})`);
   const nfl = snap.nfl_state as { week: number; season: string; season_type: string };
   const restore = installSnapshotFetch(snap);
   const quiet = { warn: console.warn, error: console.error, log: console.log };
@@ -104,8 +106,9 @@ async function main() {
     check(`${l.leagueName}: same title rank as the brief`, p.me.title_rank === rank, `coach ${p.me.title_rank} vs brief ${rank}`);
   }
   restore();
-  check(`compared at least 3 leagues still in the title race (got ${compared})`, compared >= 3);
-  check(`covered a team with a game this week and a team on a bye (game ${withGame}, bye ${byes})`, withGame >= 1 && byes >= 1);
+  // Coverage is owed on the pinned week, which has both. A later week may have no bye, or nobody left in the race.
+  if (!live) check(`compared at least 3 leagues still in the title race (got ${compared})`, compared >= 3);
+  if (!live) check(`covered a team with a game this week and a team on a bye (game ${withGame}, bye ${byes})`, withGame >= 1 && byes >= 1);
 
   console.log("\n3. The prompt names the field");
   const { COACH_CONTRACT } = await import("../src/lib/coach/build-prompt");

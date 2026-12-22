@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { calcStanding, sortedStandings } from "@/lib/strategy/standings";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { cookies } from "next/headers";
 import { Suspense } from "react";
 import { TrackEvent } from "@/components/track-event";
 import { BuildingPage, LEAGUE_BUILD_STEPS } from "@/components/home/building-page";
@@ -156,6 +157,7 @@ import { PlanCardView } from "@/components/league/plan-card";
 import { SeasonPlanCardView } from "@/components/league/season-plan-card";
 import { buildSeasonPlan, isOneSeasonKind, seasonPlanHold } from "@/lib/strategy/posture/season-plan";
 import { rankedOutHolds } from "@/lib/email/trade-desk/model";
+import { gameClockFor } from "@/lib/decisions/game-clock";
 import { otherPlansForLeague, planCardFor, planDots } from "@/lib/email/trade-desk/plans";
 import { FuturePickCabinet } from "@/components/league/future-pick-cabinet";
 import { loadPostureSeason, type PostureSeason } from "@/lib/strategy/posture/season";
@@ -263,6 +265,7 @@ import type { ActivePathCommitment } from "@/lib/strategy/path-commitment/types"
 import { SamePathThreatsCard } from "@/components/league/same-path-threats";
 import { buildPathCompetition } from "@/lib/strategy/same-path-threats/build";
 import { recordPageView, signInHref } from "@/lib/growth/product-events";
+import { EMAIL_READER_COOKIE, readEmailReader } from "@/lib/auth/home-preview";
 import type { PathCompetition } from "@/lib/strategy/same-path-threats/build";
 import type {
   RankedArchetype,
@@ -358,6 +361,11 @@ async function LeagueHub({
   const authUser = await getOptionalUser().catch(() => null);
   // Activation and week-2 return (#365): fire-and-forget, never throws.
   if (authUser) recordPageView({ event: "league_view", userId: authUser.id, leagueId, src });
+  else {
+    // A welcome email link opened signed out (reader cookie set by src/proxy.ts): count it for that account.
+    const reader = readEmailReader((await cookies()).get(EMAIL_READER_COOKIE)?.value, Date.now());
+    if (reader) recordPageView({ event: "league_view", userId: reader.userId, leagueId, src });
+  }
   try {
     if (authUser) {
       const supabase = await createClient();
@@ -2331,9 +2339,11 @@ async function LeagueHub({
       ? { player: contendOrSell.candidates[0].player.name, buyer: weekCall.manager }
       : null;
   // Same clock and claim as the email: the next brief (or trades locking first) and this league's add.
+  // This league's game against the clock (#979): the season strip and both plan cards read this one value.
+  const gameClock = weekInputs ? gameClockFor(weekInputs, leagueId, new Date()) : null;
   const planCard =
     planLeague && planRead
-      ? planCardFor(planLeague, planRead, nflState?.season_start_date ?? null, planSale, false, { now: new Date(), claim: weekMoves?.claims[0]?.claim.add.name ?? null })
+      ? planCardFor(planLeague, planRead, nflState?.season_start_date ?? null, planSale, false, { now: new Date(), claim: weekMoves?.claims[0]?.claim.add.name ?? null, clock: gameClock })
       : null;
   // The keep-or-sell card reads the same call the plan card's sale test reads,
   // so the two cards never disagree on hold or sell (issue #564).
@@ -2352,6 +2362,7 @@ async function LeagueHub({
           // The "This week" block above already prints this hold as a card.
           holdShown: !!hold && !!weekMoves?.holds.some((h) => h.line === hold.line),
           now: new Date(),
+          clock: gameClock,
         });
       })()
     : null;
@@ -2698,6 +2709,7 @@ async function LeagueHub({
               totalTeams={totalRosters}
               verdict={contendOrSell}
               playoff={weekPlayoff !== undefined ? weekPlayoff : (weekInputs?.leagues.find((l) => l.leagueId === leagueId)?.playoff ?? null)}
+              clock={gameClock}
               planHref={planCard ? "#plan" : null}
               call={
                 weekCall?.kind === "league_call" && !weekHasLead
