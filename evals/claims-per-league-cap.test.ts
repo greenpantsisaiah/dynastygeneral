@@ -80,6 +80,8 @@ async function run(name: string, snap: RealLeagueSnapshot, projections: boolean)
     cut += await run("Latest capture", loadRealLeagueSnapshot("izzydabomb", { allowStale: true }), p);
   }
   console.log("");
+  const { seasonCount } = await import("../src/lib/email/trade-desk/plans");
+  check("the season plans headline counts read as English", seasonCount("Title run", 2) === "2 title runs" && seasonCount("Title run", 1) === "1 title run" && seasonCount("Bubble", 2) === "2 on the bubble" && seasonCount("Season over", 2) === "2 seasons over" && seasonCount("Out of the race", 1) === "1 out of the race");
   check("the captures hold claims the cap cut, so this test tests something", cut >= 2, cut);
   console.log(`\n${passed} passed, ${failed} failed`);
   if (failed) process.exit(1);

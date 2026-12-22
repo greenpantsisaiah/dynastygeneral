@@ -230,6 +230,14 @@ export function buildPlansSection(args: {
   };
 }
 
+/** "2 title runs", "1 on the bubble": a count of season plans, read as a sentence. */
+export function seasonCount(name: SeasonPlanCard["name"], n: number): string {
+  if (name === "Bubble") return `${n} on the bubble`;
+  if (name === "Out of the race") return `${n} out of the race`;
+  if (name === "Season over") return `${countNoun(n, "season")} over`;
+  return countNoun(n, name.toLowerCase());
+}
+
 /** The headline when every plan is a one-season plan: the league and its plan when there is one, counts otherwise. */
 export function seasonsHeadline(seasons: SeasonEntry[]): string {
   if (seasons.length === 1) {
@@ -237,7 +245,7 @@ export function seasonsHeadline(seasons: SeasonEntry[]): string {
     return seasons[0].card.lead;
   }
   const names = [...new Set(seasons.map((s) => s.card.name))];
-  return `Your ${countNoun(seasons.length, "one-season league")}: ${list(names.map((n) => `${seasons.filter((s) => s.card.name === n).length} ${n.toLowerCase()}`))}.`;
+  return `Your ${countNoun(seasons.length, "one-season league")}: ${list(names.map((n) => seasonCount(n, seasons.filter((s) => s.card.name === n).length)))}.`;
 }
 
 export { planLine, ranksLine };
