@@ -10,7 +10,7 @@
  */
 
 import type { LeagueLineup } from "./lineup";
-import { actionVerb, ifOutClause, lineupMoves, lineupVerdict, pendingChecks, tidy } from "./panel";
+import { actionVerb, hasTooLate, ifOutClause, lineupMoves, lineupVerdict, pendingChecks, tidy, tooLateSentence } from "./panel";
 import { stakesLine } from "./games";
 import { sleeperWebLineupHref } from "./links";
 
@@ -92,6 +92,8 @@ export function lineupCoachHref(a: { leagueId: string; leagueName: string; week:
 export type LandingMiss = "no_username" | "unknown_username" | "not_member" | "unreadable";
 
 function callFor(l: LeagueLineup | null, name: string, week: number | null, skipped: string | null | undefined, miss: LandingMiss | undefined): string {
+  // A starter who never played is said here too: the league card's "Locked with 1 starter Out" opens this page (#979).
+  if (l?.allKickedOff && hasTooLate(l)) return `Every starter in ${name} has kicked off${week ? ` for week ${week}` : ""}. ${tooLateSentence(l)}`;
   if (l?.allKickedOff) return `Every starter in ${name} has kicked off${week ? ` for week ${week}` : ""}, and Sleeper locks each player at his kickoff, so this lineup is set.`;
   // The short form is the exact line the email row shows for this league.
   if (l) return lineupVerdict(l, true);

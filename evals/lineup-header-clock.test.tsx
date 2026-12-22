@@ -7,7 +7,8 @@
  * two readers, every league: Sat 10 AM (the Game Day send), Sun 7 PM, Mon 2 PM
  * (QA's Monday re-read) and Tue 7 AM. The capture predates Sunday's inactives,
  * so from Sunday on Saquon Barkley, Carnell Tate (12 Man.) and Jake Ferguson
- * (777., thomas798354) carry the Out tag the council saw.
+ * (777., thomas798354) carry the Out tag the council saw. From Monday on Barkley
+ * and Tate also carry the points they scored before leaving.
  *
  *   npx tsx --tsconfig tsconfig.json evals/lineup-header-clock.test.tsx
  */
@@ -41,6 +42,8 @@ const PLAYED: Array<{ league: string; user: string; mine: number; theirs: number
   { league: "Imaginary Football", user: "izzydabomb", mine: 111.7, theirs: 134.2 },
   { league: "777.", user: "izzydabomb", mine: 150.4, theirs: 120.5 },
 ];
+/** Barkley and Tate left hurt: Sleeper's Monday 5:16 PM CT capture has them scoring for 12 Man. with the Out tag on. */
+const PLAYED_HURT: Record<string, number> = { "4866": 7.6, "13279": 5.1 };
 const CANT = new Set(["Out", "IR", "PUP", "Sus", "NA"]);
 
 async function main() {
@@ -61,9 +64,10 @@ async function main() {
   // Absent before #979: without it every surface renders with no clock, which is how main fails this file.
   const clockMod = await import("../src/lib/decisions/game-clock").catch(() => null);
   const { resolvePlayers } = await import("../src/lib/players/cache");
+  const landingMod = await import("../src/lib/email/game-day/landing");
   const panelMod = await import("../src/lib/email/game-day/panel");
 
-  const seen = { lockedHoles: 0, startedGames: 0, scores: 0, changes: 0, lost: 0, won: 0, names: new Set<string>() };
+  const seen = { lockedHoles: 0, startedGames: 0, scores: 0, changes: 0, lost: 0, won: 0, stuck: 0, names: new Set<string>() };
 
   for (const [when, iso, sunday] of CLOCKS) {
     const now = new Date(iso);
@@ -78,6 +82,11 @@ async function main() {
         const opp = (e.winners_bracket as unknown as Array<{ r: number; t1: number; t2: number }>).find((b) => b.r === 1 && (b.t1 === me || b.t2 === me))!;
         rows.find((r) => r.roster_id === me)!.points = g.mine;
         rows.find((r) => r.roster_id === (opp.t1 === me ? opp.t2 : opp.t1))!.points = g.theirs;
+      }
+      if (iso >= "2026-12-21T12") {
+        const e = snap.leagues.find((x) => x.league.name.trim() === "12 Man.");
+        for (const m of (e?.matchups as unknown as Record<string, Array<{ starters?: string[]; players_points?: Record<string, number> }>> | undefined)?.[String(ns.week)] ?? [])
+          for (const [id, v] of Object.entries(PLAYED_HURT)) if (m.starters?.includes(id)) m.players_points = { ...m.players_points, [id]: v };
       }
       const restore = installSnapshotFetch(snap, { sleeperWeeks: true });
       // No saved emails in a replay: answer the profile lookup at once instead of three timed retries.
@@ -104,6 +113,18 @@ async function main() {
         const quietHome = home.split("No changes needed: ")[1]?.split(/ Nothing left to change| has (?:an empty|\d+ starter)| No clear swap| Why:| In /)[0] ?? "";
         const optimalEmail = email.text.split("\n").find((x) => x.includes("Already optimal:")) ?? "";
         let waiting = 0;
+        // The Gambler tells you to set only lineups that can still change: the test the league's own header uses.
+        const gamblerText = (inputs.lineups?.reads ?? []).filter((x) => x.voice === "gambler").flatMap((x) => x.lines).join(" ");
+        const live = panel.leagues.filter((l) => l.game?.playoff?.kind === "alive");
+        const stuck = live.filter((l) => ["done", "locked"].includes(panelMod.lineupHeader(l).state) && clockMod?.canStillSet(l.clock) === false);
+        if (stuck.length) {
+          seen.stuck++;
+          check(`${when} · ${seat}: the Gambler never says "set each lineup" with one nobody can change`, !/set each lineup/.test(gamblerText), gamblerText);
+          for (const l of stuck) check(`${when} · ${seat} · ${l.leagueName.trim()}: the Gambler never says to set it`, !new RegExp(`set [^.]*${l.leagueName.trim().replace(/\.$/, "")}[^.]*\.? for points`).test(gamblerText), gamblerText);
+        }
+        if (when === "Sat 10 AM" && live.length) check(`${when} · ${seat}: with every lineup open the Gambler still says to set them`, /set each lineup for points/.test(gamblerText), gamblerText);
+        if (iso >= "2026-12-21T12" && seat === "izzydabomb") check(`${when}: Barkley and Tate scored, so neither is called Out and locked in`, !/(Barkley|Tate)[^.]*Out|12 Man\.? has 2 starters Out/.test(`${home} ${email.text}`), home.match(/.{40}Barkley.{60}/)?.[0]);
+        if (when === "Sun 7 PM" && seat === "izzydabomb") check(`${when}: at 0 points Barkley and Tate stay Out and locked in`, /Saquon Barkley and Carnell Tate are Out and locked in/.test(home));
         for (const l of inputs.leagues) {
           const name = l.leagueName.trim();
           const at = `${when} · ${seat} · ${name}`;
@@ -145,6 +166,7 @@ async function main() {
             }
             const tableRow = composed.items.find((x) => x.kind === "week_row" && x.league_id === l.leagueId) as { title_pct?: number | null } | undefined;
             check(`${at}: the week table carries no title chance`, !!tableRow && tableRow.title_pct == null, tableRow);
+            check(`${at}: the headline never lists a played game as one still on`, !new RegExp(`your playoff games?: [^.]*${name.replace(/\.$/, "")}`).test(home), home.slice(0, 300));
             if (lost) seen.lost++; else seen.won++;
           }
           if (started) {
@@ -160,6 +182,14 @@ async function main() {
           }
           if (l.playoff?.status.kind === "bye") check(`${at}: a bye week has no game in progress`, !/In progress|Played/.test(`${tile?.game} ${strip}`), tile?.game);
 
+          if (pl && clockMod?.canStillSet(pl.clock) === false) check(`${at}: the plan card points at no starter nobody can swap`, !/still to play/.test(plan), plan);
+          if (pl) {
+            const land = landingMod.buildLineupLanding({ leagueId: l.leagueId, leagueName: l.leagueName, week: ns.week, lineup: pl, username: seat });
+            if (panelMod.lineupHeader(pl).state === "locked") {
+              for (const x of pl.lockedOut ?? []) check(`${at}: /lineup names ${x.name}, the starter its own card calls Out`, land.call.includes(x.name), land.call);
+              check(`${at}: /lineup never calls a holed lineup set`, !/lineup is set/.test(land.call), land.call);
+            }
+          }
           if (pl && row) {
             const out = (pl.startersAtSend ?? []).filter((s) => s.id == null || (s.injury && CANT.has(s.injury)) || s.offRoster);
             if (out.length) {
@@ -197,7 +227,7 @@ async function main() {
 
   // Not vacuous: the council's three players, a live score and a fixable lineup were all on screen.
   check("Barkley and Tate in 12 Man. and Ferguson in 777. were scanned as Out", ["Saquon Barkley in 12 Man.", "Carnell Tate in 12 Man.", "Jake Ferguson in 777."].every((x) => seen.names.has(x)), [...seen.names]);
-  check("locked holes, started games, live scores and open fixes were all seen", seen.lockedHoles >= 3 && seen.startedGames >= 10 && seen.scores >= 2 && seen.changes >= 2 && seen.lost >= 2 && seen.won >= 1, { ...seen, names: seen.names.size });
+  check("locked holes, started games, live scores and open fixes were all seen", seen.lockedHoles >= 3 && seen.startedGames >= 10 && seen.scores >= 2 && seen.changes >= 2 && seen.lost >= 2 && seen.won >= 1 && seen.stuck >= 3, { ...seen, names: seen.names.size });
   console.log(`${passed} passed, ${failed} failed`);
   if (failed) process.exit(1);
 }

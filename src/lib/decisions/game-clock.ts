@@ -20,6 +20,8 @@ export interface GameClock {
   score: { mine: number; theirs: number } | null;
   /** This week's score alone decides a playoff game: false in a round played over two weeks. */
   decides?: boolean;
+  /** Once started: false when no starter still to play can be swapped or filled (a lone kicker with no other on the bench). */
+  settable?: boolean;
 }
 
 export const PREGAME: GameClock = { state: "pregame", score: null };
@@ -31,6 +33,7 @@ export function leagueGameClock(args: {
   points?: { mine?: number | null; theirs?: number | null } | null;
   now: Date;
   decides?: boolean;
+  settable?: boolean;
 }): GameClock {
   const t = args.now.getTime();
   const at = (ds: ReadonlyArray<Date | null>) => ds.flatMap((d) => (d ? [d.getTime()] : []));
@@ -40,7 +43,7 @@ export function leagueGameClock(args: {
   const state = all.every((k) => k + GAME_FINAL_HOURS * 3_600_000 <= t) ? "final" : mine.every((k) => k <= t) ? "locked" : "live";
   const a = args.points?.mine;
   const b = args.points?.theirs;
-  return { state, score: typeof a === "number" && typeof b === "number" && a + b > 0 ? { mine: a, theirs: b } : null, decides: args.decides ?? false };
+  return { state, score: typeof a === "number" && typeof b === "number" && a + b > 0 ? { mine: a, theirs: b } : null, decides: args.decides ?? false, settable: args.settable ?? true };
 }
 
 /** The clock for a league the lineup panel did not read: in progress once a game of the Sunday-to-Monday slate has kicked off. */
@@ -69,6 +72,9 @@ export function gameClockFor(
   const read = inputs.lineups?.week === inputs.resultsWeek + 1 ? inputs.lineups.clocks?.[leagueId] : undefined;
   return read ?? slateClock(now, inputs.schedule);
 }
+
+/** Can anything in this lineup still be changed? Read by every line that tells a manager to set or check one (#979). */
+export const canStillSet = (c: GameClock | null | undefined): boolean => !c || c.state === "pregame" || (c.state === "live" && c.settable !== false);
 
 export const hasStarted = (c: GameClock | null | undefined): boolean => !!c && c.state !== "pregame";
 

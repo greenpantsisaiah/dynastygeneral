@@ -18,7 +18,7 @@ import { bareSurname, shortNamer } from "@/lib/players/short-name";
 import { countNoun, joinList } from "@/lib/voice/count-noun";
 import { decisionTotal } from "@/lib/decisions/home-headline";
 import { LIVE_PLAYOFF_TIER, playoffGameLeads, rankLead, type LeadKey } from "@/lib/decisions/lead-stakes";
-import { hasStarted, type GameClock } from "@/lib/decisions/game-clock";
+import { canStillSet, decidedGame, hasStarted, type GameClock } from "@/lib/decisions/game-clock";
 import { decidedLine } from "@/lib/decisions/settled-game";
 
 const C = { card: "#FFFFFF", ink: "#15181D", ink2: "#46505E", mute: "#8A919C", rule: "#E6E0D4", goldBg: "#FFF3DB", gold: "#F2A93B" };
@@ -468,7 +468,8 @@ export function lineupHeader(l: LeagueLineup): LineupHeader {
  * No hole, but the games are on and no skill starter is left to compare, so the engine can only say what is locked:
  * a swap missed before kickoff is not "optimal" (#979, Imaginary Football: Nabers sat behind Allgeier).
  */
-const nothingLeft = (l: LeagueLineup) => l.checkedSlots === 0 && (l.allKickedOff === true || hasStarted(l.clock)) && !hasTooLate(l);
+const nothingLeft = (l: LeagueLineup) => l.checkedSlots === 0 && !settable(l) && !hasTooLate(l);
+const settable = (l: LeagueLineup) => !l.allKickedOff && canStillSet(l.clock);
 
 /** "2 starters Out and an empty K": "Out" only when Sleeper says Out for every one of them. */
 function holeWords(whys: string[], slots: string[]): string {
@@ -777,7 +778,7 @@ export function lineupVerdict(l: LeagueLineup, short = false, opts: { ifOut?: bo
     if (short) return tidy(`No clear swap: ${lines}.${extra ? ` ${extra}` : ""}`);
     return tidy(`No clear swap: no starter still to play is on bye or carries an injury tag in Sleeper. ${lines}.${extra ? ` ${extra}` : ""}`);
   }
-  if (nothingLeft(l)) return tidy(`Nothing left to change: ${l.allKickedOff ? "every starter has kicked off, and none is Out in Sleeper" : "no starter still to play is Out or on bye"}.${extra ? ` ${extra}` : ""}`);
+  if (nothingLeft(l)) return tidy(`Nothing left to change: ${l.allKickedOff ? "every starter has kicked off" : "no starter still to play is Out or on bye"}.${extra ? ` ${extra}` : ""}`);
   const head = l.checkedSlots > 0 ? "no bench player clearly beats a starter" : "no injury or bye holes";
   // A league with a close call is not "already optimal": a bench player is ahead, just under the bar (design-qa on #661).
   const lead = l.closeCalls?.length ? "No change" : "Already optimal";
@@ -928,6 +929,7 @@ export function gamblerRead(leagues: LeagueLineup[]): VoiceRead {
 }
 
 /** Names up to three leagues; past that, a count, so the card never reads as a comma list. */
+const capFirst = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 function leaguesLabel(names: string[]): string {
   return names.length > 3 ? `${names.length} leagues` : andList(names);
 }
@@ -945,13 +947,21 @@ export function playoffGamblerRead(leagues: LeagueLineup[]): VoiceRead {
   const open = (n: string) => !over.some((o) => o.name === n);
   const finals = withGame((p) => p.kind === "alive" && p.final).filter(open);
   const elim = withGame((p) => p.kind === "alive" && !p.final).filter(open);
-  const canSet = leagues.some((l) => [...finals, ...elim].includes(l.leagueName) && !l.allKickedOff);
   const placement = withGame((p) => p.kind === "consolation");
+  // Only a lineup that can still change is one to set, the test the league's own header uses (design-qa round 2 on #1028).
+  const isSettable = (n: string) => leagues.some((l) => l.leagueName === n && settable(l));
+  const setClause = (names: string[], all: string) => {
+    const left = names.filter(isSettable);
+    if (left.length === names.length) return `${all}.`;
+    if (!left.length) return "no lineup change is left to make.";
+    return `${all.startsWith("so ") ? "so " : ""}set ${leaguesLabel(left)} for points. No lineup change is left in ${leaguesLabel(names.filter((n) => !isSettable(n)))}.`;
+  };
   if (finals.length || elim.length) {
     const lines: string[] = [];
     if (finals.length) lines.push(`Title ${finals.length === 1 ? "game" : "games"} in ${leaguesLabel(finals)}: win and you are the champion.`);
     if (elim.length) lines.push(`${finals.length ? "Elimination" : "Playoff"} ${elim.length === 1 ? "game" : "games"} in ${leaguesLabel(elim)}: lose and that season is over.`);
-    lines.push(canSet ? "Every point counts, so set each lineup for points." : "Every starter has kicked off, so those lineups are locked.");
+    const set = setClause([...finals, ...elim], "so set each lineup for points");
+    lines.push(set.startsWith("no ") ? capFirst(set) : `Every point counts, ${set}`);
     lines.push(...over.map((o) => o.line));
     return { title: finals.length ? "Title game" : "Win or go home", lines: [lines.join(" ")], source };
   }
@@ -959,14 +969,14 @@ export function playoffGamblerRead(leagues: LeagueLineup[]): VoiceRead {
   if (placement.length) {
     return {
       title: "No title on the line",
-      lines: [`Your ${placement.length === 1 ? "game is a placement game" : "games are placement games"} in ${leaguesLabel(placement)}: the title is decided elsewhere. Set the lineup for points.`],
+      lines: [`Your ${placement.length === 1 ? "game is a placement game" : "games are placement games"} in ${leaguesLabel(placement)}: the title is decided elsewhere. ${capFirst(setClause(placement, "set the lineup for points"))}`],
       source,
     };
   }
   const pending = leagues.filter((l) => l.playoffWeek?.kind === "unknown").map((l) => l.leagueName);
   return {
     title: "Bracket not posted",
-    lines: [`Sleeper has not posted the bracket${pending.length ? ` in ${leaguesLabel(pending)}` : ""} yet, so there is no opponent to read. Set the lineup for points; the game shows in Sleeper once the bracket is up.`],
+    lines: [`Sleeper has not posted the bracket${pending.length ? ` in ${leaguesLabel(pending)}` : ""} yet, so there is no opponent to read. ${pending.length && !pending.some(isSettable) ? "No lineup change is left to make" : "Set the lineup for points"}; the game shows in Sleeper once the bracket is up.`],
     source,
   };
 }
@@ -1230,9 +1240,9 @@ function pendingLeadKey(p: LineupPanel, c: PendingCheck): LeadKey {
   return { tier: stakesWeight(p.leagues.find((l) => l.leagueName === c.league)), form: c.replacement || c.freeAgent ? "move" : "contingency" };
 }
 
-/** Leagues playing a winners-bracket game this week, title game first. */
+/** Leagues with a winners-bracket game this week still to decide, title game first. */
 export function liveLeagues(leagues: readonly LeagueLineup[]): LeagueLineup[] {
-  return leagues.filter((l) => stakesWeight(l) >= LIVE_PLAYOFF_TIER).sort((a, b) => stakesWeight(b) - stakesWeight(a));
+  return leagues.filter((l) => stakesWeight(l) >= LIVE_PLAYOFF_TIER && decidedGame(l.clock) == null).sort((a, b) => stakesWeight(b) - stakesWeight(a));
 }
 
 /** "No lineup change left in your playoff games: Imaginary Football and 777. are set." */

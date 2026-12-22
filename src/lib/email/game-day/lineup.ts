@@ -977,6 +977,7 @@ export function buildLeagueLineup(args: {
   const projections = args.projections && args.projections.size >= MIN_PROJECTED_ENTRIES ? args.projections : null;
   let lp: Map<string, Map<number, number>> | null = null;
   const leaguePoints = () => (lp ??= leagueWeekPoints(matchupsByWeek, args.week));
+  const weekPoints = pointsMap(row);
   const read = (id: string): LineupPlayer | null => {
     const p = args.players.get(id);
     const name = playerName(id, p);
@@ -1009,13 +1010,17 @@ export function buildLeagueLineup(args: {
       ? vacatedLead({ playerId: id, pos, team, weeks: season.weeks, points: season.points, week: args.week, projected: projections?.get(id) != null, players: args.players, leaguePoints: leaguePoints() })
       : null;
     const status = typeof r.status === "string" ? r.status : null;
-    const offRoster = pos === "DST" || !p ? null : !team ? "not on an NFL team" : status && status !== "Active" ? "not on an active NFL roster" : null;
+    const locked = !!kickoff && kickoff.at.getTime() <= args.now.getTime();
+    // Sleeper tags a player who leaves hurt Out too. Points this week prove he played, so he is no hole (#979: Barkley
+    // scored 7.6 and read "Out and locked in"). At 0 points the tag stands: Sleeper can't say which it was.
+    const played = locked && !!weekPoints[id];
+    const offRoster = played || pos === "DST" || !p ? null : !team ? "not on an NFL team" : status && status !== "Active" ? "not on an active NFL roster" : null;
     return {
       id, name, pos, team: team ?? null,
-      injury: (r.injury_status as string | null | undefined) || null,
+      injury: played ? null : (r.injury_status as string | null | undefined) || null,
       offRoster,
       kickoff, bye,
-      locked: !!kickoff && kickoff.at.getTime() <= args.now.getTime(),
+      locked,
       ppg: pos && SKILL.has(pos) ? shrinkPpg(pos, s.games, s.raw) : null,
       proj: projections?.get(id) ?? null,
       roleShift,
@@ -1480,7 +1485,8 @@ export function buildLeagueLineup(args: {
 
   const kicks = (ids: Array<string | null | undefined> | undefined) => (ids ?? []).filter((id): id is string => !isEmpty(id)).map((id) => read(id)?.kickoff?.at ?? null);
 
-  const clock = leagueGameClock({ mine: kicks(starters), theirs: kicks(oppRow?.starters as Array<string | null> | undefined), points: { mine: row?.points, theirs: oppRow?.points }, now: args.now, decides: inPlayoffs && weekDecidesRound(Number((settings as Record<string, unknown>).playoff_round_type ?? 0), args.playoff?.final === true) });
+  const allKickedOff = args.schedule.byTeam.size > 0 && [...starterSet].every((id) => { const p = read(id); return !p || !p.kickoff || p.locked; });
+  const clock = leagueGameClock({ mine: kicks(starters), theirs: kicks(oppRow?.starters as Array<string | null> | undefined), points: { mine: row?.points, theirs: oppRow?.points }, now: args.now, decides: inPlayoffs && weekDecidesRound(Number((settings as Record<string, unknown>).playoff_round_type ?? 0), args.playoff?.final === true), settable: !allKickedOff && (open.length > 0 || fixes.length > 0) });
   if (game) game = { ...game, clock };
 
   return {
@@ -1499,7 +1505,7 @@ export function buildLeagueLineup(args: {
     scheduleKnown: args.schedule.byTeam.size > 0,
     missedSlots: missed,
     lockedOut,
-    allKickedOff: args.schedule.byTeam.size > 0 && [...starterSet].every((id) => { const p = read(id); return !p || !p.kickoff || p.locked; }),
+    allKickedOff,
     autoSub: readAutoSubPolicy(settings).auto_sub,
     swing,
     game,
