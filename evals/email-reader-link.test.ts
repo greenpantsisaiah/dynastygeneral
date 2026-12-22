@@ -47,6 +47,8 @@ const html = `<a href="${app}/home">h</a> <a href="${app}/leagues/1/coach?ask=x&
 const tagged = tagEmailLinks(html, app, "email_welcome", { html: true, reader: t });
 const enc = encodeURIComponent(t);
 check("app links carry src and r", tagged.includes(`${app}/home?src=email_welcome&amp;r=${enc}`) && tagged.includes(`coach?ask=x&amp;username=u&amp;src=email_welcome&amp;r=${enc}`), tagged);
+const other = tagEmailLinks(`<a href="${app}/connect">c</a> <a href="${app}/">root</a> <a href="${app}">bare</a> <a href="${app}/homepage">x</a>`, app, "email_welcome", { html: true, reader: t });
+check("pages the proxy does not clean get src but no r", !other.includes("r=") && (other.match(/src=email_welcome/g) ?? []).length === 4, other);
 check("api and outside links untouched", tagged.includes(`${app}/api/email/unsubscribe?u=1"`) && tagged.includes(`"https://fantasycalc.com"`));
 check("no reader: links unchanged from before", tagEmailLinks(html, app, "email_welcome", { html: true }) === tagEmailLinks(html, app, "email_welcome", { html: true, reader: null }) && !tagEmailLinks(html, app, "email_welcome", { html: true }).includes("r="));
 
