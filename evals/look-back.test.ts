@@ -186,7 +186,7 @@ async function main() {
   });
   check("an injured starter fires a claim for a healthy, rostered-on-a-team FA", claims.length === 1 && claims[0].add.name === "Good FA" && claims[0].reasonKind === "stash", JSON.stringify(claims[0]?.add));
   check("the drop is the lowest-value bench player there", claims[0]?.drop?.name === "Backup QB" && claims[0]?.gain === 7);
-  check("an IR starter with healthy cover reads as a value stash, not a hole", claims[0]?.reason === "Star QB is on IR, but you still have 1 healthy QB for 1 starting spot, so Good FA is a value stash, not a lineup fix.", claims[0]?.reason);
+  check("an IR starter with healthy cover reads as bench depth, not a hole (no age on file: never a stash, #983)", claims[0]?.reason === "Star QB is on IR, but you still have 1 healthy QB for 1 starting spot, so Good FA is bench depth, not a lineup fix.", claims[0]?.reason);
   const none = waiverClaims({
     leagueId: "L1", leagueName: "Lg", settings: {}, myPlayerIds: ["q2", "w1"], reserveIds: [], taxiIds: [], starterReqs: { QB: 1 }, startable: { QB: 1 },
     available: [facts.get("fa3")!], facts: (id) => facts.get(id), valueOf: (id) => vals[id],
@@ -375,7 +375,7 @@ async function main() {
     // design-qa round 2 on #317.
     const lb = (t: string) => t.slice(t.indexOf(`WEEK ${wk}, CHECKED`), t.indexOf("WORTH CLAIMING") > 0 ? t.indexOf("WORTH CLAIMING") : undefined);
     // The send day comes from GAME_DAY_CRON (Saturday since 2026-12-05); the Friday Hold notice is never named.
-    check("look-back names the game-day send day, never the notice day", !/Friday's game-day|Sunday's game-day/.test(brief.text) && (dm.leagues.some((l) => l.lookBack?.checked?.length) || /Grading starts with Saturday's game-day email/.test(brief.text)));
+    check("look-back names the game-day send day, never the notice day", !/Friday's game-day|Sunday's game-day/.test(brief.text) && (dm.leagues.some((l) => l.lookBack?.checked?.length) || /The next ones come with Saturday's game-day email/.test(brief.text)));
     check("look-back copy never says 'we' for the model", !/\b(we|We|us|our|ours)\b/.test(lb(brief.text)), (lb(brief.text).match(/[^.]*\b(we|We|us|our|ours)\b[^.]*\./) ?? [""])[0]);
     check("QA flags a removed section that comes back", approvedSections(dm, brief.html + "Lineups in hindsight").some((x) => /removed section is back/.test(x)));
     const graded = dm.leagues.some((l) => (l.lookBack?.checked ?? []).length > 0);
@@ -383,7 +383,7 @@ async function main() {
     const claimLine = dm.claims?.length ? `${dm.claims.length === 1 ? "1 claim" : `${dm.claims.length} claims`} worth making: add ${dm.claims[0].add.name}` : null;
     if (claimLine && dm.cards.length === 0) check("the hero names the first claim, like the subject", brief.text.includes(claimLine) && brief.subject.includes(dm.claims![0].add.name), brief.subject);
     for (const c of dm.claims ?? []) {
-      if (c.reasonKind === "stash") check(`${c.leagueName}: an out starter with healthy cover is a stash, not a hole`, /still have \d+ healthy [A-Z]+s? for \d+ starting spots?, so .+ is a value stash, not a lineup fix\.$/.test(c.reason), c.reason);
+      if (c.reasonKind === "stash") check(`${c.leagueName}: an out starter with healthy cover is a stash or bench depth, not a hole`, /still have \d+ healthy [A-Z]+s? for \d+ starting spots?, so .+ is (a stash|bench depth), not a lineup fix\.$/.test(c.reason), c.reason);
       // #626: who starts is the lineup engine's call, so a claim reason never names a healthy
       // rostered player as a starter (Dynasty Disasters, Dec 12: "Woody Marks and Mike Washington Jr.
       // start at RB either way" beside "Start Woody Marks for Tank Bigsby" and Strange over Washington Jr.).
@@ -401,7 +401,7 @@ async function main() {
     const { rankedOutLine } = await import("../src/lib/email/trade-desk/waivers");
     const eqLine = rankedOutLine({ leagueName: "A", add: { name: "X Y", value: 10 } as never, drop: null, position: "WR", gain: 5 }, [{ leagueName: "12 Man.", add: { name: "Greg Dulcich" } as never, gain: 5 }]);
     const kindLine = rankedOutLine({ leagueName: "Imaginary Football", add: { name: "Baker Mayfield", value: 12 } as never, drop: null, position: "QB", gain: 5, reasonKind: "thin" }, [{ leagueName: "Europa", add: { name: "Pat Freiermuth" } as never, gain: 4, reasonKind: "stash" }]);
-    check("#739: a larger gain cut by claim kind says the kind, never \"same size\"", !/same size/.test(kindLine) && /more than the 4-point gain from Pat Freiermuth in Europa, but the brief caps its claims and puts a stash for a hurt starter ahead of a room upgrade\.$/.test(kindLine), kindLine);
+    check("#739: a larger gain cut by claim kind says the kind, never \"same size\"", !/same size/.test(kindLine) && /more than the 4-point gain from Pat Freiermuth in Europa, but the brief caps its claims and puts cover for a hurt starter ahead of a room upgrade\.$/.test(kindLine), kindLine);
     check("#643: an equal-gain ranked-out line reads as a gain", /same size first, Greg Dulcich in 12 Man\. \(5-point gain\)\.$/.test(eqLine) && !/first \(5 value points\)/.test(eqLine), eqLine);
     // #647: an injured player who is the key injury on several rows prints once, and outlook moves lead.
     const shiftRows = allShifts(dm, Number.POSITIVE_INFINITY);

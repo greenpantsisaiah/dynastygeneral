@@ -29,6 +29,7 @@ import {
   rosterRoom,
   type DropCandidate,
   type RosterRoom,
+  recentScoredPhrase,
   wontScoreLine,
 } from "@/lib/roster/roster-room";
 import { dropVoices, type DropVoices } from "@/lib/roster/drop-voices";
@@ -1244,7 +1245,7 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
   // them, so a veteran who lost his job reads the same here as in the brief.
   const coachMatchups =
     coachNflState?.season_type === "regular"
-      ? await fetchSeasonMatchups(league).catch((err) => {
+      ? await fetchSeasonMatchups(league, coachNflState.week != null ? Number(coachNflState.week) : null).catch((err) => {
           console.error("[coach:matchups]", err instanceof Error ? `${err.message}\n${err.stack}` : err);
           return null;
         })
@@ -1254,7 +1255,7 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
     ? loadCoachPlayoffOdds({ league, rosters, labelRosters: snapshot.rosters, myRosterId: coachMe.roster_id, nflWeek: coachNflState?.week != null ? Number(coachNflState.week) : null, seasonType: coachNflState?.season_type ?? null, matchupsByWeek: coachMatchups, now: args.now })
     : Promise.resolve(null);
   const coachResultsWeek = coachMatchups && coachNflState?.week != null
-    ? lastCompletedWeek({ nflWeek: coachNflState.week, matchupsByWeek: coachMatchups, now: new Date() })
+    ? lastCompletedWeek({ nflWeek: coachNflState.week, matchupsByWeek: coachMatchups, now: args.now ?? new Date() })
     : null;
   // Sleeper's projections for the next weeks: the forward "will he score"
   // fact the drop order reads (roster-room.ts). Best effort; unknown on failure.
@@ -1984,7 +1985,7 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
             lost_job: c.lost_role,
             hurt_no_return: !!c.no_return,
             projected_points_a_week: c.projected && c.projected.of > 0 ? Math.round(c.projected.perWeek * 10) / 10 : null,
-            recent_games: c.recent ? `scored in ${c.recent.scored} of his last ${c.recent.known} weeks` : null,
+            recent_games: c.recent ? recentScoredPhrase(c.recent) : null,
             why_no_points: c.lost_role || c.no_return ? wontScoreLine(c) : null,
           })),
           // The three analysts' drop picks from drop_candidates (one

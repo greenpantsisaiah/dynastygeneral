@@ -10,6 +10,11 @@
  * on every Sleeper request, then checks when the champion-history walk (the
  * dynasty plan's read, up to four Sleeper round trips) started against the
  * league's own roster fetch. Before #813 it started after the whole pipeline.
+ *
+ * #821 recurred because the fix sped up one group of reads and left the rest
+ * of the cold context in a chain (season stats and ADP, then the ~5MB players
+ * blob, then FantasyCalc). So this locks the class: on a cold instance every
+ * shared read starts beside the roster fetch, once.
  */
 
 import { loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
@@ -33,8 +38,8 @@ async function main() {
   const t0 = Date.now();
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
+    starts.push({ path: url.hostname === "api.sleeper.app" ? url.pathname.replace(/^\/v1/, "") : url.hostname + url.pathname, at: Date.now() - t0 });
     if (url.hostname === "api.sleeper.app") {
-      starts.push({ path: url.pathname.replace(/^\/v1/, ""), at: Date.now() - t0 });
       await new Promise((r) => setTimeout(r, DELAY_MS));
     }
     return replay(input, init);
@@ -74,12 +79,27 @@ async function main() {
     );
   }
 
+  console.log("1b. A cold context's shared reads start with the league fetch (#821)");
+  const prev = String(Number(ns.season) - 1);
+  const shared: Record<string, string> = {
+    "players blob": "/players/nfl",
+    "FantasyCalc values": "api.fantasycalc.com/values/current",
+    "last season's stats": `api.sleeper.com/stats/nfl/${prev}`,
+    ADP: `api.sleeper.com/projections/nfl/${ns.season}`,
+  };
+  for (const [name, path] of Object.entries(shared)) {
+    const hits = starts.filter((s) => s.path === path);
+    check(`${name}: fetched once`, hits.length === 1, `${hits.length} fetches`);
+    if (rosters && hits[0]) check(`${name}: starts within one round trip of the roster fetch`, hits[0].at - rosters.at < DELAY_MS, `rosters at ${rosters.at} ms, read at ${hits[0].at} ms`);
+  }
+
   console.log("2. A slow scout names where its time went");
   const line = scoutTimingLine(res.timings);
   for (const k of ["user", "sleeper", "context", "players", "odds", "history"]) {
     check(`stage "${k}" is timed`, typeof res.timings[k as keyof typeof res.timings] === "number", line);
   }
   check("the line reads stage then ms, in pipeline order", scoutTimingLine({ context: 1180.4, user: 210 }) === "user 210, context 1180");
+  check("the line names each shared read, so a slow context says which one", /reads: blob \d+, stats \d+, adp \d+, values \d+, signals \d+/.test(line), line);
   check("no em dash in the line", !line.includes("\u2014"));
 
   console.log(`\n${passed} passed, ${failed} failed`);

@@ -38,6 +38,7 @@ import { loadEmailedMapByToken } from "@/lib/decisions/emailed";
 import { readMapQuery } from "@/lib/strategy/build/map-image";
 import { lineupPagePath } from "@/lib/email/game-day/links";
 import { homeTeamTiles } from "@/lib/decisions/character";
+import { gameClockFor } from "@/lib/decisions/game-clock";
 import { checkRateLimit, clientIpFromHeaders } from "@/lib/ratelimit";
 import { cachedPreview, previewCacheKey, previewLimitLine } from "@/lib/home/preview-cache";
 
@@ -219,7 +220,7 @@ export default async function HomePage({
           )}
           lineups={lineups}
           builds={((dots) => leagues.filter((l) => l.builds?.length).map((l) => ({ leagueId: l.leagueId, leagueName: l.leagueName.trim(), oneSeason: l.kind === "redraft" || l.kind === "best_ball", dot: dots.get(l.leagueId) ?? "#6B7280", builds: l.builds ?? [] })))(buildDots(leagues))}
-          teams={homeTeamTiles(leagues, { items, firstMoves: lineups?.firstMoves, playoffChanges })}
+          teams={homeTeamTiles(leagues, { items, firstMoves: lineups?.firstMoves, playoffChanges, clockOf: (id) => gameClockFor(inputs, id, now) })}
           hrefs={{
             offer: (t) => `/leagues/${t.league_id}/trade?${q}${tradeCheckParams(t)}`,
             coach: (t) => `/leagues/${t.league_id}/coach?${q}&ask=${encodeURIComponent(t.kind === "claim" ? t.coach_ask : `Talk me through this call: ${t.title}`)}`,

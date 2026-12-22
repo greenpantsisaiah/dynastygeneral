@@ -11,8 +11,9 @@
  * - Only the stats steward changes `status`, and only with evidence in
  *   `status_evidence` (a lab note or ledger query). Never move a bar after
  *   seeing data: a new bar is a new `version`.
- * - Rows are logged to the `prediction_log` ledger (migration pending,
- *   red tier). Until the ledger exists, every type below is `hypothesis`.
+ * - Rows are logged to the `prediction_log` ledger (migration 0024), or to
+ *   a CSV frozen by commit in docs/team/ledger/predictions until a job
+ *   writes that type.
  * - Planned enforcement: the product may only show a number whose type is
  *   registered here (CI check requested from an engineer, modelled on the
  *   canonical-source lints in evals/anti-patterns.test.ts).
@@ -26,7 +27,8 @@ export type PredictionStatus =
   | "validated"
   | "retired";
 
-export type ScoringRule = "brier" | "log_loss" | "rmse" | "spearman" | "hit_rate";
+/** `rps`: ranked probability score, Brier for an ordered outcome such as a seed. */
+export type ScoringRule = "brier" | "log_loss" | "rmse" | "rps" | "spearman" | "hit_rate";
 
 export interface PredictionType {
   /** `<name>@v<N>`; a changed bar or metric is a new version. */
@@ -192,6 +194,58 @@ export const PREDICTION_TYPES: PredictionType[] = [
     bar_registered: "2026-12-09",
     status_evidence: "",
     notes: "In-bracket only: from playoff_week_start until the final, loadPlayoffOdds (src/lib/strategy/verdict/playoff-odds.ts). title_odds@v2 still owns the regular season. Same weekly model and known-absence correction as v2; the change is the bracket (byes, decided matches, reseeding by standings for leagues with playoff_seed_type 1, placement games off the title path). Issue #324. Rare-event outcome: expect wide intervals.",
+  },
+  {
+    id: "seed_odds@v1",
+    title: "Projected seed: probability of each playoff seed before the bracket is posted",
+    label: "projected seed",
+    theory:
+      "Until playoff_week_start Sleeper posts no bracket, so a team has no seed or opponent line. The season simulator already orders every simulated regular season by wins, then points for, which is how Sleeper seeds. Counting those orders gives a seed distribution, and the same schedule and scoring information that made playoff_odds@v2 beat the standings should beat reading the standings as final.",
+    sources: ["Brier 1950 (strictly proper scoring rule)", "Epstein 1969 (ranked probability score)"],
+    metric:
+      "For each team, a probability in [0, 1] for each outcome 1 to playoff_teams plus missed, summing to 1. To be computed by simulateSeason (src/lib/strategy/verdict/season-sim.ts), which does not return seeds yet.",
+    resolution_rule:
+      "Resolves the day Sleeper posts the league's winners bracket. Outcome is the team's seed by regular-season wins (a tie is half), then points for (bracketSeeds), or missed when the roster is not in the bracket.",
+    baseline:
+      "Standings as final: probability 1 on the seed today's standings give (bracketSeeds), or on missed.",
+    scoring: ["rps"],
+    success_bar: {
+      provisional:
+        "Over at least 200 resolved team-seasons from at least 20 leagues, ranked probability score lower than baseline with the paired bootstrap 90% CI of the difference, resampled by league, excluding zero.",
+      validated:
+        "Over at least 600 resolved team-seasons across two seasons, ranked probability skill vs baseline >= 0.05 with 95% CI, resampled by league, excluding zero.",
+    },
+    logging: ["shadow_weekly"],
+    status: "hypothesis",
+    bar_registered: "2026-12-22",
+    status_evidence: "",
+    notes:
+      "Registered for #667 before any row exists. The 2026 brackets are already posted, so the first rows are the 2027 season's. Seeds within a league are not independent, so intervals resample leagues.",
+  },
+  {
+    id: "bye_odds@v1",
+    title: "P(first-round bye): probability a team gets a playoff bye before the bracket is posted",
+    label: "bye odds",
+    theory:
+      "The bye goes to the top seeds, so it is seed_odds@v1 summed over the seeds that skip round 1. It is registered apart because it is the number a manager acts on and it has a yes or no outcome.",
+    sources: ["Brier 1950 (strictly proper scoring rule)"],
+    metric:
+      "Probability in [0, 1] that the team skips round 1 of the winners bracket. Leagues whose bracket has no bye are out of scope. To be computed by simulateSeason, which does not return byes yet.",
+    resolution_rule:
+      "Resolves the day Sleeper posts the league's winners bracket. Outcome 1 if the roster is set in a round 2 match and in no round 1 match, else 0.",
+    baseline: "Standings as final: 1 if today's standings (bracketSeeds) put the team in a bye seed, else 0.",
+    scoring: ["brier", "log_loss"],
+    success_bar: {
+      provisional:
+        "Over at least 200 resolved team-seasons from at least 20 leagues, Brier lower than baseline with the paired bootstrap 90% CI of the difference, resampled by league, excluding zero.",
+      validated:
+        "Over at least 600 resolved team-seasons across two seasons, Brier skill vs baseline >= 0.05 with 95% CI, resampled by league, excluding zero, and every decile bin with n >= 30 within 10 percentage points of observed frequency.",
+    },
+    logging: ["shadow_weekly"],
+    status: "hypothesis",
+    bar_registered: "2026-12-22",
+    status_evidence: "",
+    notes: "Registered for #667 before any row exists; first rows are the 2027 season's.",
   },
   {
     id: "title_odds_delta@v1",

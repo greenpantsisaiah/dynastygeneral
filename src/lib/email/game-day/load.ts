@@ -5,11 +5,12 @@
  * never silently dropped.
  */
 
-import { getLeagueUsers, getLeaguesForUser, getLosersBracket, getMatchups, getRosters, getUserByUsername, getWinnersBracket } from "@/lib/sleeper";
+import { getLeagueUsers, getLeaguesForUser, getRosters, getUserByUsername } from "@/lib/sleeper";
 import { isRosterOwnedBy } from "@/lib/sleeper/roster-identity";
 import { playoffStatus } from "@/lib/sleeper/playoff-status";
 import { loadPlayoffOdds, teamPlayoffOdds } from "@/lib/strategy/verdict/playoff-odds";
 import { fetchSeasonMatchups, loadSimPlayers, playoffSettings } from "@/lib/strategy/verdict/load";
+import { loadLiveBrackets } from "@/lib/strategy/verdict/live-bracket";
 import { buildLeagueLineup, type FreeAgentCandidate, type LeagueLineup, type LineupPanel, type PlayoffTeamOdds } from "./lineup";
 import { resolveDraftState } from "@/lib/sleeper/draft-state";
 import { buildLeagueContext } from "@/lib/engine/league-context";
@@ -61,7 +62,7 @@ export async function loadLineupPanel(args: {
     const name = lg.name.trim();
     userNames.add(name);
     try {
-      const [rosters, users, matchupsByWeek] = await Promise.all([getRosters(lg.league_id), getLeagueUsers(lg.league_id), fetchSeasonMatchups(lg)]);
+      const [rosters, users, matchupsByWeek] = await Promise.all([getRosters(lg.league_id), getLeagueUsers(lg.league_id), fetchSeasonMatchups(lg, args.week)]);
       for (const n of leagueUserNames(users)) userNames.add(n);
       const myRoster = rosters.find((r) => isRosterOwnedBy(r, su.user_id));
       rosterStates.push({
@@ -86,9 +87,7 @@ export async function loadLineupPanel(args: {
       let playoffOdds: PlayoffTeamOdds | null = null;
       if (args.week >= ps.playoffWeekStart) {
         const mine = rosters.find((r) => isRosterOwnedBy(r, su.user_id));
-        const [winners, losers, weekRows] = await Promise.all([getWinnersBracket(lg.league_id), getLosersBracket(lg.league_id), getMatchups(lg.league_id, args.week)]);
-        // fetchSeasonMatchups stops at the regular season; this week's lineups live in the playoff week's rows.
-        matchupsByWeek[args.week] = weekRows;
+        const { winners, losers } = await loadLiveBrackets({ league: lg, nflWeek: args.week, rosters, matchupsByWeek, now: args.now });
         playoff = mine
           ? playoffStatus({
               week: args.week,

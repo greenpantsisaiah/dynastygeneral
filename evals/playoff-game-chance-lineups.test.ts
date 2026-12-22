@@ -108,7 +108,7 @@ async function main() {
     const oppId = g.oppRosterId!;
     const leagueEntry = snap.leagues.find((e) => (e.league as { league_id: string }).league_id === l.leagueId)!;
     const rosters = leagueEntry.rosters as Array<{ roster_id: number; players?: string[]; reserve?: string[] | null; taxi?: string[] | null }>;
-    const weeks = JSON.parse(readFileSync("evals/fixtures/real-leagues/sleeper-weeks-2026.json", "utf8")) as { projections: Record<string, Array<{ player_id: string; stats: Record<string, number> }>> };
+    const weeks = JSON.parse(readFileSync(snap.sleeper_weeks_file!, "utf8")) as { projections: Record<string, Array<{ player_id: string; stats: Record<string, number> }>> };
     const proj = new Map(weeks.projections[String(ns.week)].map((e) => [e.player_id, e.stats.pts_ppr ?? 0]));
     const players = new Map(Object.entries(snap.players as Record<string, { position?: string; full_name?: string; first_name?: string; last_name?: string }>));
     const matchups = (leagueEntry as unknown as { matchups?: Record<string, Array<{ roster_id: number; starters: string[] }>> }).matchups ?? {};

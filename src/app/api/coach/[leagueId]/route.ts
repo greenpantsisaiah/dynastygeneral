@@ -432,7 +432,9 @@ export async function POST(
   if (gate.user.id !== "anonymous-dev") {
     try {
       const supabase = await createClient();
-      await supabase.from("chat_history").insert([
+      // supabase-js returns { error } instead of throwing, so check it: an
+      // unchecked insert dropped turns silently and every Coach count read low.
+      const { error: persistErr } = await supabase.from("chat_history").insert([
         {
           user_id: gate.user.id,
           league_id: leagueId,
@@ -446,6 +448,7 @@ export async function POST(
           content: text || "(no response)",
         },
       ]);
+      if (persistErr) console.error("[coach:persist]", persistErr.message, persistErr.code ?? "");
     } catch (err) {
       // Persistence failure shouldn't fail the chat reply. Log + move on.
       console.error("[coach:persist]", err);

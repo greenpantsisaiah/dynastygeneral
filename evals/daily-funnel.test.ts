@@ -12,7 +12,7 @@
  */
 import { readFileSync } from "node:fs";
 import { buildWeeklyFunnel, excludedEmails, renderFunnelMarkdown } from "../src/lib/growth/weekly-funnel";
-import { buildDailyFunnel, dayStartMs, dayWindows, parseResendTime, renderDailyMarkdown, type DailyFunnelInput } from "../src/lib/growth/daily-funnel";
+import { buildDailyFunnel, coachGapLine, coachLine, dayStartMs, dayWindows, parseResendTime, renderDailyMarkdown, type DailyFunnelInput } from "../src/lib/growth/daily-funnel";
 import { summarizeFunnel } from "../src/lib/growth/funnel";
 import { sendingDomain, trackingStatusOf } from "../src/lib/growth/resend-tracking";
 
@@ -361,6 +361,31 @@ for (const file of ["src/lib/growth/daily-funnel.ts", "src/lib/growth/weekly-fun
   check(`#639 ${file} filters events through cleanFunnelEvents`, src.includes("cleanFunnelEvents(input.events"));
   check(`#639 ${file} never reads raw events for a count`, !/input\.events\.filter|of input\.events\)/.test(src));
   check(`#639 ${file} has no hand-rolled cutoff date`, !/20\d\d-\d\d-\d\dT\d\d:\d\d/.test(src));
+}
+
+// Isaiah 2026-12-21: "I know I asked the coach questions." The founder's own
+// questions are excluded on purpose; the report must say so beside the real
+// count, and flag a chat_history that saved fewer questions than Coach answered.
+{
+  const withTeam = buildDailyFunnel({
+    ...base,
+    coach: [...base.coach, { user_id: "t1", created_at: D("2026-12-04", "19:05") }, { user_id: "t1", created_at: D("2026-12-04", "19:06") }],
+    coachTurns: [1, 2, 3].map((i) => ({ created_at: D("2026-12-04", `19:0${i}`), user_id: "u1", event: "coach_turn", source: "direct" })),
+  });
+  const d4 = withTeam.days.find((d) => d.day === "2026-12-04")!;
+  check("coach: real count excludes the team", d4.coach_questions === 1 && d4.coach_questions_team === 2, d4);
+  check("coach: turn log counted per day", d4.coach_turns_logged === 3, d4);
+  const md = renderDailyMarkdown(withTeam);
+  check("coach: line names the team's questions as excluded", md.includes("1 Coach question from real accounts (2 more from the team and test accounts, not counted)"), md);
+  check("coach: no gap line when chat history saved every turn", !md.includes("Coach count is low"), md);
+  check(
+    "coach: gap line when Coach answered more turns than were saved",
+    coachGapLine({ coach_questions: 0, coach_questions_team: 1, coach_turns_logged: 4 })?.includes("answered 4 turns but chat history saved 1") === true,
+  );
+  check("coach: no gap line without a turn log", coachGapLine({ coach_questions: 0, coach_questions_team: 0, coach_turns_logged: null }) === null);
+  check("coach: plain real count when the team asked nothing", coachLine({ coach_questions: 0, coach_questions_team: 0 }) === "0 Coach questions from real accounts");
+  const plain = renderDailyMarkdown(buildDailyFunnel({ ...base, activeUsersByDay: null }));
+  check("coach: line still prints when activity is unreadable", (plain.match(/Coach questions? from real accounts/g) ?? []).length === 1, plain);
 }
 
 if (failed) {

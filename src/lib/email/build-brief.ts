@@ -6,7 +6,7 @@
  * (BUILD_SPEC PR 1: "Every league the user is in, no cap").
  */
 
-import { getLeagueUsers, getLeaguesForUser, getLosersBracket, getMatchups, getRosters, getTransactions, getUserByUsername, getWinnersBracket } from "@/lib/sleeper";
+import { getLeagueUsers, getLeaguesForUser, getRosters, getTransactions, getUserByUsername, getWinnersBracket } from "@/lib/sleeper";
 import { onWaiversMap, waiverClearDays } from "@/lib/sleeper/waiver-clear";
 import { playoffResult, playoffStatus, playoffStatusLine } from "@/lib/sleeper/playoff-status";
 import { eliminatedFacts, eliminatedRead, offseasonDrops, playerFacts } from "@/lib/email/trade-desk/eliminated";
@@ -16,6 +16,7 @@ import { buildLeagueContext } from "@/lib/engine/league-context";
 import { fetchSeasonMatchups, loadContendOrSellVerdict, loadSimPlayers, noReadNote, playoffSettings } from "@/lib/strategy/verdict/load";
 import { loadPlayoffOdds, teamPlayoffOdds } from "@/lib/strategy/verdict/playoff-odds";
 import { bracketSeeds } from "@/lib/strategy/verdict/bracket-sim";
+import { loadLiveBrackets } from "@/lib/strategy/verdict/live-bracket";
 import { lastCompletedWeek } from "@/lib/strategy/verdict/weeks";
 import { buildLeagueWeek } from "@/lib/email/trade-desk/league-week";
 import { buildFormatRulesFromSnapshot } from "@/lib/engine/llm-contract";
@@ -29,7 +30,7 @@ import { readChampionHistory } from "@/lib/strategy/posture/champion-history";
 import { classifyRosterPosture, rosterValueRank } from "@/lib/strategy/posture/detect";
 import { postureSeason } from "@/lib/strategy/posture/season";
 import { buildPlanRead, type PlanRead } from "@/lib/strategy/posture/plan-read";
-import { cheapestFuturePick, scoredFuturePickValues } from "@/lib/players/value-mode";
+import { leaguePickFloor } from "@/lib/players/value-mode";
 import { isBuildPlan } from "@/lib/strategy/posture/plan";
 import { managerLabel } from "@/lib/coach/league-identity";
 import type { TradeItem } from "@/lib/decisions/items";
@@ -108,10 +109,13 @@ export async function buildBriefLeagues(args: {
         getRosters(lg.league_id),
         getLeagueUsers(lg.league_id),
         resolveDraftState(lg.league_id, su.user_id),
-        fetchSeasonMatchups(lg),
+        fetchSeasonMatchups(lg, args.seasonType === "regular" ? args.nflWeek : null),
       ]);
       const resultsWeek = lastCompletedWeek({ nflWeek: args.nflWeek, matchupsByWeek, now });
       leagueWeeks.push(resultsWeek);
+      // One read per league: the waiver gate and the bracket line judge the same bracket (#1029).
+      let bracketsOnce: ReturnType<typeof loadLiveBrackets> | null = null;
+      const liveBrackets = () => (bracketsOnce ??= loadLiveBrackets({ league: lg, nflWeek: args.nflWeek, rosters, matchupsByWeek, now }));
       const ctx = await buildLeagueContext({ league: lg, rosters, users, draftState, mySleeperUserId: su.user_id });
       // One players map for the verdict and the league week (#297): rostered
       // plus every past matchup player, so both print the page's odds.
@@ -238,7 +242,7 @@ export async function buildBriefLeagues(args: {
           let thisWeekCounts = true;
           let forWeek: number | null = null;
           if (resultsWeek + 1 >= playoffWeekStart) {
-            const [winners, losers] = await Promise.all([getWinnersBracket(lg.league_id), getLosersBracket(lg.league_id)]);
+            const { winners, losers } = await liveBrackets();
             const roundType = Number((lg.settings as Record<string, unknown> | undefined)?.playoff_round_type ?? 0);
             const st = playoffStatus({ playoffWeekStart, roundType, rosterId: me.roster_id, winners, losers, week: resultsWeek + 1 });
             thisWeekCounts = st.kind === "alive" || st.kind === "unknown";
@@ -339,11 +343,8 @@ export async function buildBriefLeagues(args: {
         if (me) {
           const roundType = Number((lg.settings as Record<string, unknown> | undefined)?.playoff_round_type ?? 0);
           const played = resultsWeek >= playoffWeekStart;
-          const [winners, losers, rows] = await Promise.all([
-            getWinnersBracket(lg.league_id),
-            getLosersBracket(lg.league_id),
-            played ? getMatchups(lg.league_id, resultsWeek) : Promise.resolve([]),
-          ]);
+          const { winners, losers } = await liveBrackets();
+          const rows = played ? (matchupsByWeek[resultsWeek] ?? []) : [];
           const bracket = { playoffWeekStart, roundType, rosterId: me.roster_id, winners, losers };
           const st = playoffStatus({ ...bracket, week: resultsWeek + 1 });
           const opp = st.opponentRosterId != null ? ctx.snapshot.rosters.find((r) => r.roster_id === st.opponentRosterId) : undefined;
@@ -446,23 +447,12 @@ export async function buildBriefLeagues(args: {
           });
           if (posture) {
             // The sell list's floor: the cheapest pick this league can trade, on the same scale (#988).
-            const snapForPicks = ctx.snapshot;
-            const pickFloor =
-              snapForPicks.league_type === "redraft"
-                ? null
-                : (cheapestFuturePick(
-                    await scoredFuturePickValues({
-                      isSuperflex: snapForPicks.format === "superflex" || snapForPicks.format === "2qb",
-                      isPpr: snapForPicks.scoring.includes("PPR"),
-                      isHalfPpr: snapForPicks.scoring.includes("half-PPR"),
-                      scoredById: ctx.pricedPool.playerValuesById,
-                    }).catch((err) => {
-                      console.error(`[${args.logTag}:pick-floor]`, lg.league_id, err instanceof Error ? err.message : err);
-                      return new Map<string, number>();
-                    }),
-                    snapForPicks.season,
-                    resolveRookieRounds(snapForPicks.draft.rounds),
-                  )?.value ?? null);
+            const pickFloor = await leaguePickFloor({
+              snap: { ...ctx.snapshot, rounds: resolveRookieRounds(ctx.snapshot.draft.rounds) },
+              leagueId: lg.league_id,
+              scoredById: ctx.pricedPool.playerValuesById,
+              logTag: args.logTag,
+            });
             plan = buildPlanRead({
               snap: ctx.snapshot,
               posture,

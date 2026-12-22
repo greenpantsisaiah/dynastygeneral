@@ -9,7 +9,7 @@
  * which documents the rules).
  */
 
-import type { PlanRead } from "./plan-read";
+import { planSells, sellFor, type PlanRead } from "./plan-read";
 import { isBuildPlan, ordinal, planDefinition, planJob, planJobFor, planJobLine, planLineupNoteFor, planMeansFor, planName, planVerdict, seasonSetLine, type PlanVerdict } from "./plan";
 import { formatOdds } from "@/lib/strategy/verdict/format-odds";
 import { slotBasisWords, slotLabel } from "@/lib/players/future-picks";
@@ -36,6 +36,8 @@ export interface PlanClock {
   inBracket?: boolean;
   /** A team still in the title race: its path (playoffPath(...).line), printed in the hold in place of "Playoffs start". */
   pathLine?: string | null;
+  /** This week's game has started (`hasStarted`): the lineup is no longer the week's lever (#979). */
+  gameStarted?: boolean;
   /** The league's trade rules did not load this week, so whether trades are open is unknown: the move says so. */
   noRead?: boolean;
   /**
@@ -210,7 +212,9 @@ export function buildPlanCard(source: PlanRead, clock: PlanClock): PlanCard {
   // Move or hold.
   let move: PlanCard["move"];
   let pickSlots: string | null = null;
-  const sellTail = p.sell.length && category !== "rebuilder" && build ? ` Then sell ${list(p.sell.map(person))} for picks.` : "";
+  const sells = planSells(p);
+  // Printed only with trades closed (below), so a team built to win sells after its season, never during it.
+  const sellTail = sells.length ? ` ${build || clock.outOfRace ? "Then" : "After the season,"} sell ${list(sells.map(person))}${sellFor(p.pickFloor)}.` : "";
   const lg = clock.leagueName ? `in ${clock.leagueName.trim()}, ` : "";
   if (clock.noRead) {
     move = { kind: "hold", text: `Hold: ${lg}Sleeper settings did not load this week, so trades could not be checked.` };
@@ -224,7 +228,7 @@ export function buildPlanCard(source: PlanRead, clock: PlanClock): PlanCard {
     const reopen = clock.reopenLabel ? ` and reopen about ${clock.reopenLabel}` : "";
     // A team out of the title race has no lineup lever left this season; its picks are the stake (pick-slot line below).
     // No game this week (a bye, or the title already won): no lineup lever either (#717).
-    const lever = !build && !clock.outOfRace && !clock.noGame ? ` This week's lever is the lineup.${clock.playoffWeekStart && !clock.inBracket ? ` Playoffs start week ${clock.playoffWeekStart}.` : ""}` : "";
+    const lever = !build && !clock.outOfRace && !clock.noGame && !clock.gameStarted ? ` This week's lever is the lineup.${clock.playoffWeekStart && !clock.inBracket ? ` Playoffs start week ${clock.playoffWeekStart}.` : ""}` : "";
     // Trades closed: the picks are the plan's stake until they reopen, so name where they land (#258 AC 3).
     // A contender's own late 1st is not the story; a build, a team out of the race, or a team holding another team's 1st is.
     const picksMatter = build || p.nextFirsts.some((x) => x.from) || (clock.playoffPct != null && clock.playoffPct < 0.02) || !!clock.outOfRace;

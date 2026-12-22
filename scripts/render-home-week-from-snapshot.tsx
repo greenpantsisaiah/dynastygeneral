@@ -37,6 +37,7 @@ async function main() {
   installSnapshotFetch(snap, { sleeperWeeks: process.argv.includes("--sleeper-weeks") });
   const { loadWeekInputs, composeWeekDecisions } = await import("../src/lib/decisions/week-decisions");
   const { DecisionHome } = await import("../src/components/home/decision-feed");
+  const { gameClockFor } = await import("../src/lib/decisions/game-clock");
   const { homeTeamTiles } = await import("../src/lib/decisions/character");
   const nfl = snap.nfl_state as { week: number; season: string; season_type: string; season_start_date?: string };
   const now = nowArg ? new Date(nowArg) : captureSunday(snap.captured_at);
@@ -51,7 +52,7 @@ async function main() {
   const emailedFile = process.argv.find((a) => a.startsWith("--emailed-claims="))?.split("=")[1];
   const emailedClaims = emailedFile ? { sentAt: snap.captured_at, claims: JSON.parse(readFileSync(emailedFile, "utf8")) } : null;
   const d = composeWeekDecisions({ inputs, ownerName: username, tier: "pro", season: nfl.season, seasonStartDate: nfl.season_start_date ?? null, now, emailedClaims, emailedTrades: [], lineups: inputs.lineups });
-  const teams = homeTeamTiles(inputs.leagues, { items: d.items, firstMoves: inputs.lineups?.firstMoves, playoffChanges: d.playoffChanges });
+  const teams = homeTeamTiles(inputs.leagues, { items: d.items, firstMoves: inputs.lineups?.firstMoves, playoffChanges: d.playoffChanges, clockOf: (id) => gameClockFor(inputs, id, now) });
   const hrefs = {
     offer: (t: { league_id: string | null }) => `/leagues/${t.league_id}/trade`,
     coach: (t: { league_id: string | null }) => `/leagues/${t.league_id}/coach`,

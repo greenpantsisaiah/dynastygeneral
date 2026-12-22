@@ -12,8 +12,9 @@
 
 import type { ContendOrSellVerdict } from "@/lib/strategy/verdict/compose";
 import { fmtPct } from "@/lib/email/trade-desk/league-week";
-import { outOfTitleRace, playoffPath } from "@/lib/strategy/verdict/playoff-path";
+import { BEFORE_GAMES, outOfTitleRace, playoffPath } from "@/lib/strategy/verdict/playoff-path";
 import type { DeskPlayoff } from "@/lib/email/trade-desk/model";
+import { clockNote, hasStarted, scoreLabel, type GameClock } from "@/lib/decisions/game-clock";
 import { GAME_CHANCE_BASIS, formatShare } from "@/lib/strategy/verdict/format-odds";
 
 const ordinal = (n: number) => {
@@ -32,11 +33,13 @@ export interface SeasonStripProps {
   call?: { title: string; label: string | null } | null;
   /** Fantasy playoff weeks: the bracket state the verdict stands down for (the brief's DeskPlayoff, one loader). */
   playoff?: DeskPlayoff | null;
+  /** This game against the clock (`gameClockFor`): once it starts, the score or "In progress" replaces the pregame chance (#979). */
+  clock?: GameClock | null;
   /** Anchor of the plan card on this page, linked when the team is out of the title race (#719). */
   planHref?: string | null;
 }
 
-export function SeasonStrip({ week, standing, totalTeams, verdict, call, playoff, planHref }: SeasonStripProps) {
+export function SeasonStrip({ week, standing, totalTeams, verdict, call, playoff, clock, planHref }: SeasonStripProps) {
   const odds = verdict?.odds ?? null;
   const tw = verdict?.trade_window ?? null;
 
@@ -75,11 +78,13 @@ export function SeasonStrip({ week, standing, totalTeams, verdict, call, playoff
       note: verdict ? `an average team has ${formatShare(verdict.league.fair_title_share)}` : undefined,
     });
   }
-  const path = playoffPath(playoff);
+  const path = playoffPath(playoff, { clock });
+  const started = !!path && !path.bye && hasStarted(clock);
   if (path) {
     cells.push({ label: path.bye ? "Bracket" : "This round", value: path.seed ?? (path.bye ? "Bye" : "In"), note: path.game });
+    if (started && clock) cells.push({ label: "This game", value: scoreLabel(clock) ?? (clock.state === "final" ? "Played" : "In progress"), note: clock.score ? clockNote(clock) : undefined });
     if (path.gamePct) cells.push({ label: "This game", value: path.gamePct.replace(` to win this game ${GAME_CHANCE_BASIS}`, ""), note: `to win, ${GAME_CHANCE_BASIS}` });
-    if (path.titlePct) cells.push({ label: "Win the league", value: path.titlePct.replace(" to win the title", ""), note: "through the bracket" });
+    if (path.titlePct) cells.push({ label: "Win the league", value: path.titlePct.replace(" to win the title", ""), note: started ? `through the bracket, ${BEFORE_GAMES}` : "through the bracket" });
   }
   // Outside the title race (consolation game, eliminated, champion): the brief's line for the team (#719).
   const out = outOfTitleRace(playoff);

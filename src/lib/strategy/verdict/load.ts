@@ -62,10 +62,26 @@ export function playoffSettings(league: SleeperLeague): {
   };
 }
 
-/** Every regular-season week's matchups, one fetch per week. */
-export async function fetchSeasonMatchups(league: SleeperLeague): Promise<Record<number, SleeperMatchup[]>> {
-  const { playoffWeekStart } = playoffSettings(league);
-  const weeks = Array.from({ length: playoffWeekStart - 1 }, (_, i) => i + 1);
+/** The last NFL regular-season week. */
+const LAST_NFL_WEEK = 18;
+
+/**
+ * Every regular-season week's matchups plus, in the fantasy playoffs, each
+ * playoff week through `nflWeek`, one fetch per week. It stopped at the
+ * regular season until #1029, so lastCompletedWeek never saw a playoff
+ * week's scores. `nflWeek` null: regular season only.
+ */
+export async function fetchSeasonMatchups(league: SleeperLeague, nflWeek: number | null): Promise<Record<number, SleeperMatchup[]>> {
+  return fetchWeeks(league, 1, Math.max(playoffSettings(league).playoffWeekStart - 1, Math.min(nflWeek ?? 0, LAST_NFL_WEEK)));
+}
+
+/** The playoff weeks alone through `nflWeek`, for a caller that needs only the bracket's scores. */
+export async function fetchPlayoffWeeks(league: SleeperLeague, nflWeek: number): Promise<Record<number, SleeperMatchup[]>> {
+  return fetchWeeks(league, playoffSettings(league).playoffWeekStart, Math.min(nflWeek, LAST_NFL_WEEK));
+}
+
+async function fetchWeeks(league: SleeperLeague, first: number, last: number): Promise<Record<number, SleeperMatchup[]>> {
+  const weeks = Array.from({ length: Math.max(0, last - first + 1) }, (_, i) => first + i);
   const out: Record<number, SleeperMatchup[]> = {};
   await Promise.all(
     weeks.map(async (w) => {
@@ -152,7 +168,7 @@ export async function loadContendOrSellVerdict(args: {
   const me = args.snapshot.rosters.find((r) => r.is_me);
   if (!me) return { ok: false, reason: "your roster was not identified in this league" };
 
-  const matchupsByWeek = args.matchupsByWeek ?? (await fetchSeasonMatchups(args.league));
+  const matchupsByWeek = args.matchupsByWeek ?? (await fetchSeasonMatchups(args.league, args.nflWeek));
   // One rule for "which week just finished", shared with the email
   // (buildBriefLeagues), the league page and Coach. Before 2026-11-27 the page
   // and Coach used nflWeek - 1 while the email used lastCompletedWeek, so on a

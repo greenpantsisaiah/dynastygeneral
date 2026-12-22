@@ -37,8 +37,10 @@ import { claimActionChip, type ClaimHold, type WaiverClaim } from "./waivers";
 import { type PlansEntry, type PlansSection, type SeasonEntry } from "./plans";
 import { BUILDS_KICKER } from "./builds";
 import { signedMapQuery } from "@/lib/strategy/build/map-image";
+import { isFinished } from "@/lib/strategy/posture/season-plan";
 import { planName } from "@/lib/strategy/posture/plan";
-import { acrossLeagues, countNoun } from "@/lib/voice/count-noun";
+import { acrossLeagues, countNoun, joinList } from "@/lib/voice/count-noun";
+import { LIVE_PLAYOFF_TIER, playoffGameLeads, rankLead, stakesTier } from "@/lib/decisions/lead-stakes";
 
 /** A league page link that identifies the reader's roster even when signed out. */
 export function leagueHref(appUrl: string, m: TradeDeskModel, leagueId: string, sub = ""): string {
@@ -354,7 +356,7 @@ export function heroSub(m: TradeDeskModel): string {
   }
   if (po.length) {
     const games = m.leagues.filter(hasGameDayRead).length;
-    const sunday = games ? `${GAME_DAY_WEEKDAY}'s game-day email sets the lineups.` : `No league has a lineup to set in Week ${m.aheadWeek}, so there is no game-day email this ${GAME_DAY_WEEKDAY}.`;
+    const sunday = games ? `${GAME_DAY_WEEKDAY}'s game-day email sets the lineups. A starter who plays before ${GAME_DAY_WEEKDAY} locks at kickoff, so check those on the home page first.` : `No league has a lineup to set in Week ${m.aheadWeek}, so there is no game-day email this ${GAME_DAY_WEEKDAY}.`;
     parts.push(`${endSentence(`Week ${m.aheadWeek} is a playoff week ${po.length === n ? inAllOf(m.leagues, "league") : `in ${po.length} of your ${plural(n, "league")}`}`)}${po.some((l) => kindOf(l) === "alive" || kindOf(l) === "consolation") ? " The table shows each bracket game." : ""} ${sunday}`);
   }
   if (closed > 0) parts.push(closed === n ? (n === 1 ? endSentence(`${m.leagues[0].leagueName} is past the trade deadline or best ball`) : `All ${n} leagues are past the trade deadline or best ball.`) : `${closed} of your ${plural(n, "league")} ${closed === 1 ? "is" : "are"} past the trade deadline or best ball.`);
@@ -483,6 +485,23 @@ const METHOD = (m: TradeDeskModel) => {
   ].filter(Boolean).join(" ");
 };
 
+/** A brief league's stakes tier this week (lead-stakes.ts, #977). */
+function deskStakes(m: TradeDeskModel, leagueId: string): number {
+  const st = m.leagues.find((l) => l.leagueId === leagueId)?.playoff?.status;
+  return stakesTier(st ? { kind: st.kind, final: st.final } : null);
+}
+/** Leagues playing a winners-bracket game this week, title game first. */
+function liveDeskLeagues(m: TradeDeskModel): DeskLeague[] {
+  return m.leagues.filter((l) => deskStakes(m, l.leagueId) >= LIVE_PLAYOFF_TIER).sort((a, b) => deskStakes(m, b.leagueId) - deskStakes(m, a.leagueId));
+}
+/** "Week 15 playoffs: round 1 in Imaginary Football and 777. (and 2 claims worth making)". */
+function livePlayoffSubject(m: TradeDeskModel, live: DeskLeague[], claims: number): string {
+  const sts = live.map((l) => l.playoff!.status);
+  const game = sts.every((s) => s.final) ? (live.length === 1 ? "the title game" : "title games") : sts.every((s) => s.round === sts[0].round && !s.final) ? `round ${sts[0].round}` : "playoff games";
+  const names = joinList(live.map((l) => l.leagueName.trim()), { max: 2 });
+  return `Week ${m.aheadWeek} playoffs: ${game} in ${names}${claims ? ` (and ${plural(claims, "claim")} worth making)` : ""}`;
+}
+
 export function deskSubject(m: TradeDeskModel): string {
   const c = m.cards[0];
   if (m.leagues.length === 0) return "Connect your Sleeper leagues for next Tuesday's brief";
@@ -493,8 +512,15 @@ export function deskSubject(m: TradeDeskModel): string {
       const alive = po.filter((l) => l.playoff!.status.kind === "alive").length;
       return m.leagues.length === 1 ? `Week ${m.aheadWeek} playoffs ${acrossLeagues([m.leagues[0].leagueName])}` : `Week ${m.aheadWeek} playoffs: alive in ${alive} of your ${plural(m.leagues.length, "league")}`;
     }
-    if (m.leagues.some((l) => l.playoff?.result)) return `Week ${m.resultsWeek} is in: ${m.record.wins}-${m.record.losses} in your playoff games`;
-    const cl = m.claims?.[0];
+    // The lead ranking shared with /home (#977): a claim in a league with less at stake never leads over a live playoff game.
+    const claims = rankLead(m.claims ?? [], (x) => ({ tier: deskStakes(m, x.leagueId), form: "move" }));
+    const cl = claims[0];
+    const live = liveDeskLeagues(m);
+    if (live.length && playoffGameLeads(cl ? { tier: deskStakes(m, cl.leagueId), form: "move" } : null, m.leagues.map((l) => deskStakes(m, l.leagueId)))) return livePlayoffSubject(m, live, claims.length);
+    // No live game this week: last week's playoff results lead, a consolation game never counted as a playoff game.
+    // (With one live and not leading, the top claim is in that league, and its subject is below.)
+    const played = live.length ? null : playoffRecordText(m, "your ");
+    if (played) return `Week ${m.resultsWeek} is in: ${played}`;
     if (cl) return `${plural((m.claims ?? []).length, "claim")} worth making: add ${cl.add.name} in ${cl.leagueName.trim()}`;
     return `Week ${m.resultsWeek} is in: ${m.record.wins}-${m.record.losses} ${acrossLeagues(m.leagues.map((l) => l.leagueName))}`;
   }
@@ -571,13 +597,25 @@ function playoffRank(l: DeskLeague): number {
   if (!st) return 9;
   return st.kind === "alive" && st.final ? -1 : PLAYOFF_ORDER[st.kind] ?? 9;
 }
+const recordText = (r: { wins: number; losses: number; ties: number }) => `${r.wins}-${r.losses}${r.ties ? `-${r.ties}` : ""}`;
+/**
+ * "1-1 in playoff games and 0-4 in consolation games": last week's bracket results,
+ * the title path counted apart from placement and consolation games. Null when none was played.
+ */
+export function playoffRecordText(m: TradeDeskModel, whose = ""): string | null {
+  const tally = (race: boolean) => {
+    const rs = m.leagues.flatMap((l) => (l.playoff?.result && l.playoff.result.race === race ? [l.playoff.result] : []));
+    const n = (won: boolean | null) => rs.filter((r) => r.won === won).length;
+    return rs.length ? `${recordText({ wins: n(true), losses: n(false), ties: n(null) })} in ${whose}${race ? "playoff" : "consolation"} ${rs.length === 1 ? "game" : "games"}` : null;
+  };
+  return [tally(true), tally(false)].filter(Boolean).join(" and ") || null;
+}
 /** Playoff summary for the week table headline: results, then who is still alive. */
 export function playoffHeadline(m: TradeDeskModel): string | null {
   const ps = m.leagues.filter((l) => l.playoff);
   if (!ps.length) return null;
-  const played = ps.filter((l) => l.playoff!.result);
-  const r = m.record;
-  const rec = played.length ? `${r.wins}-${r.losses}${r.ties ? `-${r.ties}` : ""} in playoff games last week. ` : "";
+  const played = playoffRecordText(m);
+  const rec = played ? `${played} last week. ` : "";
   const count = (k: string) => ps.filter((l) => kindOf(l) === k).length;
   const alive = count("alive");
   const bye = count("bye");
@@ -795,7 +833,7 @@ export const GRADE: Record<CallGrade, { label: string; tone: Tone }> = {
 export function callsHeadline(m: TradeDeskModel): string {
   const cs = checkedCalls(m);
   // Game day sends on GAME_DAY_CRON's day (Saturday since 2026-12-05); the day before is only the Hold notice (design-qa #317).
-  if (cs.length === 0) return `Week ${m.resultsWeek} had no game-day calls to grade. Grading starts with ${GAME_DAY_WEEKDAY}'s game-day email${m.nextGameDay ? ` (${m.nextGameDay})` : ""} and shows here the Tuesday after.`;
+  if (cs.length === 0) return `Week ${m.resultsWeek} had no game-day calls to grade. The next ones come with ${GAME_DAY_WEEKDAY}'s game-day email${m.nextGameDay ? ` (${m.nextGameDay})` : ""} and are graded here the Tuesday after.`;
   // A stale call (a move you had already made when the email went out) is Wrong with no credit, but it
   // was never a real call: the headline counts real calls and names the stale ones apart (design-qa #391).
   const stale = cs.filter((c) => c.grade === "stale").length;
@@ -1076,7 +1114,7 @@ function seasonEntryHtml(e: SeasonEntry, m: TradeDeskModel, appUrl: string, show
   const href = `${leagueHref(appUrl, m, e.leagueId)}#plan`;
   const chipHtml = `<span style="display:inline-block;padding:2px 8px;border-radius:10px;background-color:${PLAN_PURPLE};font:700 11px ${SANS};color:#fff;">${esc(c.name)}</span>`;
   // A finished season has no read to give: one line, the way a Middle row is (design-qa on #739).
-  if (c.name === "Season over" || c.name === "Champion") {
+  if (isFinished(c.name)) {
     return `<div style="padding:10px 0;border-top:1px solid ${C.rule};font:13px/1.45 ${SANS};color:${C.ink2};"><a href="${esc(href)}" style="font-weight:600;color:${PLAN_PURPLE};">${esc(e.leagueName)}</a> ${chipHtml} ${esc([c.standing, c.move.text.replace(/^Hold: /, "").replace(/^./, (x) => x.toUpperCase())].filter(Boolean).join(" "))}</div>`;
   }
   return `<div style="padding:14px 0;border-top:1px solid ${C.rule};"><span style="font:700 11px ${SANS};letter-spacing:.04em;text-transform:uppercase;color:${C.ink};">${esc(e.leagueName)} <span style="font-weight:400;color:${C.mute};">· ${esc(KIND_LABEL[e.kind])}</span></span>
@@ -1090,7 +1128,7 @@ ${c.rooms ? `<div style="margin-top:4px;font:13px/1.45 ${SANS};color:${C.ink2};"
 function seasonEntryText(e: SeasonEntry, m: TradeDeskModel, appUrl: string, showMeans = true): string[] {
   const c = { ...e.card, standing: seasonStanding(m.plans!, e.card) };
   // A finished season: no read to give, the same short card as the HTML.
-  if (c.name === "Season over" || c.name === "Champion") showMeans = false;
+  if (isFinished(c.name)) showMeans = false;
   return [`${e.leagueName} (${KIND_LABEL[e.kind].toLowerCase()}): ${c.name}`, ...(c.standing ? [c.standing] : []), ...(showMeans ? [c.means] : []), ...(c.rooms ? [c.rooms] : []), c.move.text, `Plan for ${e.leagueName.trim()} at ${leagueHref(appUrl, m, e.leagueId)}#plan`, ""];
 }
 /** A shortened email: one line per one-season plan, the plan name and the move, linked to the league's plan. */
