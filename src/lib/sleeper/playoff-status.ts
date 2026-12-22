@@ -305,7 +305,7 @@ export function playoffResult(args: {
       outcome = nx?.p === 1 ? "into the title game" : `into round ${st.round + 1}`;
     } else {
       const place = (args.winners ?? []).find((e) => (e.r ?? 0) > st.round && (e.t1 === args.rosterId || e.t2 === args.rosterId) && e.p != null && e.p !== 1);
-      outcome = placementName(place?.p) ? `out of the title race; plays the ${placementName(place?.p)} game next` : "out of the playoffs";
+      outcome = placementName(place?.p) ? `out of the title race; plays the ${placementName(place?.p)} game next` : (args.winners ?? []).some((e) => (e.r ?? 0) > st.round && (e.t1 === args.rosterId || e.t2 === args.rosterId)) ? "out of the title race" : "out of the playoffs";
     }
   }
   return { won, my: mine, opp: theirs, outcome, game, race: st.kind === "alive" };

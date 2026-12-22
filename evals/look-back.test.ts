@@ -375,7 +375,7 @@ async function main() {
     // design-qa round 2 on #317.
     const lb = (t: string) => t.slice(t.indexOf(`WEEK ${wk}, CHECKED`), t.indexOf("WORTH CLAIMING") > 0 ? t.indexOf("WORTH CLAIMING") : undefined);
     // The send day comes from GAME_DAY_CRON (Saturday since 2026-12-05); the Friday Hold notice is never named.
-    check("look-back names the game-day send day, never the notice day", !/Friday's game-day|Sunday's game-day/.test(brief.text) && (dm.leagues.some((l) => l.lookBack?.checked?.length) || /Grading starts with Saturday's game-day email/.test(brief.text)));
+    check("look-back names the game-day send day, never the notice day", !/Friday's game-day|Sunday's game-day/.test(brief.text) && (dm.leagues.some((l) => l.lookBack?.checked?.length) || /The next ones come with Saturday's game-day email/.test(brief.text)));
     check("look-back copy never says 'we' for the model", !/\b(we|We|us|our|ours)\b/.test(lb(brief.text)), (lb(brief.text).match(/[^.]*\b(we|We|us|our|ours)\b[^.]*\./) ?? [""])[0]);
     check("QA flags a removed section that comes back", approvedSections(dm, brief.html + "Lineups in hindsight").some((x) => /removed section is back/.test(x)));
     const graded = dm.leagues.some((l) => (l.lookBack?.checked ?? []).length > 0);

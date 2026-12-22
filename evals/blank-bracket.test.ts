@@ -162,6 +162,7 @@ async function render(state: State) {
   check("the headline counts the 2 leagues still alive", /Title still in reach in 2 of your 8 leagues/.test(t));
   const imaginary = blank.leagues.find((l) => l.leagueId === "1389362598062850048");
   check("Imaginary Football (lost round 1): out of the title race in the row and the plan", imaginary?.playoff?.status.kind === "consolation" && imaginary.playoff.odds?.alive !== true && /Out of the title race in Imaginary Football/.test(t), imaginary?.playoff);
+  check("a consolation team that sets a lineup is never told its season is over or no move is left (OR38)", /Imaginary Football \(redraft\): Out of the race/.test(t) && !/no move left in Imaginary Football|season in Imaginary Football is over/.test(t) && /sets your lineup against \S.* in Imaginary|game-day email sets your lineup against/.test(t), t.split("\n").filter((x) => /Imaginary/.test(x)));
   check("nothing says the bracket is not posted", !/not posted this bracket/.test(t));
   check("Coach reads the same standing as the brief", blank.leagues.every((l) => blank.coach[l.leagueId] === l.playoff?.status.kind), blank.coach);
   check("a played round Sleeper left blank logs [bracket:from-scores]", blank.warns.some((w) => w.startsWith("[bracket:from-scores]")) && !filled.warns.some((w) => w.startsWith("[bracket:from-scores]")));

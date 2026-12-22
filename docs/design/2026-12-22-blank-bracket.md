@@ -10,3 +10,4 @@
 - **Failure modes.** A later stat correction can flip a close game; the next read follows the corrected score, and Sleeper's own result replaces ours once posted.
 - **What breaks at scale.** One to three more week reads per league, cached 60 seconds, in the playoffs only.
 - **How we will know it works.** `evals/blank-bracket.test.ts` checks every roster in 8 leagues and renders the brief with the bracket filled, blank, and blank with the week not moved. It fails if a surface reads the bracket directly. Detection: `[bracket:from-scores]` warns each time the scores fill a gap; `[bracket:unsettled]` opens an incident when they cannot.
+- **Out of the race is not over (design-qa).** Once losers were read as losers, a redraft team with a third-place game got "Season over, no move left" under "Make 3 changes". It now reads "Out of the race", names the game and points to the lineup. "Season over" stays for a team with no game, and for best ball.
