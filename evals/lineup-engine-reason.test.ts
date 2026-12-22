@@ -20,7 +20,7 @@ import { parseNflSchedule } from "../src/lib/email/game-day/schedule";
 import { buildLeagueLineup, expectedPts, type LeagueLineup } from "../src/lib/email/game-day/lineup";
 import { closeCallWhy, collectMoves, lineupMoves, moneyballRead, projectionSwapReason } from "../src/lib/email/game-day/panel";
 import { shrinkPpg } from "../src/lib/email/game-day/lineup";
-import { traceInputs } from "./expected-trace";
+import { traceInputs, withoutRecentRate } from "./expected-trace";
 import { coachLineupCall } from "../src/lib/coach/lineup-call";
 import { formatOdds } from "../src/lib/strategy/verdict/format-odds";
 
@@ -68,14 +68,14 @@ if (swap) {
   console.log(`  (engine: Nabers ${eb.toFixed(2)}, Allgeier ${es.toFixed(2)}, p ${swap.p_higher.toFixed(3)})`);
   const row = collectMoves({ week: 15, leagues: [l], skipped: [] }).find((m) => m.by === "moneyball" && /Nabers/.test(m.clause));
   check("moves row (email, /home, league page): leads with the engine's expected points and chance", !!row && row.why.startsWith(lead), row?.why);
-  check("moves row: names Sleeper's projections as the input, both numbers", !!row && /Sleeper projection with his season rate: Nabers 11\.5 and [\d.]+, Allgeier 7\.3 and [\d.]+\./.test(row.why), row?.why);
+  check("moves row: names Sleeper's projections as the input, both numbers", !!row && /Sleeper projection with his season rate: Nabers 11\.5 and [\d.]+, Allgeier 7\.3 and [\d.]+\./.test(withoutRecentRate(row.why)), row?.why);
 
   const card = moneyballRead([l]).lines.join(" ");
   check("Moneyballer card: leads the reason with the engine's numbers", card.includes(`The engine expects Malik Nabers to score ${eb.toFixed(1)} points and Tyler Allgeier ${es.toFixed(1)}`), card);
 
   const coach = coachLineupCall(l, 15);
   const cs = coach.swaps.find((x) => x.start === "Malik Nabers" && x.sit === "Tyler Allgeier");
-  check("Coach lineup_call.swaps carries the engine's numbers and the same reason the email prints", !!cs && cs.start_expected === Math.round(eb * 10) / 10 && cs.sit_expected === Math.round(es * 10) / 10 && cs.start_sleeper === 11.5 && cs.sit_sleeper === 7.3 && !!cs.why && cs.why.startsWith(`The engine expects Malik Nabers to score ${eb.toFixed(1)} points and Tyler Allgeier ${es.toFixed(1)}`) && /Malik Nabers 11\.5 and [\d.]+, Tyler Allgeier 7\.3 and [\d.]+\./.test(cs.why), { cs, row: row?.why });
+  check("Coach lineup_call.swaps carries the engine's numbers and the same reason the email prints", !!cs && cs.start_expected === Math.round(eb * 10) / 10 && cs.sit_expected === Math.round(es * 10) / 10 && cs.start_sleeper === 11.5 && cs.sit_sleeper === 7.3 && !!cs.why && cs.why.startsWith(`The engine expects Malik Nabers to score ${eb.toFixed(1)} points and Tyler Allgeier ${es.toFixed(1)}`) && /Malik Nabers 11\.5 and [\d.]+, Tyler Allgeier 7\.3 and [\d.]+\./.test(withoutRecentRate(cs.why)), { cs, row: row?.why });
   check("Coach lineup_call.moves still names the move", coach.moves.some((m) => /Nabers/.test(m)), coach.moves);
   check("the league page move list names the move", lineupMoves(l).some((m) => /Nabers/.test(m)));
 
@@ -87,13 +87,15 @@ if (swap) {
   };
   const oneGame = { ...swap, starter: { ...swap.starter, ppg: shrinkPpg("RB", 1, 9) } };
   const unrated = projectionSwapReason(oneGame as typeof swap, "Nabers", "Allgeier") ?? "";
-  check("unrated branch: names the player short on games and the other's season rate", /blends Sleeper's 11\.5 for Nabers with his season rate of [\d.]+ a game; Allgeier has 1 game for you, so his 7\.3 is Sleeper's alone\./.test(unrated), unrated);
+  check("unrated branch: names the player short on games and the other's season rate", /blends Sleeper's 11\.5 for Nabers with his season rate of [\d.]+ a game; Allgeier has 1 game for you, so his 7\.3 is Sleeper's alone\./.test(withoutRecentRate(unrated)), unrated);
   check("unrated branch: the printed numbers trace to the named inputs", traced(unrated).ok, traced(unrated).why);
   const noGames = { ...swap, bench: { ...swap.bench, ppg: null }, starter: { ...swap.starter, ppg: shrinkPpg("RB", 2, 9) } };
   const neither = projectionSwapReason(noGames as typeof swap, "Nabers", "Allgeier") ?? "";
   check("neither rated: both are Sleeper's projections, named", /Neither has 3 games for you, so both are Sleeper's projections \(Nabers 11\.5, Allgeier 7\.3\)\./.test(neither), neither);
   check("neither rated: the printed numbers trace", traced(neither).ok, traced(neither).why);
   check("both rated (the real call): the printed numbers trace", traced(row?.why ?? "").ok, traced(row?.why ?? "").why);
+  // #1022: Nabers' 8.8 over his last 7 games is shown beside his season rate on every path, and never enters the blend.
+  check("the recent rate prints beside the season rate and is not an input", /Nabers 11\.5 and [\d.]+ \([\d.]+ over his last \d+ games\)/.test(row?.why ?? ""), row?.why);
   // design-qa on #865: Raheim Sanders projected 3.65 printed 3.6 as expected points and 3.7 as "Sleeper's alone".
   const half = { ...swap, starter: { ...swap.starter, proj: 3.65, ppg: shrinkPpg("RB", 1, 9) } };
   const halfWhy = projectionSwapReason(half as typeof swap, "Nabers", "Sanders") ?? "";
