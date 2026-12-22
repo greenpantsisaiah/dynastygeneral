@@ -6,16 +6,17 @@
  *
  * It reuses the season simulator's inputs (fetchSeasonMatchups,
  * loadSimPlayers, buildSimInputFromSleeper: the same team means, sd and
- * known absences the v2 odds read) and walks Sleeper's posted winners
- * bracket with simulateBracket. A failed bracket read, or a bracket that
+ * known absences the v2 odds read) and walks the live winners
+ * bracket (loadLiveBrackets) with simulateBracket. A failed bracket read, or a bracket that
  * names rosters the league does not have, logs [playoff-sim] (opens an
  * incident) and returns ok: false; it never guesses.
  */
 
-import { getMatchups, getWinnersBracket } from "@/lib/sleeper/client";
+import { getMatchups } from "@/lib/sleeper/client";
 import type { SleeperBracketEntry, SleeperLeague, SleeperMatchup, SleeperPlayer } from "@/lib/sleeper/schemas";
 import { buildSimInputFromSleeper } from "./from-sleeper";
 import { fetchSeasonMatchups, loadSimPlayers, playoffSettings } from "./load";
+import { loadLiveBrackets } from "./live-bracket";
 import { bracketSeeds, simulateBracket, type BracketSimResult } from "./bracket-sim";
 
 export const PLAYOFF_ODDS_TYPE = "title_odds@v3";
@@ -54,22 +55,23 @@ export async function loadPlayoffOdds(args: {
   const settings = (args.league.settings ?? {}) as Record<string, unknown>;
   const roundType = Number(settings.playoff_round_type ?? 0);
 
+  // This week's rows carry today's rosters (the known-absence read); the
+  // simulator itself reads regular-season weeks only.
+  const matchupsByWeek = { ...(args.matchupsByWeek ?? (await fetchSeasonMatchups(args.league, args.firstUnplayedWeek))) };
+  if (!matchupsByWeek[args.firstUnplayedWeek]) {
+    matchupsByWeek[args.firstUnplayedWeek] = await getMatchups(args.league.league_id, args.firstUnplayedWeek).catch(() => []);
+  }
+
   let winners = args.winners;
   if (!winners) {
     try {
-      winners = await getWinnersBracket(args.league.league_id);
+      winners = (await loadLiveBrackets({ league: args.league, nflWeek: args.firstUnplayedWeek, rosters: args.rosters, matchupsByWeek })).winners;
     } catch (err) {
       console.error("[playoff-sim]", args.league.league_id, "winners bracket read failed", err instanceof Error ? `${err.message}\n${err.stack}` : err);
       return { ok: false, reason: "the playoff bracket could not be read from Sleeper" };
     }
   }
 
-  // This week's rows carry today's rosters (the known-absence read); the
-  // simulator itself reads regular-season weeks only.
-  const matchupsByWeek = { ...(args.matchupsByWeek ?? (await fetchSeasonMatchups(args.league))) };
-  if (!matchupsByWeek[args.firstUnplayedWeek]) {
-    matchupsByWeek[args.firstUnplayedWeek] = await getMatchups(args.league.league_id, args.firstUnplayedWeek).catch(() => []);
-  }
   const playersMap =
     args.playersMap ??
     (await loadSimPlayers({ rosterPlayerIds: args.rosters.flatMap((r) => r.players ?? []), matchupsByWeek }));

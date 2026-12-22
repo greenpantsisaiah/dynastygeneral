@@ -21,10 +21,8 @@
 import {
   getLeagueUsers,
   getLeaguesForUser,
-  getLosersBracket,
   getRosters,
   getUserByUsername,
-  getWinnersBracket,
   type SleeperBracketEntry,
   type SleeperLeague,
 } from "@/lib/sleeper";
@@ -33,6 +31,7 @@ import { playoffStatus, type PlayoffStatus } from "@/lib/sleeper/playoff-status"
 import { buildLeagueContext, prewarmLeagueContext, type ContextReadTimings } from "@/lib/engine/league-context";
 import { buildFormatRulesFromSnapshot } from "@/lib/engine/llm-contract";
 import { fetchSeasonMatchups, loadContendOrSellVerdict, loadSimPlayers, playoffSettings } from "@/lib/strategy/verdict/load";
+import { loadLiveBrackets } from "@/lib/strategy/verdict/live-bracket";
 import { lastCompletedWeek } from "@/lib/strategy/verdict/weeks";
 import { tradeReopens } from "@/lib/strategy/verdict/trade-window";
 import { offseasonReadShows, seasonPhase } from "@/lib/strategy/verdict/season-phase";
@@ -215,17 +214,19 @@ async function scoutOneLeague(args: {
         })
     : Promise.resolve(null);
   const inBracket = args.seasonType === "regular" && args.nflWeek != null && args.nflWeek >= playoffWeekStart;
-  const bracketsP: Promise<[SleeperBracketEntry[], SleeperBracketEntry[]] | null> = inBracket
-    ? Promise.all([getWinnersBracket(lg.league_id), getLosersBracket(lg.league_id)]).catch((err) => {
+  const seasonP = fetchSeasonMatchups(lg, args.seasonType === "regular" ? args.nflWeek : null);
+  const rostersP = getRosters(lg.league_id);
+  const bracketsP: Promise<{ winners: SleeperBracketEntry[]; losers: SleeperBracketEntry[] } | null> = inBracket
+    ? Promise.all([rostersP, seasonP]).then(([r, matchupsByWeek]) => loadLiveBrackets({ league: lg, nflWeek: args.nflWeek!, rosters: r, matchupsByWeek, now })).catch((err) => {
         console.error("[league-scout:bracket]", lg.league_id, err instanceof Error ? `${err.message}\n${err.stack}` : err);
         return null;
       })
     : Promise.resolve(null);
   const [rosters, users, draftState, matchupsByWeek] = await Promise.all([
-    getRosters(lg.league_id),
+    rostersP,
     getLeagueUsers(lg.league_id),
     resolveDraftState(lg.league_id, args.userId),
-    fetchSeasonMatchups(lg),
+    seasonP,
   ]);
   timings.sleeper = since(t);
   t = Date.now();
@@ -295,7 +296,7 @@ async function scoutOneLeague(args: {
     // A failed bracket read was already logged where it was fetched.
     const brackets = await bracketsP;
     if (brackets) try {
-      const [winners, losers] = brackets;
+      const { winners, losers } = brackets;
       bracketOf = (rosterId) => playoffStatus({ week: args.nflWeek!, playoffWeekStart, roundType, rosterId, winners, losers });
       const firstUnplayedWeek = lastCompletedWeek({ nflWeek: args.nflWeek!, matchupsByWeek, now }) + 1;
       const po = await loadPlayoffOdds({ league: lg, rosters, firstUnplayedWeek, matchupsByWeek, playersMap: players, winners });
