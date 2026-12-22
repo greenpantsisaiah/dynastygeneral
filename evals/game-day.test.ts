@@ -207,6 +207,12 @@ check("headline leads with the decision count, then the first named move", panel
   const waiting = { ...at10, leagueId: "w", leagueName: "Wait", swaps: [], fixes: at10.fixes.filter((f) => f.kind === "game_time") } as LeagueLineup;
   const withWait = moveCountLine({ week: 12, leagues: [at10, waiting, set(1)], skipped: [] });
   check("#310: a lineup with a change is counted even when another waits on inactives", /^1 of 3 lineups needs a change; 1 waits on inactives; 1 is set\.$/.test(withWait), withWait);
+  // design-qa on #1071: "4 are set; 1 has a slot too late to change." opened with a bare count.
+  const lateOne = { ...set(9), leagueId: "late", leagueName: "Late", missedSlots: ["K"] } as LeagueLineup;
+  const setAndLate = moveCountLine({ week: 12, leagues: [set(1), set(2), lateOne], skipped: [] });
+  check("#1071: set plus too late names its subject", setAndLate === "2 of 3 lineups are set; 1 has a slot too late to change.", setAndLate);
+  const onlyLate = moveCountLine({ week: 12, leagues: [lateOne], skipped: [] });
+  check("#1071: one too-late lineup reads 'Your lineup has a slot too late to change.'", onlyLate === "Your lineup has a slot too late to change.", onlyLate);
   const none = moveCountLine({ week: 12, leagues: [set(1), set(2)], skipped: [] });
   check("#310: all set reads 'All 2 lineups are set'", /^All 2 lineups are set/.test(none), none);
   // #315 review: a one-league account read "All 1 lineup are set."

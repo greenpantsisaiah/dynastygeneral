@@ -1639,7 +1639,7 @@ export function moveCountLine(p: LineupPanel): string {
     change ? `${change} of ${countNoun(n, "lineup")} ${verb(change, "needs", "need")} a change${alsoLate(changeL)}` : "",
     wait.length ? `${change ? wait.length : countNoun(wait.length, "lineup")} ${verb(wait.length, "waits", "wait")} on inactives${alsoLate(wait)}` : "",
     held.length ? `${change || wait.length ? held.length : `${held.length} of ${countNoun(n, "lineup")}`} ${verb(held.length, "has", "have")} ${heldWords(held)} and no pickup worth a cut` : "",
-    fine ? `${fine} ${verb(fine, "is", "are")} set` : "",
+    fine ? `${change || wait.length || held.length ? fine : `${fine} of ${countNoun(n, "lineup")}`} ${verb(fine, "is", "are")} set` : "",
     late,
   ].filter(Boolean);
   return `${parts.join("; ")}.`;
