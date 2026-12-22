@@ -14,6 +14,7 @@
  */
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { WEEK_15_FINALS } from "./fixtures/real-leagues/week-15-finals";
 import { loadOr39Snapshot } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
 
@@ -90,6 +91,8 @@ async function main() {
         for (const m of (e?.matchups as unknown as Record<string, Array<{ starters?: string[]; players_points?: Record<string, number> }>> | undefined)?.[String(ns.week)] ?? [])
           for (const [id, v] of Object.entries(PLAYED_HURT)) if (m.starters?.includes(id)) m.players_points = { ...m.players_points, [id]: v };
       }
+      // Tuesday every league's week is final, as Sleeper has it: a split slate is a state production never sees.
+      if (when === "Tue 7 AM") for (const e of snap.leagues) for (const m of (e.matchups as unknown as Record<string, Array<{ roster_id: number; points: number }>>)[String(ns.week)]) m.points = WEEK_15_FINALS[String(e.league.league_id)][m.roster_id];
       const restore = installSnapshotFetch(snap, { sleeperWeeks: true });
       // No saved emails in a replay: answer the profile lookup at once instead of three timed retries.
       const replay = globalThis.fetch;
@@ -146,7 +149,8 @@ async function main() {
         if (panel.leagues.some((l) => clockMod?.hasStarted(l.clock))) check(`${when} · ${seat}: "No starter is Out" is said only of starters still to play`, !/No starter is Out/.test(`${home} ${email.text}`));
         check(`${when} · ${seat}: no doubled period after a league name`, !/\.\.(?!\.)/.test(`${home} ${email.text}`), `${home} ${email.text}`.match(/.{50}\.\..{10}/)?.[0]);
         if (when === "Sat 10 AM" && live.length) check(`${when} · ${seat}: with every lineup open the Gambler still says to set them`, /set each lineup for points/.test(gamblerText), gamblerText);
-        if (iso >= "2026-12-21T12" && seat === "izzydabomb") check(`${when}: Barkley and Tate scored, so neither is called Out and locked in`, !/(Barkley|Tate)[^.]*Out|12 Man\.? has 2 starters Out/.test(`${home} ${email.text}`), home.match(/.{40}Barkley.{60}/)?.[0]);
+        // Tuesday a week 16 claim can say Tate is Out: only "locked" is wrong then.
+        if (iso >= "2026-12-21T12" && seat === "izzydabomb") check(`${when}: Barkley and Tate scored, so neither is called Out and locked in`, !(when === "Tue 7 AM" ? /(Barkley|Tate)[^.]*Out and locked|12 Man\.? has 2 starters Out/ : /(Barkley|Tate)[^.]*Out|12 Man\.? has 2 starters Out/).test(`${home} ${email.text}`), `${home} ${email.text}`.match(/.{80}(?:(?:Barkley|Tate)[^.]*Out|12 Man\.? has 2 starters Out).{60}/)?.[0]);
         if (when === "Sun 7 PM" && seat === "izzydabomb") check(`${when}: at 0 points Barkley and Tate stay Out and locked in`, /Saquon Barkley and Carnell Tate are Out and locked in/.test(home));
         for (const l of inputs.leagues) {
           const name = l.leagueName.trim();
@@ -174,7 +178,15 @@ async function main() {
           if (alive && !started) waiting++;
           // A played playoff game: every surface carries the outcome, none still calls the team alive with a pregame chance.
           const g = PLAYED.find((x) => x.league === name && x.user === seat);
-          const over = !!g && (when === "Tue 7 AM" || when === "Mon 9 PM" && name === "Imaginary Football" || (when === "Mon 2 PM" && name === "Imaginary Football"));
+          // Tuesday the score settles the bracket (#1029): the league has moved on to round 2, or is out.
+          if (g && when === "Tue 7 AM") {
+            const all = `${tile?.note} ${tile?.game} ${tile?.title?.label ?? ""} ${strip} ${planStanding} ${plan}`;
+            if (g.mine < g.theirs) check(`${at}: a team beaten in round 1 reads out of the title race everywhere`, /out of the title race/i.test(`${tile?.note}`) && /Title race Out/.test(strip) && !/still in the title race|win or go home|teams still alive|\d+% to win/i.test(all), all);
+            else check(`${at}: a round-1 winner reads round 2 against a named opponent`, /round 2 vs \S/.test(`${tile?.game}`) && /round 2 vs \S/.test(planStanding), all);
+            check(`${at}: last week's score is never pinned on this week's game`, !/Played|you finished/.test(`${tile?.game} ${strip}`), `${tile?.game} ${strip}`);
+            if (g.mine < g.theirs) seen.lost++; else seen.won++;
+          }
+          const over = !!g && (when === "Mon 9 PM" && name === "Imaginary Football" || (when === "Mon 2 PM" && name === "Imaginary Football"));
           if (g && over) {
             const lost = g.mine < g.theirs;
             const gambler = (inputs.lineups?.reads ?? []).filter((r) => r.voice === "gambler").flatMap((r) => r.lines).join(" ");
@@ -182,7 +194,7 @@ async function main() {
             const result = new RegExp(`you ${lost ? "lost" : "won"} round 1.*${g.mine.toFixed(1)} to ${g.theirs.toFixed(1)}`, "i");
             check(`${at}: the tile names the outcome`, result.test(tileText), tileText);
             check(`${at}: the plan card names the outcome`, result.test(planStanding), planStanding);
-            check(`${at}: the Gambler names the outcome`, result.test(gambler) && !(when === "Tue 7 AM" && /set each lineup/.test(gambler)), gambler);
+            check(`${at}: the Gambler names the outcome`, result.test(gambler), gambler);
             for (const [s, t] of [["tile", tileText], ["strip", strip], ["plan card", `${planStanding} ${plan}`]] as const) {
               check(`${at}: ${s} drops "win and you advance" and every chance once the game is played`, !/win and you advance|\d+%|title chance below|teams still alive/i.test(t), t);
               if (lost) check(`${at}: ${s} never calls a beaten team alive`, !/still in the title race|win or go home/i.test(t), t);

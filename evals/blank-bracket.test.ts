@@ -14,6 +14,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { loadOr39Snapshot } from "./fixtures/real-leagues/load";
+import { WEEK_15_FINALS as WEEK_15 } from "./fixtures/real-leagues/week-15-finals";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
 import { playoffStatus } from "../src/lib/sleeper/playoff-status";
 import { bracketSeeds } from "../src/lib/strategy/verdict/bracket-sim";
@@ -22,17 +23,6 @@ import { playoffGamblerRead } from "../src/lib/email/game-day/panel";
 import type { LeagueLineup } from "../src/lib/email/game-day/lineup";
 import type { SleeperBracketEntry, SleeperMatchup } from "../src/lib/sleeper/schemas";
 
-/** Final week 15 scores by roster id, from the Tue Dec 22 2026 2:31 AM CT Sleeper capture. */
-const WEEK_15: Record<string, Record<number, number>> = {
-  "1392780792911888384": { 1: 161.9, 2: 147.06, 3: 139.72, 4: 115.62, 5: 147.14, 6: 169.54, 7: 118.3, 8: 171.2, 9: 104.64, 10: 124.58 }, // Europa
-  "1389362598062850048": { 1: 109.86, 2: 145.64, 3: 104.68, 4: 112.58, 5: 107.3, 6: 134.18, 7: 119.64, 8: 69.7, 9: 111.7, 10: 96.4 }, // Imaginary Football
-  "1386493633850519552": { 1: 123.68, 2: 140.94, 3: 61.96, 4: 147, 5: 171.24, 6: 141.1, 7: 120, 8: 133.66, 9: 128.88, 10: 145.54, 11: 137.04, 12: 108.1 }, // Smells like jabroni spirit
-  "1360709342365519872": { 1: 93.4, 2: 143.94, 3: 209.34, 4: 123.6, 5: 72.3, 6: 100.38, 7: 113.68, 8: 118.54, 9: 155.04, 10: 130.66, 11: 37, 12: 82.48 }, // 12 Man.
-  "1360707552823750656": { 1: 90.68, 2: 83.18, 3: 162.44, 4: 183.94, 5: 70.76, 6: 185.44, 7: 158.36, 8: 136.44, 9: 181.78, 10: 136.22, 11: 120.48, 12: 140.5 }, // 777.
-  "1350550831975403520": { 1: 125.14, 2: 131.76, 3: 102.9, 4: 86.54, 5: 135.68, 6: 167.26, 7: 134.88, 8: 95.72, 9: 161.36, 10: 130.9, 11: 148.48, 12: 180.46 }, // The Final Countdown
-  "1344495382889000960": { 1: 178.18, 2: 220.33, 3: 163.35, 4: 157.49, 5: 225.9, 6: 206.47, 7: 152.01, 8: 133.76, 9: 121.48, 10: 152.87, 11: 147.43, 12: 207.88 }, // Finders Keepers
-  "1315790476086878208": { 1: 158.3, 2: 155.02, 3: 122.9, 4: 122.14, 5: 126.4, 6: 103.92, 7: 47.78, 8: 165.22, 9: 121.56, 10: 121.82, 11: 153.52, 12: 165.66 }, // Dynasty Disasters
-};
 /** Round-1 winners by hand from the scores above: the rosters still alive in each league (byes included). */
 const ALIVE: Record<string, number[]> = {
   "1392780792911888384": [1, 3, 8, 10],
