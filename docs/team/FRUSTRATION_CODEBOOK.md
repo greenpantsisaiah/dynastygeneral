@@ -108,7 +108,7 @@ Fixed since (PRs #545, #547): paying customers lead the daily report with names,
 
 ## Every incident
 
-One row per frustration in `docs/team/FRUSTRATION_LOG.md` (history; moved 2026-12-21 so this file stays under its size ceiling). Since Dec 8 (rows 75 to 82, coded 2026-12-21): Anticipation 2, Point of the product 3, Rookie errors 2, Clarity 1.
+One row per frustration in `docs/team/FRUSTRATION_LOG.md` (history; moved 2026-12-21 so this file stays under its size ceiling). Since Dec 8 (rows 75 to 83, coded 2026-12-21): Anticipation 2, Point of the product 4, Rookie errors 2, Clarity 1.
 
 ## Keeping it current
 
