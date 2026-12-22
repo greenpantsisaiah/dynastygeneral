@@ -1628,11 +1628,13 @@ export function moveCountLine(p: LineupPanel): string {
   const held = p.leagues.filter((l) => !changeL.includes(l) && !wait.includes(l) && !missed.includes(l) && heldWords([l]));
   const change = changeL.length;
   const fine = n - change - wait.length - missed.length - held.length;
-  const late = missed.length ? `${missed.length} ${missed.length === 1 ? "has a slot" : "have slots"} too late to change` : "";
+  const late = missed.length ? `${change || wait.length || held.length || fine ? missed.length : `${missed.length} of ${countNoun(n, "lineup")}`} ${missed.length === 1 ? "has a slot" : "have slots"} too late to change` : "";
   // Stated positively from the same count (#310: "0 of 7 lineups need no changes" read as a bug).
   const verb = (k: number, one: string, many: string) => (k === 1 ? one : many);
   if (change === 0 && !wait.length && !allMissed.length && !held.length) return n === 1 ? "Your lineup is set." : `All ${countNoun(n, "lineup")} are set.`;
   if (n === 1 && held.length) return `Your lineup has ${heldWords(held)} and no pickup worth a cut.`;
+  // A count with no subject ("1 has a slot too late to change.") read as a fragment (design-qa on #1071).
+  if (n === 1 && missed.length) return "Your lineup has a slot too late to change.";
   const parts = [
     change ? `${change} of ${countNoun(n, "lineup")} ${verb(change, "needs", "need")} a change${alsoLate(changeL)}` : "",
     wait.length ? `${change ? wait.length : countNoun(wait.length, "lineup")} ${verb(wait.length, "waits", "wait")} on inactives${alsoLate(wait)}` : "",

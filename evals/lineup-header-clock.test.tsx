@@ -151,6 +151,7 @@ async function main() {
           seen.earlyCall++;
           check(`${when} · ${seat} · ${l.leagueName.trim()}: the early call for ${f.starter!.name} reads "over" on /home and in the email`, panelMod.lineupMoves(l).some((m) => m.includes(` over ${f.starter!.name}`) || m.includes(` over ${panelMod.namerFor(l)(f.starter!.name)}`)) && !new RegExp(`${f.starter!.name.split(" ").pop()} \\((out|bye)\\)`).test(`${home} ${email.text}`), panelMod.lineupMoves(l));
         }
+        check(`${when} · ${seat}: the move count opens with its subject, never a bare count ("1 has a slot...")`, !/^\d+ (has|have|is|are|waits?)\b/.test(panelMod.moveCountLine(panel)), panelMod.moveCountLine(panel));
         if (panel.leagues.some((l) => (l.fullHolds ?? []).some((x) => x.kind !== "bye"))) {
           seen.held++;
           check(`${when} · ${seat}: the move count never counts a held Out lineup as set`, !/All \d+ lineups are set|Your lineup is set/.test(panelMod.moveCountLine(panel)), panelMod.moveCountLine(panel));
