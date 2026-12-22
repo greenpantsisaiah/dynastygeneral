@@ -116,7 +116,7 @@ export function buildLineupLanding(a: { leagueId: string; leagueName: string; we
     leagueName: name,
     week: a.week,
     matchup: g ? `${g.myTeam} (${g.myRecord}) vs ${g.opponent} (${g.oppRecord})` : null,
-    stakes: g && !l?.allKickedOff ? stakesLine(g) : null,
+    stakes: g && !l?.allKickedOff ? stakesLine(g, { live: true }) : null,
     call: callFor(l, name, a.week, a.skipped, a.miss),
     verb,
     leagueHref: leaguePageHref(a.leagueId, a.miss === "unknown_username" || a.miss === "not_member" ? null : a.username),

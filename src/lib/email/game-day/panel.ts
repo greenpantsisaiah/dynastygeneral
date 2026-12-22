@@ -10,7 +10,7 @@ import { endSentence } from "@/lib/voice/end-sentence";
 import { VOICE_COLOR } from "@/lib/email/trade-desk/model";
 import { formatOdds, printedPct } from "@/lib/strategy/verdict/format-odds";
 import { esc } from "@/lib/email/trade-desk/render";
-import { byLock, stakesWeight, ctWhen, isSameCtDay, slotLabel, swingSize, type LeagueLineup, type LineupPanel, type LineupPlayer, type CloseCall, INACTIVES_LEAD_MIN, type MatchupCall, type MoneyballSwap, SWAP_GAP_PTS, MIN_GAMES, type RoleHold, type FullRosterHold, type StrategistFix, nothingToSet, expectedPts, valuePair } from "./lineup";
+import { CANT_PLAY, byLock, stakesWeight, ctWhen, isSameCtDay, slotLabel, swingSize, type LeagueLineup, type LineupPanel, type LineupPlayer, type CloseCall, INACTIVES_LEAD_MIN, type MatchupCall, type MoneyballSwap, SWAP_GAP_PTS, MIN_GAMES, type RoleHold, type FullRosterHold, type StrategistFix, nothingToSet, expectedPts, valuePair } from "./lineup";
 import { SCORED_WEEK_PTS, SCORED_WEEKS_FOR_ROLE, RECENT_WEEKS } from "@/lib/players/recent-production";
 import { rankPhrase, type DefenseRead } from "./matchup";
 import { blendInputs, pts1 } from "./expected-words";
@@ -18,6 +18,7 @@ import { bareSurname, shortNamer } from "@/lib/players/short-name";
 import { countNoun, joinList } from "@/lib/voice/count-noun";
 import { decisionTotal } from "@/lib/decisions/home-headline";
 import { LIVE_PLAYOFF_TIER, playoffGameLeads, rankLead, type LeadKey } from "@/lib/decisions/lead-stakes";
+import { hasStarted, type GameClock } from "@/lib/decisions/game-clock";
 
 const C = { card: "#FFFFFF", ink: "#15181D", ink2: "#46505E", mute: "#8A919C", rule: "#E6E0D4", goldBg: "#FFF3DB", gold: "#F2A93B" };
 const SANS = "-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif";
@@ -433,6 +434,67 @@ function gameTimeLines(gt: Fx[]): string[] {
 export const hasTooLate = (l: LeagueLineup) => (l.missedSlots ?? []).length > 0 || (l.lockedOut ?? []).length > 0;
 export const missedLeagues = (leagues: LeagueLineup[]) => leagues.filter(hasTooLate);
 
+export interface LineupHeader {
+  /** change: a move is still possible. check: waits on inactives. locked: a hole nobody can fill any more. held: an Out starter kept, no pickup worth a cut. done: no hole, and no starter left to compare (`nothingLeft`). */
+  state: "change" | "check" | "locked" | "held" | "done" | "no_swap" | "unread" | "optimal";
+  label: string;
+}
+
+/**
+ * The one header over a league's lineup, read by the league page, /home and
+ * the emails (#979). "Already optimal" only when no starter is Out and no
+ * bench player is ahead; a hole too late to fill says so with its count.
+ */
+export function lineupHeader(l: LeagueLineup): LineupHeader {
+  const n = lineupMoves(l).length;
+  if (n) return { state: "change", label: `Change before kickoff: ${n}` };
+  if (pendingChecks({ leagues: [l] }).length) return { state: "check", label: "Check inactives before kickoff" };
+  const holes = holeWords((l.lockedOut ?? []).map((x) => x.why), l.missedSlots ?? []);
+  if (holes) return { state: "locked", label: `Locked with ${holes}` };
+  const held = (l.fullHolds ?? []).filter((h) => h.kind !== "bye");
+  if (held.length) {
+    const outs = held.flatMap((h) => (h.starter ? [h.starter.injury ?? h.starter.offRoster ?? ""] : []));
+    return { state: "held", label: `No pickup worth a cut, ${holeWords(outs, held.filter((h) => !h.starter).map((h) => h.slot))}` };
+  }
+  if (l.fullHolds?.length) return { state: "held", label: "No pickup worth a cut" };
+  if (l.scheduleKnown === false) return { state: "unread", label: "Byes and kickoffs not checked" };
+  if (l.closeCalls?.length || l.fixes.some(isEarlyHold) || seasonLeaders(l).length) return { state: "no_swap", label: "No clear swap" };
+  if (nothingLeft(l)) return { state: "done", label: "Nothing left to change" };
+  return { state: "optimal", label: "Already optimal" };
+}
+
+/**
+ * No hole, but the games are on and no skill starter is left to compare, so the engine can only say what is locked:
+ * a swap missed before kickoff is not "optimal" (#979, Imaginary Football: Nabers sat behind Allgeier).
+ */
+const nothingLeft = (l: LeagueLineup) => l.checkedSlots === 0 && (l.allKickedOff === true || hasStarted(l.clock)) && !hasTooLate(l);
+
+/** "2 starters Out and an empty K": "Out" only when Sleeper says Out for every one of them. */
+function holeWords(whys: string[], slots: string[]): string {
+  const outs = whys.length ? (whys.every((w) => w === "Out") ? `${countNoun(whys.length, "starter")} Out` : `${countNoun(whys.length, "starter")} who can't play`) : "";
+  const empty = slots.length ? `an empty ${andList(slots.map(slotLabel))}` : "";
+  return [outs, empty].filter(Boolean).join(" and ");
+}
+
+/** What the header lint finds wrong in a built desk: a "nothing to change" line over a league with an Out starter (#979). */
+export function headerFindings(p: LineupPanel, desk: Pick<LineupDesk, "settledRows" | "settled">): string[] {
+  // The names right after "No changes needed:", read off the printed line; a league name can hold a period ("12 Man.").
+  const listed = new Set<string>();
+  let rest = (desk.settled ?? "").split("No changes needed: ")[1] ?? "";
+  const names = p.leagues.map((l) => l.leagueName.trim()).sort((a, b) => b.length - a.length);
+  for (let n = names.find((x) => rest.startsWith(x)); n; n = names.find((x) => rest.startsWith(x))) {
+    listed.add(n);
+    rest = rest.slice(n.length).replace(/^(, and |, | and )/, "");
+  }
+  return p.leagues.flatMap((l) => {
+    const holes = (l.startersAtSend ?? []).filter((s) => s.id == null || s.offRoster || (s.injury != null && CANT_PLAY[s.injury]));
+    const row = desk.settledRows?.find((r) => r.leagueId === l.leagueId);
+    if (!holes.length || !row) return [];
+    const quiet = /^(already optimal|no change)/i;
+    return quiet.test(row.when) || listed.has(l.leagueName.trim()) ? [`${l.leagueName.trim()}: "${row.when}" over ${countNoun(holes.length, "starter")} who can't play`] : [];
+  });
+}
+
 /** The too-late facts, without the league name: "the empty K has no bench fit left to play; Jayden Daniels (Out) and ... have kicked off". */
 function tooLateFacts(l: LeagueLineup): string[] {
   const out: string[] = [];
@@ -714,6 +776,7 @@ export function lineupVerdict(l: LeagueLineup, short = false, opts: { ifOut?: bo
     if (short) return tidy(`No clear swap: ${lines}.${extra ? ` ${extra}` : ""}`);
     return tidy(`No clear swap: no starter still to play is on bye or carries an injury tag in Sleeper. ${lines}.${extra ? ` ${extra}` : ""}`);
   }
+  if (nothingLeft(l)) return tidy(`Nothing left to change: ${l.allKickedOff ? "every starter has kicked off, and none is Out in Sleeper" : "no starter still to play is Out or on bye"}.${extra ? ` ${extra}` : ""}`);
   const head = l.checkedSlots > 0 ? "no bench player clearly beats a starter" : "no injury or bye holes";
   // A league with a close call is not "already optimal": a bench player is ahead, just under the bar (design-qa on #661).
   const lead = l.closeCalls?.length ? "No change" : "Already optimal";
@@ -1206,6 +1269,7 @@ export function panelHeadline(p: LineupPanel): string {
     const missed = missedLeagues(p.leagues);
     if (missed.length) return tidy(`No decisions left today. ${missed.length === 1 ? missedLine(missed[0]) : `${joinList(missed.map((l) => l.leagueName), { conjunction: null })} play with an empty slot: every bench fit has kicked off.`}`);
     const day = slateWhen(p);
+    if (p.leagues.every((l) => l.allKickedOff)) return "No decisions left this week: every starter has kicked off.";
     if (!top) return `No decisions${day}: every lineup is already your best.`;
     const v = lineupVerdict(top);
     const state = v.startsWith("No change yet") ? ", so check its inactives before kickoff" : "";
@@ -1327,16 +1391,19 @@ export function settledLine(settled: LeagueLineup[]): string | null {
     const r = rowLine(l);
     return `In ${l.leagueName.trim()}, ${r.charAt(0).toLowerCase()}${r.slice(1)}`;
   });
-  const quietLeagues = settled.filter((l) => !l.closeCalls?.length && !l.fullHolds?.length);
+  // A hole too late to fill is its own fact, never "No changes needed" (#979).
+  const late = settled.filter((l) => hasTooLate(l) && !l.fullHolds?.length).map((l) => `${l.leagueName.trim()} has ${holeWords((l.lockedOut ?? []).map((x) => x.why), l.missedSlots ?? [])}, too late to change.`);
+  const quietLeagues = settled.filter((l) => !l.closeCalls?.length && !l.fullHolds?.length && !hasTooLate(l));
   // A league holding a season leader reads "No clear swap" (the email's verdict, from `seasonLeaders`), never "No changes needed".
   const swap = quietLeagues.filter((l) => seasonLeaders(l).length).map((l) => l.leagueName.trim());
-  const quiet = quietLeagues.filter((l) => !seasonLeaders(l).length).map((l) => l.leagueName.trim());
+  const done = quietLeagues.filter((l) => lineupHeader(l).state === "done").map((l) => l.leagueName.trim());
+  const quiet = quietLeagues.filter((l) => !seasonLeaders(l).length && !done.includes(l.leagueName.trim())).map((l) => l.leagueName.trim());
   const calls = settled.filter((l) => l.closeCalls?.length && !l.fullHolds?.length).map((l) => {
     const c = [...l.closeCalls!].sort((a, b) => Number(isCoinFlip(a)) - Number(isCoinFlip(b)))[0];
     const short = closeCallShort(c, l);
     return `In ${l.leagueName.trim()}, ${short.charAt(0).toLowerCase()}${short.slice(1)}`;
   });
-  const parts = [swap.length ? `No clear swap: ${andList(swap)}.` : "", quiet.length ? `No changes needed: ${andList(quiet)}.` : "", ...heldLines, ...calls].filter(Boolean);
+  const parts = [swap.length ? `No clear swap: ${andList(swap)}.` : "", quiet.length ? `No changes needed: ${andList(quiet)}.` : "", done.length ? `Nothing left to change: ${andList(done)}.` : "", ...late, ...heldLines, ...calls].filter(Boolean);
   return parts.length ? tidy(parts.join(" ")) : null;
 }
 export function actionLeagues(p: LineupPanel): LeagueLineup[] {
@@ -1417,11 +1484,13 @@ export interface LineupDesk {
   /** The first move as a sentence ("Put X in your empty K in 777. by 12:00 PM CT."), or null. */
   first: string | null;
   /** One row per league that needs a look, in kickoff order: the short verdict beside its button (/home). */
-  rows: Array<{ leagueId: string; leagueName: string; verb: "Fix" | "Check"; when: string; verdict: string }>;
+  rows: Array<{ leagueId: string; leagueName: string; verb: "Fix" | "Check"; when: string; verdict: string; /** `lineupHeader`: "Change before kickoff: 2". */ header?: string }>;
   /** Every other read league, named in one line, so no league goes unaccounted for ("No changes: A, B and C."), or null. */
   settled: string | null;
   /** One row per league with nothing to change, carrying its verdict ("Already optimal: ..."), for the league page (QA on #395). */
-  settledRows?: Array<{ leagueId: string; leagueName: string; verb: "Set"; when: string; verdict: string }>;
+  settledRows?: Array<{ leagueId: string; leagueName: string; verb: "Set"; when: string; verdict: string; state?: LineupHeader["state"] }>;
+  /** Each league's game against the clock (`leagueGameClock`), read through `gameClockFor` (#979). */
+  clocks?: Record<string, GameClock>;
   /** Holes whose fix passed over the brief's claim add, with the line for that claim's card (claimLineupNote). */
   claimNotes?: Array<{ leagueId: string; addName: string; note: string }>;
   /** Per league, every player the lineup plays this week (playingThisWeek), so a drop analyst never argues to cut one (OR35). */
@@ -1608,7 +1677,7 @@ export function buildLineupDesk(p: LineupPanel): LineupDesk | null {
       return note ? [{ leagueId: l.leagueId, addName: f.claimSkip!.name, note }] : [];
     }),
   );
-  return {
+  const desk: LineupDesk = {
     claimNotes,
     playing: Object.fromEntries(p.leagues.map((l) => [l.leagueId, playingThisWeek(l)])),
     week: p.week,
@@ -1621,12 +1690,15 @@ export function buildLineupDesk(p: LineupPanel): LineupDesk | null {
       verb: actionVerb(l) as "Fix" | "Check",
       when: l.lock ? `locks ${ctWhen(l.lock, l.asOf)}` : "check inactives before kickoff",
       verdict: rowLine(l),
+      header: lineupHeader(l).label,
     })),
+    clocks: Object.fromEntries(p.leagues.flatMap((l) => (l.clock ? [[l.leagueId, l.clock] as const] : []))),
     settledRows: p.leagues.filter((l) => !actionLeagues(p).includes(l)).map((l) => ({
       leagueId: l.leagueId,
       leagueName: l.leagueName,
       verb: "Set" as const,
-      when: "no change needed",
+      when: lineupHeader(l).label.replace(/^./, (c) => c.toLowerCase()),
+      state: lineupHeader(l).state,
       verdict: rowLine(l),
     })),
     settled: settledLine(p.leagues.filter((l) => !actionLeagues(p).includes(l))),
@@ -1651,4 +1723,7 @@ export function buildLineupDesk(p: LineupPanel): LineupDesk | null {
     hasFix: p.leagues.some((l) => l.swaps.length || l.fixes.some((f) => f.kind !== "game_time" || f.startFallback)),
     skipped: p.skipped.length ? `Not read: ${p.skipped.map((s) => `${s.leagueName} (${s.reason})`).join(", ")}.` : null,
   };
+  const wrong = headerFindings(p, desk);
+  if (wrong.length) console.error("[lineup:header-state]", wrong.join("; "));
+  return desk;
 }

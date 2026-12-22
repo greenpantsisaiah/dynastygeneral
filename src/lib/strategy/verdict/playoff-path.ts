@@ -10,6 +10,10 @@
 import type { DeskPlayoff } from "@/lib/email/trade-desk/model";
 import { fmtPct } from "@/lib/email/trade-desk/league-week";
 import { gameChancePhrase } from "@/lib/strategy/verdict/format-odds";
+import { hasStarted, type GameClock } from "@/lib/decisions/game-clock";
+
+/** A bracket chance is run on finished weeks, so once this week's games are on it is dated to last week's scores. */
+export const BEFORE_GAMES = "as of last week's scores";
 
 export interface PlayoffPath {
   /** "Seed 2" or null when the seed is unknown. */
@@ -18,7 +22,7 @@ export interface PlayoffPath {
   bye: boolean;
   /** Where the team plays: "round 1 vs Mud Crabs", "round 2, opponent set after the reseed", "first-round bye". */
   game: string;
-  /** "62% to win this game by season strength" (gameChancePhrase) or null (bye, open slot, sim declined). */
+  /** "62% to win this game by season strength" (gameChancePhrase) or null (bye, open slot, sim declined, or the game has started). */
   gamePct: string | null;
   /** "20% to win the title" or null when the sim declined. */
   titlePct: string | null;
@@ -26,8 +30,8 @@ export interface PlayoffPath {
   line: string;
 }
 
-/** `numbers: false` drops the chances (the brief's plan section prints none; its table row carries them). Null unless the team is still in the title race (alive or on a bye). */
-export function playoffPath(p: DeskPlayoff | null | undefined, opts: { numbers?: boolean } = {}): PlayoffPath | null {
+/** `numbers: false` drops the chances (the brief's plan section prints none; its table row carries them). Null unless the team is still in the title race (alive or on a bye). `clock` drops the game chance once this game has started and dates the title chance (#979). */
+export function playoffPath(p: DeskPlayoff | null | undefined, opts: { numbers?: boolean; clock?: GameClock | null } = {}): PlayoffPath | null {
   const numbers = opts.numbers !== false;
   if (!p) return null;
   const st = p.status;
@@ -43,10 +47,11 @@ export function playoffPath(p: DeskPlayoff | null | undefined, opts: { numbers?:
   } else {
     game = p.opponent ? `round ${st.round} vs ${p.opponent}` : `round ${st.round}, opponent set after the reseed`;
   }
-  const gamePct = numbers && odds && odds.game_win_pct != null ? gameChancePhrase(odds.game_win_pct, { style: "symbol" }) : null;
+  const started = st.kind === "alive" && hasStarted(opts.clock);
+  const gamePct = numbers && !started && odds && odds.game_win_pct != null ? gameChancePhrase(odds.game_win_pct, { style: "symbol" }) : null;
   const titlePct = numbers && odds ? `${fmtPct(odds.title_pct)} to win the title` : null;
   const parts = seed ? `${seed}, ${game}` : game.charAt(0).toUpperCase() + game.slice(1);
-  const nums = [gamePct, titlePct].filter(Boolean).join(", ");
+  const nums = [gamePct, titlePct && started ? `${titlePct} ${BEFORE_GAMES}` : titlePct].filter(Boolean).join(", ");
   return { seed, bye: st.kind === "bye", game, gamePct, titlePct, line: `${parts}${nums ? `: ${nums}` : ""}.` };
 }
 

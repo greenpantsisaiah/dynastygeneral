@@ -26,6 +26,7 @@ import { isRosterOwnedBy } from "@/lib/sleeper/roster-identity";
 import type { SleeperLeague, SleeperLeagueUser, SleeperMatchup, SleeperPlayer, SleeperRoster } from "@/lib/sleeper/schemas";
 import type { PlayoffStatus } from "@/lib/sleeper/playoff-status";
 import { stakesTier } from "@/lib/decisions/lead-stakes";
+import { leagueGameClock, type GameClock } from "@/lib/decisions/game-clock";
 import { playoffOddsSentence } from "@/lib/strategy/verdict/format-odds";
 import { lineupGameRead, type LineupGameRead } from "@/lib/strategy/verdict/lineup-game";
 
@@ -89,7 +90,7 @@ const NFL_TEAMS = new Set(
   "ARI ATL BAL BUF CAR CHI CIN CLE DAL DEN DET GB HOU IND JAX KC LAC LAR LV MIA MIN NE NO NYG NYJ PHI PIT SEA SF TB TEN WAS".split(" "),
 );
 /** Statuses that keep a player off the field this week. */
-const CANT_PLAY: Record<string, string> = { Out: "Out", IR: "on IR", PUP: "on the PUP list", Sus: "suspended", NA: "not active" };
+export const CANT_PLAY: Record<string, string> = { Out: "Out", IR: "on IR", PUP: "on the PUP list", Sus: "suspended", NA: "not active" };
 /** Game-time decisions. */
 const GAME_TIME = new Set(["Questionable", "Doubtful"]);
 /**
@@ -427,6 +428,8 @@ export interface RootPlayer {
 
 /** This week's head-to-head in one league, for the "your games" rows. */
 export interface WeekGame {
+  /** This game against the clock (`leagueGameClock`); `stakesLine` with `live` reads it (#979). */
+  clock?: GameClock;
   myTeam: string;
   myRecord: string;
   /** "Team name (handle)", never a roster number. */
@@ -505,6 +508,8 @@ export interface LeagueLineup {
   lockedOut?: Array<{ slot: string; name: string; why: string }>;
   /** Every starter's game has kicked off (or he has no game): Sleeper has locked the lineup. */
   allKickedOff?: boolean;
+  /** This league's game against the clock, with Sleeper's points once it has some (`leagueGameClock`, #979). */
+  clock?: GameClock;
   swing: SwingGame | null;
   game: WeekGame | null;
   /** Earliest time any fix or swap in this league locks. */
@@ -1470,9 +1475,15 @@ export function buildLeagueLineup(args: {
     };
   }
 
+  const kicks = (ids: Array<string | null | undefined> | undefined) => (ids ?? []).filter((id): id is string => !isEmpty(id)).map((id) => read(id)?.kickoff?.at ?? null);
+
+  const clock = leagueGameClock({ mine: kicks(starters), theirs: kicks(oppRow?.starters as Array<string | null> | undefined), points: { mine: row?.points, theirs: oppRow?.points }, now: args.now });
+  if (game) game = { ...game, clock };
+
   return {
     leagueId: league.league_id,
     leagueName: league.name.trim(),
+    clock,
     fixes,
     swaps,
     roleHolds,
