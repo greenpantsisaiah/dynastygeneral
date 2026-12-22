@@ -40,6 +40,7 @@ import { fmtPct } from "@/lib/email/trade-desk/league-week";
 import { gameClockFor } from "@/lib/decisions/game-clock";
 import { settleLeague } from "@/lib/decisions/settled-game";
 import { loadLineupPanel } from "@/lib/email/game-day/load";
+import { claimsBesideLineup } from "@/lib/decisions/hole-calls";
 import { claimTiming, kickoffLookup, openClaims, type ClaimHold, type WaiverClaim } from "@/lib/email/trade-desk/waivers";
 import { fetchNflSchedule, type WeekSchedule } from "@/lib/email/game-day/schedule";
 import { buildLineupDesk, type LineupDesk } from "@/lib/email/game-day/panel";
@@ -194,7 +195,12 @@ export function composeWeekDecisions(args: {
   const overlaid = overlayEmailedTrades({ ...live, emailed: args.emailedTrades, now: args.now, offReason: (t) => emailedTradeOff(t, t.league_id ? leagueById.get(t.league_id) : undefined) });
   // One hole, one player (#476): a claim whose add this week's lineup fix passed over says who it starts and why.
   const notes = args.lineups?.claimNotes ?? [];
-  const items = overlaid.items.map((i) => {
+  // One answer per lineup hole (#1036): a claim for a hole the lineup builder answered shows only when it names the same add and drop.
+  const calls = args.lineups?.holeCalls;
+  const keptClaims = calls ? new Set(claimsBesideLineup(overlaid.items.flatMap((i) => (i.kind === "claim" ? [i.claim] : [])), calls).kept) : null;
+  // A claim the lineup fix already explains (#476 note: "This week's lineup fix starts X instead") is reconciled, not a second answer.
+  const explained = (c: WaiverClaim, leagueId: string | null) => notes.some((x) => x.leagueId === leagueId && x.addName === c.add.name);
+  const items = overlaid.items.filter((i) => i.kind !== "claim" || !keptClaims || keptClaims.has(i.claim) || explained(i.claim, i.league_id)).map((i) => {
     if (i.kind !== "claim") return i;
     const n = notes.find((x) => x.leagueId === i.league_id && x.addName === i.claim.add.name);
     return n ? { ...i, reason: `${i.reason} ${n.note}` } : i;

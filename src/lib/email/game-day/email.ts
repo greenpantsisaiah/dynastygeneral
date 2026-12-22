@@ -6,11 +6,12 @@
  */
 
 import { valuesCreditHtml, VALUES_CREDIT_PLAIN } from "@/lib/attribution/values-credit";
+import { claimsBesideLineup, holeCalls } from "@/lib/decisions/hole-calls";
 import { bannedCopy, exemptNames, visibleText, withoutNames } from "@/lib/email/trade-desk/lint";
 import { esc } from "@/lib/email/trade-desk/render";
 import { tagEmailLinks } from "@/lib/email/link-source";
 import { nothingToSet, type LineupPanel } from "./lineup";
-import { collectMoves, gameDaySubject, heroSubLine, panelHeadline, swingLeague, tidy } from "./panel";
+import { claimLineupNote, collectMoves, gameDaySubject, heroSubLine, panelHeadline, swingLeague, tidy } from "./panel";
 import { checkGroups } from "./moves";
 import { movesSummary, renderMovesHtml, renderMovesText, type MovesArgs, type TradeState } from "./moves";
 import type { WaiverClaim } from "@/lib/email/trade-desk/waivers";
@@ -132,7 +133,14 @@ export function composeGameDayEmail(args: {
   const href = (leagueId: string) => lineupPageHref(args.appUrl, leagueId, args.username);
   const coachHref = (leagueId: string, ask: string) =>
     `${args.appUrl.replace(/\/+$/, "")}/leagues/${encodeURIComponent(leagueId)}/coach?username=${encodeURIComponent(args.username)}&ask=${encodeURIComponent(ask)}`;
-  const movesArgs: MovesArgs = { panel: p, lineupHref: href, claims: args.claims, trades: args.trades, tradeStates: args.tradeStates, briefLabel: "this week's brief", coachHref, appUrl: args.appUrl };
+  // One answer per lineup hole (#1036): the email lists a claim for a hole only when it agrees with the lineup fix.
+  // One answer per lineup hole (#1036): a claim for a hole shows only when it is the lineup fix's add and drop,
+  // or when the fix already says why it starts someone else (claimLineupNote, #476).
+  const claims = args.claims ? (() => {
+    const kept = new Set(claimsBesideLineup(args.claims, p.leagues.flatMap(holeCalls)).kept);
+    return args.claims.filter((c) => kept.has(c) || claimLineupNote(c, p.leagues) != null);
+  })() : args.claims;
+  const movesArgs: MovesArgs = { panel: p, lineupHref: href, claims, trades: args.trades, tradeStates: args.tradeStates, briefLabel: "this week's brief", coachHref, appUrl: args.appUrl };
   const headline = p.leagues.length ? heroHeadline(movesArgs) : panelHeadline(p);
   const sub = p.leagues.length ? heroSubline(movesArgs) : heroSub(p);
   const listed = movesSummary(movesArgs);

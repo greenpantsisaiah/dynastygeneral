@@ -20,6 +20,7 @@ import { decisionTotal } from "@/lib/decisions/home-headline";
 import { LIVE_PLAYOFF_TIER, playoffGameLeads, rankLead, type LeadKey } from "@/lib/decisions/lead-stakes";
 import { canStillSet, decidedGame, hasStarted, type GameClock } from "@/lib/decisions/game-clock";
 import { decidedLine } from "@/lib/decisions/settled-game";
+import { holeCalls, type HoleCall } from "@/lib/decisions/hole-calls";
 
 const C = { card: "#FFFFFF", ink: "#15181D", ink2: "#46505E", mute: "#8A919C", rule: "#E6E0D4", goldBg: "#FFF3DB", gold: "#F2A93B" };
 const SANS = "-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif";
@@ -1538,6 +1539,8 @@ export interface LineupDesk {
   claimNotes?: Array<{ leagueId: string; addName: string; note: string }>;
   /** Per league, every player the lineup plays this week (playingThisWeek), so a drop analyst never argues to cut one (OR35). */
   playing?: Record<string, string[]>;
+  /** Every hole and the lineup builder's answer for it (holeCalls): a claim for a hole shows only when it agrees (#1036). */
+  holeCalls?: HoleCall[];
 }
 
 /**
@@ -1713,6 +1716,7 @@ export function buildLineupDesk(p: LineupPanel): LineupDesk | null {
   const desk: LineupDesk = {
     claimNotes,
     playing: Object.fromEntries(p.leagues.map((l) => [l.leagueId, playingThisWeek(l)])),
+    holeCalls: p.leagues.flatMap(holeCalls),
     week: p.week,
     count: moves.length,
     countWhen: moves[0] ? (movesWhen(p, moves[0].at) === " today" ? "today" : "this week") : "this week",
