@@ -21,6 +21,7 @@
  * `welcome_resend:{version}`. Returns counts, never an email or id.
  */
 
+import { emailReaderToken } from "@/lib/auth/home-preview";
 import { audienceConfigFromEnv, audienceFor, markForAudience } from "@/lib/email/audience";
 import { classifyLint } from "@/lib/email/lint-policy";
 import { getAdminClient } from "@/lib/supabase/admin";
@@ -155,6 +156,8 @@ export async function runWelcomeResend(args: { mode: ResendMode; campaign: strin
         unsubscribeUrl: unsub,
         mailingAddress,
         logTag: "welcome-resend",
+        // Only the recipient's own copy carries their reader token; a preview to Isaiah does not.
+        readerToken: args.mode === "send" ? emailReaderToken(userId, username, Date.now()) : null,
       });
       if ("error" in brief) {
         console.error("[welcome-resend:nfl]", userId, brief.error);

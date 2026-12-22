@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
+import { cookies } from "next/headers";
 
 export const metadata: Metadata = {
   title: "Coach Chat",
@@ -14,6 +15,7 @@ import { UsageChip } from "@/components/billing/usage-meter";
 import { getOptionalUser } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import { recordEmailClick, signInHref } from "@/lib/growth/product-events";
+import { EMAIL_READER_COOKIE, readEmailReader } from "@/lib/auth/home-preview";
 import { loadBracketKind } from "@/lib/coach/bracket-kind";
 import { seasonQuickPrompts } from "@/lib/coach/season-prompts";
 import { leagueKind } from "@/lib/email/build-brief";
@@ -42,6 +44,9 @@ export default async function CoachPage({
   // in, it shouldn't even be available."
   const authUser = await getOptionalUser().catch(() => null);
   if (!authUser) {
+    // A welcome email "Ask Coach" tap from a signed-out device: count the click before the sign-in step.
+    const reader = src ? readEmailReader((await cookies()).get(EMAIL_READER_COOKIE)?.value, Date.now()) : null;
+    if (reader) recordEmailClick({ userId: reader.userId, leagueId, src });
     const q = new URLSearchParams();
     if (urlUsername) q.set("username", urlUsername);
     if (initialPrompt) q.set("ask", initialPrompt);
