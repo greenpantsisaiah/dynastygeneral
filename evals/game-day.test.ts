@@ -10,7 +10,7 @@ import type { SleeperLeague, SleeperLeagueUser, SleeperMatchup, SleeperPlayer, S
 import { parseNflSchedule } from "../src/lib/email/game-day/schedule";
 import { buildLeagueLineup, ctWhen, normCdf, shrinkPpg, swapEdge, swapZ, PROBIT_SCALE, PROJ_BLEND, SWAP_GAP_PTS, type LeagueLineup } from "../src/lib/email/game-day/lineup";
 import { actAndHoldTogether } from "../src/lib/copy/actionable";
-import { ifOutClause, faTag, ROW_MAX_CHARS, collectMoves, pendingChecks, rowLine, actionLeagues, actionVerb, agreeLine, moveCountLine, andList, gamblerRead, gameDaySubject, fitsHeadline, headlineMove, ifOutSentence, lineupVerdict, heroSubLine, moneyballRead, orderBox, panelHeadline, reads, strategistRead, voiceOrder } from "../src/lib/email/game-day/panel";
+import { ifOutClause, faTag, ROW_MAX_CHARS, collectMoves, pendingChecks, rowLine, actionLeagues, actionVerb, agreeLine, moveCountLine, andList, gamblerRead, gameDaySubject, fitsHeadline, headlineMove, ifOutSentence, lineupVerdict, heroSubLine, moneyballRead, orderBox, panelHeadline, reads, strategistRead, voiceOrder, lintLineupStatus, lineupMoves } from "../src/lib/email/game-day/panel";
 import { lintLineupLinks } from "../src/lib/email/game-day/links";
 import { BANNED } from "../src/lib/email/trade-desk/lint";
 import { statusRecital } from "../src/lib/voice/tagline-rules";
@@ -182,7 +182,15 @@ check("order box never claims a consensus nobody stated", !/All 3 agree/.test(ag
 }
 check("verb is Fix with a hole", actionVerb(at10) === "Fix");
 check("verb is Check with only inactives to watch", actionVerb({ ...at10, swaps: [], fixes: at10.fixes.filter((f) => f.kind === "game_time") }) === "Check");
-check("headline leads with the decision count, then the first named move", panelHeadline(panel).startsWith("3 decisions today. First: start Rex Back for Ray Out in Test League by 12:00 PM CT"), panelHeadline(panel));
+{
+  // #1044: a swap for a starter who cannot play names why ("for Ray Out (out)"), on every surface that prints the move.
+  // A preference swap keeps "over" with no status. The send lint reads the panel, so an unmarked form is caught.
+  const surfaces = [panelHeadline(panel), gameDaySubject(panel), rowLine(at10), ...lineupMoves(at10), ...collectMoves(panel).flatMap((m) => [m.row, m.clause, m.short].filter(Boolean) as string[])].join("\n");
+  check("#1044: every 'start X for Y' names Y's status when Y cannot play", lintLineupStatus(surfaces, panel.leagues).length === 0, lintLineupStatus(surfaces, panel.leagues).join(" | "));
+  check("#1044: the lint catches the unmarked form", lintLineupStatus("start Rex Back for Ray Out in Test League", panel.leagues).length === 1);
+  check("#1044: a preference swap reads 'over' with no status", !/ over [^.;,(\n]+ \((out|bye)\)/.test(surfaces), surfaces);
+}
+check("headline leads with the decision count, then the first named move", panelHeadline(panel).startsWith("3 decisions today. First: start Rex Back for Ray Out (out) in Test League by 12:00 PM CT"), panelHeadline(panel));
 {
   // #310 (2026-11-30): a Tuesday read said "13 decisions today" when the first deadline was Thursday.
   const tue = { week: 12, leagues: [{ ...at10, asOf: new Date("2026-11-24T16:00:00Z") } as LeagueLineup], skipped: [] };

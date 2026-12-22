@@ -70,7 +70,7 @@ async function main() {
   const landingMod = await import("../src/lib/email/game-day/landing");
   const panelMod = await import("../src/lib/email/game-day/panel");
 
-  const seen = { lockedHoles: 0, startedGames: 0, scores: 0, changes: 0, lost: 0, won: 0, stuck: 0, shut: 0, late: 0, names: new Set<string>() };
+  const seen = { lockedHoles: 0, startedGames: 0, scores: 0, changes: 0, lost: 0, won: 0, stuck: 0, shut: 0, late: 0, held: 0, names: new Set<string>() };
 
   for (const [when, iso, sunday] of CLOCKS) {
     const now = new Date(iso);
@@ -139,6 +139,16 @@ async function main() {
         }
         if (canSet.length) check(`${when} · ${seat}: the desk never says "Nothing left to change." with a lineup open`, !/^Nothing left to change\./.test(inputs.lineups?.agree ?? ""), inputs.lineups?.agree);
         if (panel.leagues.some((l) => (l.fullHolds ?? []).some((x) => x.kind !== "bye") || panelMod.hasTooLate(l))) check(`${when} · ${seat}: the headline never calls a lineup with a hole your best`, !/already your best|every lineup is set/.test(inputs.lineups?.headline ?? ""), inputs.lineups?.headline);
+        // #1044: a swap for a starter who cannot play names his status; #1038: a held Out starter is never "set".
+        // The send lint reads the same panel, so a miss here would also block the Game Day broadcast.
+        const statusLint = email.lint.filter((x) => /#1044|#1038/.test(x));
+        check(`${when} · ${seat}: the email prints a status on every swap for a starter who can't play, and never calls a held Out lineup set`, statusLint.length === 0, statusLint.join(" | "));
+        const homeLint = panelMod.lintLineupStatus(`${inputs.lineups?.headline ?? ""} ${panelMod.heroSubLine(panel)} ${home}`, panel.leagues);
+        check(`${when} · ${seat}: /home prints the same statuses and never calls a held Out lineup set`, homeLint.length === 0, homeLint.join(" | "));
+        if (panel.leagues.some((l) => (l.fullHolds ?? []).some((x) => x.kind !== "bye"))) {
+          seen.held++;
+          check(`${when} · ${seat}: the move count never counts a held Out lineup as set`, !/All \d+ lineups are set|Your lineup is set/.test(panelMod.moveCountLine(panel)), panelMod.moveCountLine(panel));
+        }
         // Once nothing can change, no line on /home reads like a pregame all-clear (design-qa round 3 on #1028).
         if (!panel.leagues.some((l) => clockMod?.canStillSet(l.clock) !== false && !l.allKickedOff)) {
           seen.shut++;
@@ -262,7 +272,7 @@ async function main() {
 
   // Not vacuous: the council's three players, a live score and a fixable lineup were all on screen.
   check("Barkley and Tate in 12 Man. and Ferguson in 777. were scanned as Out", ["Saquon Barkley in 12 Man.", "Carnell Tate in 12 Man.", "Jake Ferguson in 777."].every((x) => seen.names.has(x)), [...seen.names]);
-  check("locked holes, started games, live scores and open fixes were all seen", seen.lockedHoles >= 3 && seen.startedGames >= 10 && seen.scores >= 2 && seen.changes >= 2 && seen.lost >= 2 && seen.won >= 1 && seen.stuck >= 3 && seen.shut >= 4 && seen.late >= 1, { ...seen, names: seen.names.size });
+  check("locked holes, started games, live scores and open fixes were all seen", seen.lockedHoles >= 3 && seen.startedGames >= 10 && seen.scores >= 2 && seen.changes >= 2 && seen.lost >= 2 && seen.won >= 1 && seen.stuck >= 3 && seen.shut >= 4 && seen.late >= 1 && seen.held >= 1, { ...seen, names: seen.names.size });
   console.log(`${passed} passed, ${failed} failed`);
   if (failed) process.exit(1);
 }
