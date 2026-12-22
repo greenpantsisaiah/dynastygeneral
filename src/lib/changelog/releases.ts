@@ -36,6 +36,58 @@ export interface Release {
 /** Newest first. */
 export const RELEASES: Release[] = [
   {
+    version: "2026-12-21",
+    title: "Redraft teams on this season's values, and playoff odds in Coach",
+    summary:
+      "Redraft and best ball teams are now ranked on what players are worth this season. Coach reads the same playoff chances the weekly brief and /home print, and plans and waiver lines are stricter about who they name.",
+    changes: [
+      {
+        tag: "REDRAFT VALUE",
+        text: "Redraft and best ball teams are ranked on what players are worth this season, not on dynasty value. Lineup rank and position-room ranks follow from it. Dynasty and keeper leagues are unchanged.",
+      },
+      {
+        tag: "COACH",
+        text: "In the fantasy playoffs, Coach reads the same title chance and game chance the weekly brief and /home print for your team, and the title chance of every team still alive.",
+      },
+      {
+        tag: "PLAN",
+        text: "A dynasty or keeper plan names a player to sell for picks only when he is worth at least the cheapest future pick your league can trade.",
+      },
+      {
+        tag: "WAIVERS",
+        text: "A waiver line calls a pickup a stash only when he is younger than his position's peak: under 27 at QB, 23 at RB, 25 at WR and TE. An older pickup who is not a lineup fix is called bench depth.",
+      },
+    ],
+  },
+  {
+    version: "2026-12-20",
+    title: "Name your team type, and numbers on your league's own scoring",
+    summary:
+      "/team-type names the build and plan of each of your dynasty teams from a Sleeper username. Start/sit calls and the trade check now score Sleeper's numbers with your league's own scoring, and the top of /home names the league whose playoff chance moved most last week.",
+    changes: [
+      {
+        tag: "TEAM TYPE",
+        text: "Type your Sleeper username at /team-type and see which of 9 builds and 6 plans each of your dynasty teams is on, next to every team in your league.",
+      },
+      {
+        tag: "SCORING",
+        text: "Start/sit calls score Sleeper's projections and recent stats with your league's own scoring, and the trade check scores recent stats the same way, so a player you just added is measured on the same scale as your starters. Kickers, defenses and position bonuses such as TE premium still use Sleeper's default points.",
+      },
+      {
+        tag: "LAST WEEK",
+        text: "In the regular season, when a playoff chance moved 5 points or more last week, the top line of /home names the league that moved most and by how much, and each team tile prints how far its playoff chance moved.",
+      },
+      {
+        tag: "CLOSE CALLS",
+        text: "A close start/sit call on /home prints the numbers the engine compared, and Coach reads the same line. For a bench player with an injury tag, that is his points if he plays and his points counted at his chance to play, beside the starter's expected points.",
+      },
+      {
+        tag: "COACH",
+        text: "Coach reads only the current conversation: a pause of 6 hours or a New conversation tap starts fresh. When Coach calls a player yours who is on another team in your league, the reply ends with a correction from your Sleeper rosters.",
+      },
+    ],
+  },
+  {
     version: "2026-12-15",
     title: "A season plan for redraft and best ball, and title odds through the playoffs",
     summary:
