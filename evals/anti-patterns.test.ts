@@ -755,6 +755,11 @@ const LEAGUE_CONTEXT = resolve(SRC, "lib", "engine", "league-context.ts");
       note: "which season an add or cut is for (OR38): Coach argues from the seasons ahead once this one is decided",
     },
     {
+      field: "next_season",
+      derivedFrom: "nextSeasonPlayers(",
+      note: "a start/sit answer for a decided team argues later seasons only from supplied value and age (OR38)",
+    },
+    {
       field: "drop_candidates",
       derivedFrom: "dropCandidates(",
       note: "drops come from the same lineup-safe list as the brief's Worth claiming card",

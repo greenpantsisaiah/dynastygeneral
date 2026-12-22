@@ -62,3 +62,26 @@ export function nextSeasonBasis(season: string, maxKeepers?: number | null): str
   const keep = maxKeepers ? ` Only ${maxKeepers} of your players carry over, so an add has to be good enough to be one of them.` : "";
   return `${horizonSeasons(season)}: this season is decided for this team, so adds and cuts are judged on value for those seasons, never on points in the coming weeks.${keep}`;
 }
+
+/**
+ * The facts Coach may use to bring the seasons ahead into a start/sit answer once this season is decided:
+ * each player's value today and what his age says for those seasons, highest value ahead first. Coach
+ * argued well from next season when its facts were supplied and invented them when they were not (the
+ * merge seat's blind read on PR 1083, Dec 22).
+ */
+export function nextSeasonPlayers(
+  players: Array<{ name: string; position: string; value: number; age?: number | null }>,
+  season: string,
+  maxKeepers?: number | null,
+) {
+  return {
+    seasons: horizonSeasons(season),
+    means: `This season is decided for this team, so a start or a sit changes nothing in its title race.${maxKeepers ? ` Only ${maxKeepers} players carry over.` : ""}`,
+    players: [...players]
+      .sort((a, b) => valueAhead(b) - valueAhead(a))
+      .map((p) => {
+        const clause = ageAheadClause(p, season);
+        return { name: p.name, pos: p.position, value: Math.round(p.value * 10) / 10, age_outlook: clause ? `${p.name} ${clause}` : null };
+      }),
+  };
+}

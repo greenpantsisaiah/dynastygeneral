@@ -33,7 +33,7 @@ import {
   wontScoreLine,
 } from "@/lib/roster/roster-room";
 import { dropVoices, type DropVoices } from "@/lib/roster/drop-voices";
-import { nextSeasonBasis } from "@/lib/roster/roster-horizon";
+import { nextSeasonBasis, nextSeasonPlayers } from "@/lib/roster/roster-horizon";
 import { leagueKind } from "@/lib/sleeper/league-kind";
 import type { StatusedPlayer } from "./injured-starter";
 import {
@@ -1088,10 +1088,12 @@ math: "Your war is in [posture.contender_window.peak_year]; this
 trade ships future capital for current-year production." Then the
 math. Then the verdict.
 
-When the user asks something that ignores the posture ("which RB
-should I start"), don't bring it up. Posture-aware framing only fires
-when the answer turns on multi-year direction (trades, drafts,
-waiver-vs-stash decisions).
+Start/sit questions ("which RB should I start"): with no
+\`me.next_season\`, leave the multi-year plan out. When it is present
+this season is decided: give the lineup call first, then one or two
+sentences on what those players are worth to this team in
+\`next_season.seasons\`, only from their \`value\` and \`age_outlook\`
+there. Invent no other future fact, and never advise losing on purpose.
 
 Never claim absence of posture data when \`posture\` is present in
 the context. Read \`category\`, \`headline\`, \`recommended_lens\`,
@@ -1609,34 +1611,15 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
     }
   }
 
-  // Operational context: derived format rules + pricing + starter
-  // demand. Single source of truth in `llm-contract.ts`; refactored
-  // out of inline derivation 2026-04-24 so new endpoints inherit the
-  // same shape via import instead of copy-pasting the math (which
-  // drifts and produces format-blind / pricing-free regressions).
-  // Price every player IN ANY ROSTER plus the top of the available
-  // pool. Per dynasty-trade-realism-tester 2026-04-25: prior code
-  // priced only the user's roster + top 30 available, leaving
-  // opponent-roster players outside the pricing scope. The Coach
-  // would then have no anchor for "should I trade for player X on
-  // their team?" and either hedge or freelance numbers. Including
-  // every rostered player keeps the Coach's trade math grounded for
-  // any in-league trade target.
+  // Operational context: format rules, pricing and starter demand from `llm-contract.ts`. Prices every
+  // player on ANY roster plus the top of the pool, so a trade for a rival's player has an anchor.
   //
   // Decision-card player IDs: every player the Decision card surfaces
   // (standing call + top_candidates + quadrant_candidates) MUST also
   // appear in Coach's top_available + pricing valueIds, even if their
   // FantasyCalc value puts them past index 30 in the harmonized pool.
-  // Bug 2026-05-08 izzydabomb session: Coach said "D'Andre Swift
-  // isn't in the available pool. He's been drafted" while the
-  // Decision card was simultaneously surfacing Swift in the WIN-NOW
-  // lane. SNAPSHOT diagnosis: Coach received system_decision.
-  // recommendation = Swift but top_available (sliced to top-30 by
-  // KTC value) did not contain him; Swift's value 22 ranked him past
-  // index 30. The model interpreted absence as "drafted." Internal
-  // contradiction in the snapshot. Fix: include all Decision-card
-  // player IDs in both top_available and pricing.valueIds so the
-  // payload is self-consistent.
+  // Without that, Coach read a player's absence as "drafted" while the
+  // card showed him (D'Andre Swift, 2026-05-08).
   const decisionCardPlayerIds = new Set<string>();
   if (decision) {
     if (decision.recommendation?.player_id) {
@@ -1945,6 +1928,10 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
   const coachPlayoffOdds = await coachPlayoffOddsPromise;
   // A player this week's lineup starts is never advised onto taxi.
   if (coachLineup.call) myPlayersResolved = keepStartersOffTaxi(myPlayersResolved, coachLineup.call.starters.map((s) => s.name));
+  const myHorizonPlayers = (me?.player_ids ?? []).flatMap((id) => {
+    const p = myRosterResolved.get(id);
+    return p ? [{ name: humanize(p).name, position: playerPosition(p) ?? "", value: pricedPool.playerValuesById[id] ?? 0, age: p.age ?? null }] : [];
+  });
   const contextPayload = {
     // Roster posture, mirroring the hub PostureBanner. Null during an
     // active startup draft (suppressed; the prompt tells Coach to treat
@@ -2016,6 +2003,8 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
           // canonicals). See the "This week's lineup" system-prompt rule.
           lineup_call: coachLineup.call,
           lineup_call_skipped: coachLineup.call ? null : coachLineup.skipped,
+          // Season decided (OR38): the facts a start/sit answer may argue later seasons from. Absent while contending.
+          ...(coachHorizon === "next_season" && { next_season: nextSeasonPlayers(myHorizonPlayers, league.season, snapshot.league_type === "keeper" ? snapshot.max_keepers : null) }),
         }
       : null,
     // Trade pricing context (single source of truth via

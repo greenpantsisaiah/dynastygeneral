@@ -95,6 +95,8 @@ async function seat(label: string, snap: RealLeagueSnapshot, uid: string, name: 
   }
 }
 
+type NextSeason = { seasons: string; players: { name: string; value: number; age_outlook: string | null }[] };
+
 async function main() {
   // 1. The rule: which season a move is for.
   check("eliminated and consolation dynasty and keeper teams: next season", (["dynasty", "keeper"] as const).every((kind) => (["eliminated", "consolation", "champion"] as const).every((bracket) => rosterHorizon({ kind, season: { bracket } }) === "next_season")));
@@ -155,6 +157,12 @@ async function main() {
       hush();
       const res = await loadLineupPanel({ username: "izzydabomb", season: ns.season, week: ns.week, now: new Date(snap.captured_at), schedule, logTag: "next-season" }).finally(() => Object.assign(console, quiet));
       if ("error" in res) throw new Error(res.error);
+      // A team still playing for this season keeps today's start/sit answer: no later-season facts to argue from.
+      const alive = pin.inputs.leagues.find((l) => l.leagueName.trim() === "Smells like Jabroni Spirit") ?? pin.inputs.leagues.find((l) => l.leagueName.startsWith("777"))!;
+      hush();
+      const contender = await buildCoachPrompt({ leagueId: alive.leagueId, username: "izzydabomb", message: "who should I start at flex?", activePlays: [], companionBeat: null, userId: "anonymous-dev" }).finally(() => Object.assign(console, quiet));
+      const aliveMe = contender.ok ? (contender.contextPayload as { me: { next_season?: NextSeason; roster_room: { judged_on: string } } }).me : null;
+      check(`${alive.leagueName}: still in it, so Coach gets no later-season block`, !!aliveMe && !("next_season" in aliveMe) && aliveMe.roster_room.judged_on === "this season", aliveMe?.roster_room);
       for (const l of [dd, fk]) {
         hush();
         const built = await buildCoachPrompt({ leagueId: l.leagueId, username: "izzydabomb", message: "who should I drop?", activePlays: [], companionBeat: null, userId: "anonymous-dev" }).finally(() => Object.assign(console, quiet));
@@ -162,6 +170,9 @@ async function main() {
         const me = (built.contextPayload as { me: { roster_room: { judged_on: string }; drop_candidates: Array<{ name: string; why_no_points: string | null; projected_points_a_week: number | null; recent_games: string | null }>; drop_voices: { voices: { line: string }[] } | null } }).me;
         check(`${l.leagueName}: Coach is told the seasons a cut is for`, /^2027 and 2028: this season is decided/.test(me.roster_room.judged_on), me.roster_room.judged_on);
         check(`${l.leagueName}: Coach's drop list carries no this-season reason`, me.drop_candidates.length > 0 && me.drop_candidates.every((c) => c.why_no_points == null && c.projected_points_a_week == null && c.recent_games == null) && !(me.drop_voices?.voices ?? []).some((v) => THIS_SEASON.test(v.line)), me.drop_candidates.slice(0, 3));
+        const ahead = (me as unknown as { next_season?: NextSeason }).next_season;
+        check(`${l.leagueName}: Coach has the facts to argue a start/sit from later seasons`, ahead?.seasons === "2027 and 2028" && ahead.players.length > 10 && ahead.players.filter((p) => p.age_outlook && p.value > 0).length > 10, ahead?.players.slice(0, 3));
+        check(`${l.leagueName}: the prompt tells Coach to use them`, built.system.includes("`me.next_season`, leave the multi-year plan out") && !built.system.includes("don't bring it up. Posture-aware"));
         const order = res.panel.leagues.find((x) => x.leagueId === l.leagueId)?.dropOrder;
         if (order) check(`${l.leagueName}: Game Day cuts in Coach's order`, JSON.stringify(order.names.slice(0, me.drop_candidates.length)) === JSON.stringify(me.drop_candidates.map((c) => c.name)), order.names.slice(0, 4));
         const claim = (l.waivers ?? []).find((c) => c.drop);

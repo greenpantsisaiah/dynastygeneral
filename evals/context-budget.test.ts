@@ -111,7 +111,7 @@ const CEILINGS: Record<string, { ceiling: number; target: number }> = {
   // The Coach prompt (SYSTEM_PROMPT + COACH_CONTRACT). Target: a core of
   // about 20K plus modules the route picks by question type and season.
   "src/lib/engine/system-prompt.ts": { ceiling: 46_219, target: 20_000 },
-  "src/lib/coach/build-prompt.ts": { ceiling: 129_094, target: 60_000 },
+  "src/lib/coach/build-prompt.ts": { ceiling: 128_690, target: 60_000 },
   // Role files over the 4K target today.
   ".claude/agents/chief-of-staff.md": { ceiling: 11_395, target: ROLE_TARGET },
   ".claude/agents/claims-steward.md": { ceiling: 4_262, target: ROLE_TARGET },
