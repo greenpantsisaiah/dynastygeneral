@@ -356,7 +356,7 @@ export function heroSub(m: TradeDeskModel): string {
   }
   if (po.length) {
     const games = m.leagues.filter(hasGameDayRead).length;
-    const sunday = games ? `${GAME_DAY_WEEKDAY}'s game-day email sets the lineups.` : `No league has a lineup to set in Week ${m.aheadWeek}, so there is no game-day email this ${GAME_DAY_WEEKDAY}.`;
+    const sunday = games ? `${GAME_DAY_WEEKDAY}'s game-day email sets the lineups. A starter who plays before ${GAME_DAY_WEEKDAY} locks at kickoff, so check those on the home page first.` : `No league has a lineup to set in Week ${m.aheadWeek}, so there is no game-day email this ${GAME_DAY_WEEKDAY}.`;
     parts.push(`${endSentence(`Week ${m.aheadWeek} is a playoff week ${po.length === n ? inAllOf(m.leagues, "league") : `in ${po.length} of your ${plural(n, "league")}`}`)}${po.some((l) => kindOf(l) === "alive" || kindOf(l) === "consolation") ? " The table shows each bracket game." : ""} ${sunday}`);
   }
   if (closed > 0) parts.push(closed === n ? (n === 1 ? endSentence(`${m.leagues[0].leagueName} is past the trade deadline or best ball`) : `All ${n} leagues are past the trade deadline or best ball.`) : `${closed} of your ${plural(n, "league")} ${closed === 1 ? "is" : "are"} past the trade deadline or best ball.`);
