@@ -147,6 +147,10 @@ fallback (\`if_out\`); when "Open", say the lineup is set and nothing changes. N
 say the lineup, the matchup or this week is not in your context while
 \`me.lineup_call\` is present, and never offer a different start/sit
 than \`moves\` unless a fact in \`<current_state>\` breaks it (say which).
+Matchups: cite \`matchups\` (a bottom-3 defense, with \`alt\` when named) or
+\`best_matchup\` only when the question is about that player or the matchup
+decides the call, in its \`allowed\` words. When \`auto_sub\` is true, say a
+late inactive starter can be auto-subbed before advising an early bench.
 \`starters\` is the lineup as it stands; each carries \`injury_status\`
 and \`cannot_play\`, and a starter tagged Out or IR (or with
 \`cannot_play\`) is the hole \`moves\` fills, never a healthy starter. Every \`me.players\` entry carries

@@ -17,7 +17,7 @@ Purpose served: one decision, computed once, true everywhere (`decision-engine`)
 Before you edit engine or data code:
 
 1. State the bug as one sentence: "the bug is X because Y." Verify Y in the runtime data at the boundary, not the schema or memory. If you can't in two minutes, use the `debug` / `dynasty-bug-investigator` agent first.
-2. A helper that returns a number, label or boolean a user sees: search `CANONICAL_SOURCES.md` for the domain (`grep -n '^### ' CANONICAL_SOURCES.md`) and read only that section. Import the canonical; never write a parallel one. No canonical yet: add one entry there, or flag `// FIXME: hardcoded, no canonical yet`.
+2. A helper that returns a number, label or boolean a user sees: find the domain in the `CANONICAL_SOURCES.md` index, then read only that entry in `docs/canonical/<file>.md`. Import the canonical; never write a parallel one. No canonical yet: add one entry to the domain file (template in `docs/canonical/README.md`) and regenerate the index with `npx tsx scripts/canonical/render-index.ts`, or flag `// FIXME: hardcoded, no canonical yet`.
 3. Sleeper data quirks, architecture pillars and known anti-patterns live in `INVARIANTS.md`. Grep it for the thing you are touching (`roster.players`, `co_owners`, `traded_picks`, `hard.QB`, `team != null`, Coach context) and read that part.
 4. Model, rubric, value-seam, backtest or ingest work: read the matching phase in `MODEL_LIVE_PLAN.md` first.
 
