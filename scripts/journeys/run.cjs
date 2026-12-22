@@ -17,6 +17,7 @@
 const { chromium } = require("playwright");
 const { mkdirSync, writeFileSync } = require("node:fs");
 const { join } = require("node:path");
+const { moveNames } = require("./move-names.cjs");
 
 const BASE = (process.env.BASE_URL || "https://www.dynastygeneral.app").replace(/\/$/, "");
 const BYPASS = process.env.VERCEL_AUTOMATION_BYPASS_SECRET || "";
@@ -379,15 +380,6 @@ async function firstTileUnderBar(page) {
   return r.tile < r.bar - 1 ? `the first team tile (${r.tile}px) starts under the top bar (${r.bar}px)` : null;
 }
 
-/** Player-like names in a move line ("Start LeQuint Allen over Tank Bigsby"). */
-function namesIn(move) {
-  const stop = /^(Start|Sit|Add|Drop|Claim|Offer|Bench|Swap|Trade|Set|Check|Fix|Talk|First|By|PM|AM|CT|Sun|Sat|Mon|Tue|Wed|Thu|Fri)$/;
-  const words = (move || "").match(/[A-Z][A-Za-z'.-]+(?:\s+[A-Z][A-Za-z'.-]+)+/g) || [];
-  return words
-    .map((w) => w.split(/\s+/).filter((x) => !stop.test(x)).join(" "))
-    .filter((w) => w.split(" ").length >= 2);
-}
-
 /**
  * The lineup page an email or /home lineup button opens (/lineup/{id}). Live
  * data decides the state, so the checks follow it:
@@ -593,7 +585,7 @@ const JOURNEYS = [
           if (p) problems.push(`${t.league}: ${p}`);
         }
         const body = await page.locator("main, body").first().innerText();
-        const names = namesIn(t.move);
+        const names = moveNames(t.move);
         const missing = names.filter((n) => !body.includes(n));
         if (names.length && missing.length === names.length) {
           problems.push(`${t.league}: KNOWN_OPEN#298 /home says "${t.move}" but the league page names none of ${names.join(", ")}`);
@@ -616,7 +608,7 @@ const JOURNEYS = [
     async run(page) {
       const problems = [];
       await signIn(page);
-      const t = (await homeMoves(page)).find((x) => x.move && namesIn(x.move).length);
+      const t = (await homeMoves(page)).find((x) => x.move && moveNames(x.move).length);
       if (!t) return []; // no lineup move on /home this week
       const u = new URL(t.href, BASE);
       const coachPath = `${u.pathname.replace(/\/$/, "")}/coach${u.search}`;
@@ -631,7 +623,7 @@ const JOURNEYS = [
       const font = await box.evaluate((e) => parseFloat(getComputedStyle(e).fontSize));
       if (font < 16) problems.push(`Coach box font is ${font}px, so iOS zooms on tap`);
       const q = "What lineup change should I make this week?";
-      const names = namesIn(t.move);
+      const names = moveNames(t.move);
       if (!MODEL_CALLS) {
         // No paid model call here: the box, typing and the reply render are
         // checked against a stubbed answer. The nightly run asks the real
