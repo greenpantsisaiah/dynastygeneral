@@ -12,6 +12,7 @@ import { playoffResult, playoffStatus, playoffStatusLine } from "@/lib/sleeper/p
 import { eliminatedFacts, eliminatedRead, offseasonDrops, playerFacts } from "@/lib/email/trade-desk/eliminated";
 import type { SleeperLeague } from "@/lib/sleeper/schemas";
 import { resolveDraftState } from "@/lib/sleeper/draft-state";
+import { isUndraftedLeague } from "@/lib/sleeper/roster-ownership";
 import { buildLeagueContext } from "@/lib/engine/league-context";
 import { fetchSeasonMatchups, loadContendOrSellVerdict, loadSimPlayers, noReadNote, playoffSettings } from "@/lib/strategy/verdict/load";
 import { loadPlayoffOdds, teamPlayoffOdds } from "@/lib/strategy/verdict/playoff-odds";
@@ -64,6 +65,9 @@ export function isThisSeasonOnly(lg: SleeperLeague): boolean {
   return k === "redraft" || k === "best_ball";
 }
 
+/** The row for a league with no team yet (isUndraftedLeague): the week table, /home and the offseason brief print it. */
+export const UNDRAFTED_NOTE = "The league has not drafted, so there is no team to read.";
+
 export interface BriefBuild {
   leagues: DeskLeague[];
   /** Latest week with final scores, the same across leagues (lastCompletedWeek). */
@@ -111,6 +115,11 @@ export async function buildBriefLeagues(args: {
         resolveDraftState(lg.league_id, su.user_id),
         fetchSeasonMatchups(lg, args.seasonType === "regular" ? args.nflWeek : null),
       ]);
+      // No team exists yet, so there is no week, bracket or plan to read: one honest row (#1059).
+      if (isUndraftedLeague(lg, rosters)) {
+        leagues.push({ ...base, verdict: null, week: null, note: UNDRAFTED_NOTE, undrafted: true });
+        continue;
+      }
       const resultsWeek = lastCompletedWeek({ nflWeek: args.nflWeek, matchupsByWeek, now });
       leagueWeeks.push(resultsWeek);
       // One read per league: the waiver gate and the bracket line judge the same bracket (#1029).

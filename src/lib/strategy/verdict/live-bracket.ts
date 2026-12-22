@@ -16,6 +16,7 @@
 import { getLosersBracket, getWinnersBracket } from "@/lib/sleeper/client";
 import type { SleeperBracketEntry, SleeperLeague, SleeperMatchup } from "@/lib/sleeper/schemas";
 import { fromOf, reseedRound, roundWeek, titlePathMatches } from "@/lib/sleeper/playoff-status";
+import { isUndraftedLeague } from "@/lib/sleeper/roster-ownership";
 import { bracketSeeds } from "./bracket-sim";
 import { fetchPlayoffWeeks, playoffSettings } from "./load";
 import { lastCompletedWeek } from "./weeks";
@@ -111,13 +112,15 @@ export async function loadLiveBrackets(args: {
   league: SleeperLeague;
   /** nfl_state week. */
   nflWeek: number;
-  rosters: Parameters<typeof bracketSeeds>[0];
+  rosters: Array<Parameters<typeof bracketSeeds>[0][number] & { players?: string[] | null }>;
   /** fetchSeasonMatchups(league, nflWeek) when the caller has it; the playoff weeks are fetched when absent. */
   matchupsByWeek?: Record<number, SleeperMatchup[]>;
   now?: Date;
 }): Promise<{ winners: SleeperBracketEntry[]; losers: SleeperBracketEntry[] }> {
   const { playoffWeekStart } = playoffSettings(args.league);
   const id = args.league.league_id;
+  // The bracket Sleeper posts for a league that never drafted has no game in it: every reader sees "not posted".
+  if (isUndraftedLeague(args.league, args.rosters)) return { winners: [], losers: [] };
   const [winners, losers, matchupsByWeek] = await Promise.all([
     getWinnersBracket(id),
     getLosersBracket(id),

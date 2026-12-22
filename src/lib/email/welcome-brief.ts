@@ -585,16 +585,21 @@ export function composeWelcomeBrief(a: WelcomeBriefArgs): ComposedWelcome {
   const changes = a.lineups?.count ?? 0;
   const missing = a.leagues.filter((l) => !tiles.some((t) => t.leagueId === l.leagueId));
   const n = a.leagues.length;
+  // Every league he has is still to draft: say so, not "your team's record and title chances" (#1059).
+  // A league that failed to load is not this: it stays unnamed, and the lint holds the send.
+  const noTeamYet = n > 0 && a.leagues.every((l) => l.undrafted);
 
   const headline =
     n === 0
       ? "No Sleeper leagues found yet"
+      : noTeamYet
+        ? "No team to read yet"
       : changes > 0
         ? `${countNoun(changes, "lineup change")} to make this week`
         : a.lineups
           ? "No lineup changes this week"
           : whereYourTeamsStand(n);
-  const sub = n === 0 ? "Join or connect a Sleeper league and the first read lands on your home page." : introLine(n, shown, !!firstCall, calls.size > 0);
+  const sub = n === 0 ? "Join or connect a Sleeper league and the first read lands on your home page." : noTeamYet ? `No draft yet in ${a.leagues.map((l) => l.leagueName).join(", ")}. Your first read lands on your home page once ${n === 1 ? "it drafts" : "one drafts"}.` : introLine(n, shown, !!firstCall, calls.size > 0);
   // The button opens what it names (design-qa on #832, OR31): one change opens that league's lineup page.
   const fixLeagues = [...calls].filter(([, c]) => c.verb === "Fix").map(([id]) => id);
   const heroCta = n === 0 ? "Connect Sleeper" : changes === 1 ? "Open this lineup" : changes > 1 ? `See your ${changes} lineup changes` : "Open your home";

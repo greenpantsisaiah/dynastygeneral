@@ -113,6 +113,13 @@ export interface SeasonPlanCard {
 
 type SeasonLeague = Pick<DeskLeague, "kind" | "leagueName" | "playoff" | "verdict" | "builds" | "week" | "waiverHolds" | "addsOff"> & { titleField?: TitleField | null };
 
+/**
+ * Whether anything was read for this league. A league that failed to load, or
+ * never drafted, has no plan: with no odds the card said "A playoff spot is
+ * likely" (#1059). Its row in the week table says why.
+ */
+export const hasSeasonRead = (l: Pick<DeskLeague, "playoff" | "verdict" | "week" | "builds">): boolean => !!(l.playoff || l.verdict || l.week || l.builds?.length);
+
 function planName(l: SeasonLeague): SeasonPlanName {
   const st = l.playoff?.status.kind;
   if (st === "champion") return "Champion";

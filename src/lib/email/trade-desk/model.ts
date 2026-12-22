@@ -47,6 +47,8 @@ export interface DeskLeague {
   week: LeagueWeek | null;
   /** Why the league has no verdict / no week (shown, never hidden). */
   note?: string;
+  /** The league has not drafted (isUndraftedLeague): it has no team, so nothing about it is a failed read. */
+  undrafted?: true;
   /** Who this team is (posture, rooms, top rival). App only; the email does not read it. */
   character?: LeagueCharacter | null;
   /**

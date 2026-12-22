@@ -522,6 +522,8 @@ export function deskSubject(m: TradeDeskModel): string {
     const played = live.length ? null : playoffRecordText(m, "your ");
     if (played) return `Week ${m.resultsWeek} is in: ${played}`;
     if (cl) return `${plural((m.claims ?? []).length, "claim")} worth making: add ${cl.add.name} in ${cl.leagueName.trim()}`;
+    // Nothing was read (never drafted, or nothing loaded): a 0-0 record is not a result.
+    if (!results && !po.length) return `Week ${m.aheadWeek} ahead ${acrossLeagues(m.leagues.map((l) => l.leagueName))}`;
     return `Week ${m.resultsWeek} is in: ${m.record.wins}-${m.record.losses} ${acrossLeagues(m.leagues.map((l) => l.leagueName))}`;
   }
   // Subject rule (Isaiah, 2026-11-26): lead with the decision, never with

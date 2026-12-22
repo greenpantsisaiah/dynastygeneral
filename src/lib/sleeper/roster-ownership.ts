@@ -76,3 +76,17 @@ export function draftedIdsByRoster(
   }
   return byRoster;
 }
+
+/**
+ * A league that has not drafted: Sleeper still reads it `pre_draft` and no
+ * roster holds a player. Sleeper posts a playoff bracket for it anyway, seeded
+ * by nothing, so read as a season it said "Title run" to a manager with no
+ * team (#1059, #1039). Both facts are required: a renewed dynasty league is
+ * `pre_draft` with full rosters, and an empty roster read alone may be a fault.
+ */
+export function isUndraftedLeague(
+  league: { status?: string | null },
+  rosters: ReadonlyArray<{ players?: readonly unknown[] | null }>,
+): boolean {
+  return league.status === "pre_draft" && rosters.length > 0 && rosters.every((r) => !r.players?.length);
+}
