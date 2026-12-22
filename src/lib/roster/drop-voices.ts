@@ -51,12 +51,19 @@ export interface DropVoiceInput extends DropCandidate {
   injury?: string | null;
 }
 
+export interface DropPick {
+  id: string;
+  name: string;
+  age?: number | null;
+  value?: number;
+}
+
 export interface DropVoiceRead {
   voice: VoiceName;
-  drops: { id: string; name: string }[];
+  drops: DropPick[];
   line: string;
   /** This analyst's whole cut order, first to go first: lets a later read re-pick around this week's lineup (lineupVoices). */
-  order?: { id: string; name: string }[];
+  order?: DropPick[];
 }
 
 export interface DropVoices {
@@ -114,7 +121,8 @@ export function dropVoices(all: readonly DropVoiceInput[], count: number, opts: 
     (a, b) => ahead ? Number(rising(a)) - Number(rising(b)) || futureValue(a) - futureValue(b) || tie(a, b) : lost(a, b) || (usePpg ? ppgOf(a)! - ppgOf(b)! : a.value - b.value) || tie(a, b),
   );
   const gamb = pick(gambAll);
-  const ord = (xs: DropVoiceInput[]) => xs.map(({ id, name }) => ({ id, name }));
+  // A next-season read carries the fact its dissent prints; this season's stays name only.
+  const ord = (xs: DropVoiceInput[]): DropPick[] => xs.map(({ id, name, age, value }) => (ahead ? { id, name, age, value } : { id, name }));
 
   const noJob = (c: DropVoiceInput) => wontScoreLine(c);
   const status = (c: DropVoiceInput) => {
@@ -125,13 +133,13 @@ export function dropVoices(all: readonly DropVoiceInput[], count: number, opts: 
   const voices: DropVoiceRead[] = [
     {
       voice: "moneyball",
-      drops: money.map(({ id, name }) => ({ id, name })),
+      drops: ord(money),
       order: ord(moneyAll),
       line: `Cut the least trade value: ${money.map((c) => `${c.name} (value ${r1(c.value)}${c.out ? `, ${status(c)}` : ""})`).join(", ")}.`,
     },
     {
       voice: "strategist",
-      drops: strat.map(({ id, name }) => ({ id, name })),
+      drops: ord(strat),
       order: ord(stratAll),
       line: `Cut what is worth least in ${STRATEGIST_HORIZON_YEARS} seasons: ${strat
         .map((c) =>
@@ -143,7 +151,7 @@ export function dropVoices(all: readonly DropVoiceInput[], count: number, opts: 
     },
     {
       voice: "gambler",
-      drops: gamb.map(({ id, name }) => ({ id, name })),
+      drops: ord(gamb),
       order: ord(gambAll),
       line: ahead ? `Keep the young bets and cut who has the least room to climb: ${gamb.map((c) => `${c.name} (${c.age != null ? `age ${c.age}, ` : ""}value ${r1(c.value)})`).join(", ")}.` : `${
         gamb.some((c) => gone(c))
@@ -163,11 +171,11 @@ export function dropVoices(all: readonly DropVoiceInput[], count: number, opts: 
 
 const key = (d: { id: string }[]) => d.map((x) => x.id).sort().join();
 
-/** Why each analyst dissents when the cut is for the seasons ahead (value_ahead). */
-const AHEAD_WHY: Record<DropVoiceRead["voice"], string> = {
-  moneyball: ", for the least trade value today",
-  strategist: ", for the least value in 2 seasons",
-  gambler: ", for the least room to climb",
+/** Why each analyst dissents when the cut is for the seasons ahead (value_ahead), each with the player's own number. */
+const AHEAD_WHY: Record<DropVoiceRead["voice"], (d: Pick<DropPick, "age" | "value">) => string> = {
+  moneyball: (d) => `, for the least trade value today${d.value != null ? ` (${r1(d.value)})` : ""}`,
+  strategist: (d) => `, for the least value in 2 seasons${d.age != null ? ` at ${d.age} now` : ""}`,
+  gambler: (d) => `, for the least room to climb${d.age != null ? ` at ${d.age}` : ""}`,
 };
 
 /** Agreement and the one-line summary, from the call and each analyst's drops. */
@@ -179,10 +187,11 @@ function agreement(call: { id: string; name: string }[], voices: DropVoiceRead[]
   const summary = voices
     .filter((v) => key(v.drops) !== callKey)
     .map((v) => {
-      const ins = v.drops.filter((d) => !callIds.has(d.id)).map((d) => d.name);
+      const inPicks = v.drops.filter((d) => !callIds.has(d.id));
+      const ins = inPicks.map((d) => d.name);
       const vIds = new Set(v.drops.map((d) => d.id));
       const outs = call.filter((d) => !vIds.has(d.id)).map((d) => d.name);
-      return `${ANALYST[v.voice].name} would cut ${join(ins)} instead of ${join(outs)}${ahead ? AHEAD_WHY[v.voice] : ""}.`;
+      return `${ANALYST[v.voice].name} would cut ${join(ins)} instead of ${join(outs)}${ahead ? AHEAD_WHY[v.voice](inPicks.length === 1 ? inPicks[0] : {}) : ""}.`;
     })
     .join(" ");
   return { agree, summary };

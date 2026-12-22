@@ -69,18 +69,21 @@ export async function loadWeekInputs(args: {
   now?: Date;
 }): Promise<WeekInputs> {
   const regular = args.seasonType === "regular";
+  const brief = buildBriefLeagues({
+    username: args.username,
+    season: args.season,
+    nflWeek: args.week,
+    seasonType: args.seasonType,
+    logTag: args.logTag,
+    withCharacter: args.withCharacter,
+    now: args.now,
+  });
+  // A decided team's claim and its lineup line read one roster: whoever the claim cuts is not started, watched or cut again.
+  const liveClaims = brief.then((b) => b.leagues.flatMap((l) => (l.waivers ?? []).filter((c) => c.horizon === "next_season")), () => [] as WaiverClaim[]);
   const [{ leagues, resultsWeek }, lineups, weekSchedule] = await Promise.all([
-    buildBriefLeagues({
-      username: args.username,
-      season: args.season,
-      nflWeek: args.week,
-      seasonType: args.seasonType,
-      logTag: args.logTag,
-      withCharacter: args.withCharacter,
-      now: args.now,
-    }),
+    brief,
     args.seasonType === "regular"
-      ? loadLineupDesk({ username: args.username, season: args.season, week: args.week, logTag: `${args.logTag}:lineups`, onlyLeagueId: args.onlyLeagueId, now: args.now })
+      ? loadLineupDesk({ username: args.username, season: args.season, week: args.week, logTag: `${args.logTag}:lineups`, onlyLeagueId: args.onlyLeagueId, now: args.now, liveClaims })
       : Promise.resolve(null),
     // The week ahead's kickoffs (the same nflverse read Game Day uses, cached an hour).
     regular ? fetchNflSchedule(args.season, args.week) : Promise.resolve(null),
@@ -102,6 +105,7 @@ export async function loadLineupDesk(args: {
   logTag: string;
   onlyLeagueId?: string;
   now?: Date;
+  liveClaims?: Promise<WaiverClaim[]>;
 }): Promise<LineupDesk | null> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<null>((resolve) => {
@@ -119,6 +123,7 @@ export async function loadLineupDesk(args: {
         now: args.now ?? new Date(),
         logTag: args.logTag,
         onlyLeagueId: args.onlyLeagueId,
+        liveClaims: args.liveClaims,
       });
       if ("error" in res) {
         console.error(`[${args.logTag}]`, res.error);

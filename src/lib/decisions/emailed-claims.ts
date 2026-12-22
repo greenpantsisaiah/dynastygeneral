@@ -205,15 +205,31 @@ export function pinEmailedClaims(args: {
   return { ...args.model, claims, claimHolds: outHolds };
 }
 
+/** A league's claims as the lineup reads them: who comes in, who goes out (ids). */
+export interface ClaimMoves {
+  adds: string[];
+  drops: string[];
+}
+
+export function claimMoves(claims: readonly WaiverClaim[], out: Map<string, ClaimMoves> = new Map()): Map<string, ClaimMoves> {
+  for (const c of claims) {
+    const m = out.get(c.leagueId) ?? { adds: [], drops: [] };
+    if (!m.adds.includes(c.add.id)) m.adds.push(c.add.id);
+    for (const d of [c.drop, ...(c.extraDrops ?? [])]) if (d && !m.drops.includes(d.id)) m.drops.push(d.id);
+    out.set(c.leagueId, m);
+  }
+  return out;
+}
+
 /**
- * The last brief's claim adds for a Sleeper username, by league (service role;
+ * The last brief's claims for a Sleeper username, by league (service role;
  * every account on that username). The lineup's hole picker takes one of
  * these first when he still qualifies, so the Game Day fix, /home, /lineup and
  * Coach name the add the brief named (pickHoleFreeAgent `prefer`). Best
  * effort: no database (offline renders, tests) or any error reads as none.
  */
-export async function loadClaimAddsForUsername(username: string, now: Date): Promise<Map<string, string[]>> {
-  const out = new Map<string, string[]>();
+export async function loadClaimsForUsername(username: string, now: Date): Promise<Map<string, ClaimMoves>> {
+  const out = new Map<string, ClaimMoves>();
   if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) return out;
   try {
     const { getAdminClient } = await import("@/lib/supabase/admin");
@@ -224,12 +240,7 @@ export async function loadClaimAddsForUsername(username: string, now: Date): Pro
       return out;
     }
     for (const row of (data ?? []) as Array<{ id: string }>) {
-      const e = await loadEmailedClaims(db, row.id, now);
-      for (const c of e?.claims ?? []) {
-        const ids = out.get(c.leagueId) ?? [];
-        if (!ids.includes(c.add.id)) ids.push(c.add.id);
-        out.set(c.leagueId, ids);
-      }
+      claimMoves((await loadEmailedClaims(db, row.id, now))?.claims ?? [], out);
     }
   } catch (err) {
     console.error("[emailed-claims:by-username]", err instanceof Error ? `${err.message}\n${err.stack}` : err);

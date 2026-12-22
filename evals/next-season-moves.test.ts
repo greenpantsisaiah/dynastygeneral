@@ -11,6 +11,7 @@
  *
  *   npx tsx --tsconfig tsconfig.json evals/next-season-moves.test.ts
  */
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { loadOr39Snapshot, loadRealLeagueSnapshot, type RealLeagueSnapshot } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
@@ -83,6 +84,11 @@ async function seat(label: string, snap: RealLeagueSnapshot, uid: string, name: 
       // One season, one answer: a full decided roster never cuts a player for this week's points while the bench fits.
       const row = JSON.stringify(seen.lineup ?? {});
       check(`${where}: no "No claim" beside a this-week pickup that cuts a player`, !(seen.holds.some((h) => /^No claim/.test(h.line)) && /free agent [^"]*dropping/.test(row)), row.slice(0, 400));
+      // The claim's cut is off the roster everywhere else (design-qa round 2: Europa checked Justice Hill on Sunday under
+      // "drop Justice Hill"; 12 Man. cut Josh Cuevas for Kyler Murray and again for Marcus Mariota).
+      const cuts = claims.filter((c) => c.horizon === "next_season").flatMap((c) => [c.drop, ...(c.extraDrops ?? [])]).filter((d) => !!d).map((d) => d!.name);
+      const desk = JSON.stringify(inputs.lineups?.reads ?? "").split(/(?=\bIn [A-Z0-9][^:]{2,40}: )/).filter((x) => x.startsWith(`In ${l.leagueName.trim()}`)).join(" ") + row;
+      check(`${where}: no lineup line names the claim's cut`, cuts.every((n) => !desk.includes(n)), { cuts });
       check(`${where}: no "next season" reason with this week's numbers`, !/worth least for next season/.test(row));
       for (const c of claims) if (c.drop && c.reasonKind !== "empty_slot") check(`${where}: the drop line carries a fact`, /value points? today/.test(c.dropWhy ?? ""), c.dropWhy);
       for (const h of holds) check(`${where}: the hold is about the seasons ahead`, /2027 and 2028/.test(h.line) && !THIS_SEASON.test(h.line), h.line);
@@ -96,6 +102,39 @@ async function seat(label: string, snap: RealLeagueSnapshot, uid: string, name: 
 }
 
 type NextSeason = { seasons: string; players: { name: string; value: number; age_outlook: string | null }[] };
+
+/** Today's capture, two managers' seats, and the pages design-qa quoted on #1080. */
+async function liveMain() {
+  let decided = 0;
+  for (const [name, uid] of SEATS) decided += (await seat("live", loadRealLeagueSnapshot("izzydabomb"), uid, name)).decided;
+  process.stdout.write(`  live capture: ${decided} decided dynasty and keeper teams\n`);
+  // 5b. His live capture, 12 Man.: a sidelined QB is covered by the claim's add, never a second pickup.
+  {
+    const snap = loadRealLeagueSnapshot("izzydabomb");
+    const { inputs } = await seat("covers", snap, "", "izzydabomb");
+    const all = JSON.stringify(inputs.lineups);
+    for (const l of inputs.leagues) for (const c of l.waivers ?? []) if (c.horizon === "next_season" && c.drop) check(`${l.leagueName}: no line cuts ${c.drop.name} a second time`, !all.includes(`dropping ${c.drop.name}`));
+    // The card names the runner-up on market price, not the one only the engine likes (Theo Johnson's stale 2025 route share).
+    const ddNow = inputs.leagues.find((l) => l.leagueName === "Dynasty Disasters")!;
+    check("Dynasty Disasters today: the close call never leans on Theo Johnson", !/Theo Johnson/.test(JSON.stringify([ddNow.waivers?.map((c) => c.reason), ddNow.waiverHolds?.map((h) => h.line)])), ddNow.waivers?.[0]?.reason);
+    // Murray, the claim, is MIN's QB3 with no projection: said as a fact, never "start Kyler Murray", and no one-week pickup.
+    check("12 Man.: a claimed QB with no role is not started, and nobody else is picked up", /Kyler Murray, this week's claim, has no role this week/.test(all) && !/start Kyler Murray|Marcus Mariota/.test(all), all.match(/.{200}Jayden Daniels.{300}/)?.[0]);
+    // The same spot when the claim's add does play: start him, with no second cut.
+    const { loadLineupPanel } = await import("../src/lib/email/game-day/load");
+    const { ifOutLines, pendingChecks } = await import("../src/lib/email/game-day/panel");
+    const { parseNflSchedule } = await import("../src/lib/email/game-day/schedule");
+    const ns = snap.nfl_state as { season: string; week: number };
+    const man = inputs.leagues.find((l) => l.leagueName.startsWith("12 Man"))!;
+    const restore = installSnapshotFetch(snap, { sleeperWeeks: true });
+    const schedule = parseNflSchedule(readFileSync("evals/fixtures/real-leagues/nflverse-games-2026.csv", "utf8"), ns.season, ns.week);
+    const res = await loadLineupPanel({ username: "izzydabomb", season: ns.season, week: ns.week, now: new Date(snap.captured_at), schedule, logTag: "covers", onlyLeagueId: man.leagueId, claimAdds: new Map([[man.leagueId, ["2307"]]]) }).finally(restore);
+    const said = "error" in res ? res.error : ifOutLines(pendingChecks(res.panel)).join(" ");
+    check("12 Man.: a claimed QB with a role covers the spot, no second cut", /start Marcus Mariota \(this week's claim\)/.test(said) && !/dropping/.test(said), said);
+  }
+
+  process.stdout.write(`live capture: ${passed} passed, ${failed} failed\n`);
+  process.exit(failed ? 1 : 0);
+}
 
 async function main() {
   // 1. The rule: which season a move is for.
@@ -184,10 +223,12 @@ async function main() {
     }
   }
 
-  // 5. Today's capture, two seats.
-  let decided = 0;
-  for (const [name, uid] of SEATS) decided += (await seat("live", loadRealLeagueSnapshot("izzydabomb"), uid, name)).decided;
-  process.stdout.write(`  decided dynasty and keeper teams checked: ${pin.decided} on the pin, ${decided} live\n`);
+  // 5. Today's capture, in its own process: Sleeper and price reads are cached per process, so a second
+  // capture read here would be judged on the pin's players and prices.
+  const live5 = spawnSync(process.execPath, [...process.execArgv, __filename, "--live"], { encoding: "utf8" });
+  process.stdout.write(live5.stdout.split("\n").filter((l) => /✗|live capture/.test(l)).join("\n") + "\n");
+  check("today's capture passes (its own process)", live5.status === 0, live5.stderr.slice(-400));
+
   // Adds the engine cannot separate: the market price decides, and the reason says it was close (Theo Johnson over
   // Deion Burks and Zonovan Knight, Dec 22: 5.9, 4.3 and 4.9 ahead, market 1.2, 3 and 2).
   {
@@ -218,4 +259,4 @@ async function main() {
   process.stdout.write(`next-season-moves: ${passed} passed, ${failed} failed\n`);
   process.exit(failed ? 1 : 0);
 }
-main().catch((e) => { console.error(e); process.exit(1); });
+(process.argv.includes("--live") ? liveMain() : main()).catch((e) => { console.error(e); process.exit(1); });
