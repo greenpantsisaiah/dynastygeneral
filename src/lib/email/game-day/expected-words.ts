@@ -32,7 +32,12 @@ export interface BlendSide {
  * every line: `toFixed(1)` alone printed Raheim Sanders's 3.65 projection as 3.6 in the expected-points
  * sentence and 3.7 in the inputs sentence beside it (design-qa on #865).
  */
-export const pts1 = (n: number) => (Math.round(n * 10) / 10).toFixed(1);
+export const pts1 = (n: number) => {
+  const t = (Math.round(n * 10) / 10).toFixed(1);
+  // A backup QB or a bye really is expected to score zero. "0.0" is the brief lint's sign of a broken number and
+  // holds the whole email, so a true zero prints "0" ("12.4 over your 2nd-best QB, Jalon Daniels (0)").
+  return Number(t) === 0 ? "0" : t;
+};
 const fmt1 = pts1;
 /** True when expectedPts blends his season rate (the same test expectedPts applies). */
 export const blendsRate = (s: { ppg: Pick<PpgRead, "games"> | null }) => !!s.ppg && s.ppg.games >= MIN_GAMES;

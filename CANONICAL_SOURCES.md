@@ -898,8 +898,8 @@ The bug class this prevents: two parallel implementations of the same concept, d
 ### /home move count and the lead item (headline, brief subject)
 
 - **Canonical**: count: `lineupLeadHeadline({ lineupMoves, when, claims })` in `src/lib/decisions/home-headline.ts`. Lead item: `stakesTier`, `rankLead`, `playoffGameLeads` in `src/lib/decisions/lead-stakes.ts`.
-- **Returns**: every move rendered below (`LineupDesk.count` plus claims), or null. The lead: title game > live playoff game > consolation with stakes > none, then move > hold > contingency.
-- **Anti-pattern**: a count of one kind of move with another rendered under it; a surface with its own stakes order.
+- **Returns**: every move rendered below (`LineupDesk.count` plus claims), or null. The lead: title game > live playoff game > consolation with stakes > none, then move > hold > contingency. Last week's bracket record: `playoffRecordText` in `src/lib/email/trade-desk/render.ts`.
+- **Anti-pattern**: a count of one kind of move with another rendered under it; a surface with its own stakes order; a consolation game counted as a playoff game.
 - **Bug class avoided**: #221 (count missed claims); #977 (0-14 consolation led over two playoff games). Locked by `evals/home-move-count.test.tsx`, `evals/lead-item-stakes.test.ts`.
 
 ### Roster room + drop candidates (add/drop advice)

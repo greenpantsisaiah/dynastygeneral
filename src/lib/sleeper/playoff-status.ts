@@ -221,6 +221,8 @@ export interface PlayoffResult {
   outcome: string;
   /** Round, title or placement game the result came from ("round 1", "the title game"). */
   game: string;
+  /** The game was on the title path. False for a placement or consolation game, so a record never counts one as a playoff game. */
+  race: boolean;
 }
 
 /**
@@ -255,7 +257,7 @@ export function playoffResult(args: {
       outcome = placementName(place?.p) ? `out of the title race; plays the ${placementName(place?.p)} game next` : "out of the playoffs";
     }
   }
-  return { won, my: mine, opp: theirs, outcome, game };
+  return { won, my: mine, opp: theirs, outcome, game, race: st.kind === "alive" };
 }
 
 /**

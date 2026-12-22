@@ -401,6 +401,8 @@ export function subjectLeadStakesFinding(m: Pick<TradeDeskModel, "leagues">, sub
   const top = Math.max(0, ...m.leagues.map(tier));
   if (top < LIVE_PLAYOFF_TIER) return null;
   const named = m.leagues.filter((l) => l.leagueName.trim() && subject.includes(l.leagueName.trim()));
+  // A results recap that names no league hides the live game as surely as naming the wrong league does.
+  if (!named.length && /^Week \d+ is in\b/.test(subject)) return "[brief:lead-stakes] subject recaps last week while a playoff game is live this week";
   if (!named.length || named.some((l) => tier(l) >= top)) return null;
   return `[brief:lead-stakes] subject names ${named[0].leagueName.trim()} while a playoff game is live elsewhere`;
 }

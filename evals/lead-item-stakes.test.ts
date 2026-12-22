@@ -18,6 +18,45 @@ import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
 import { LIVE_PLAYOFF_TIER, playoffGameLeads, rankLead, stakesTier } from "../src/lib/decisions/lead-stakes";
 import { classifyLint } from "../src/lib/email/lint-policy";
 
+/**
+ * Week 15 scores by roster id, from the Mon Dec 21 2026 6:16 PM CT Sleeper capture (before the
+ * Monday night game). QA sweep, Dec 21: with these, Tuesday's subject read "Week 15 is in: 1-5 in
+ * your playoff games". Two were playoff games (1-1), four were consolation, and 777. was alive in round 2.
+ */
+const WEEK_15_POINTS: Record<string, Record<number, number>> = {
+  "1392780792911888384": { 1: 161.9, 2: 147.06, 3: 139.72, 4: 115.62, 5: 137.98, 6: 155.84, 7: 118.3, 8: 171.2, 9: 104.64, 10: 65.88 }, // Europa
+  "1389362598062850048": { 1: 95.16, 2: 121.34, 3: 104.68, 4: 112.58, 5: 105.6, 6: 134.18, 7: 119.64, 8: 55.3, 9: 111.7, 10: 96.4 }, // Imaginary Football
+  "1386493633850519552": { 1: 87.08, 2: 102.14, 3: 48.8, 4: 96.54, 5: 132.14, 6: 63.4, 7: 59.5, 8: 90.58, 9: 97.98, 10: 106.84, 11: 67.94, 12: 106.6 }, // Smells like jabroni spirit
+  "1360709342365519872": { 1: 86.94, 2: 143.94, 3: 198.14, 4: 107.2, 5: 72.3, 6: 100.38, 7: 111.48, 8: 118.54, 9: 155.04, 10: 105.86, 11: 37, 12: 82.48 }, // 12 Man.
+  "1360707552823750656": { 1: 90.68, 2: 83.18, 3: 162.44, 4: 169.94, 5: 61, 6: 163.94, 7: 150.36, 8: 136.44, 9: 181.78, 10: 105.52, 11: 120.48, 12: 134.5 }, // 777.
+  "1350550831975403520": { 1: 111.44, 2: 131.76, 3: 98, 4: 60.14, 5: 135.68, 6: 167.26, 7: 134.88, 8: 95.72, 9: 161.36, 10: 124.44, 11: 148.48, 12: 180.46 }, // The Final Countdown
+  "1344495382889000960": { 1: 163.73, 2: 220.33, 3: 163.35, 4: 148.79, 5: 217.65, 6: 179.42, 7: 152.01, 8: 127.05, 9: 121.48, 10: 152.87, 11: 147.43, 12: 188.08 }, // Finders Keepers 🏈🔐
+  "1315790476086878208": { 1: 134, 2: 155.02, 3: 116.44, 4: 122.14, 5: 126.4, 6: 90.82, 7: 40.08, 8: 165.22, 9: 119.86, 10: 107.42, 11: 153.52, 12: 165.66 }, // Dynasty Disasters
+};
+type Entry = { m?: number | null; r?: number | null; t1?: number | null; t2?: number | null; w?: number | null; l?: number | null; t1_from?: { w?: number; l?: number } | null; t2_from?: { w?: number; l?: number } | null };
+/** The capture moved to Tue Dec 22, 7 AM CT: week 15 scored, round 1 settled and round 2 filled, as Sleeper does. */
+function tuesdayAfterRound1(src: ReturnType<typeof loadOr39Snapshot>): ReturnType<typeof loadOr39Snapshot> {
+  const snap = structuredClone(src);
+  Object.assign(snap.nfl_state as object, { week: 16, leg: 16, display_week: 16 });
+  for (const l of snap.leagues) {
+    const pts = WEEK_15_POINTS[String(l.league.league_id)];
+    for (const row of (l.matchups as unknown as Record<string, Array<{ roster_id: number; points: number }>>)["15"]) row.points = pts[row.roster_id];
+    for (const bracket of [l.winners_bracket, l.losers_bracket] as unknown as Entry[][]) {
+      const byMatch = new Map(bracket.map((e) => [e.m, e]));
+      for (const e of bracket) {
+        if (e.r !== 1 || e.t1 == null || e.t2 == null) continue;
+        [e.w, e.l] = pts[e.t1] >= pts[e.t2] ? [e.t1, e.t2] : [e.t2, e.t1];
+      }
+      for (const e of bracket) for (const t of ["t1", "t2"] as const) {
+        const from = e[`${t}_from`];
+        const feeder = from ? byMatch.get(from.w ?? from.l) : null;
+        if (e[t] == null && feeder) e[t] = from!.w != null ? feeder.w : feeder.l;
+      }
+    }
+  }
+  return snap;
+}
+
 let passed = 0;
 let failed = 0;
 function check(name: string, ok: boolean, detail?: unknown) {
@@ -109,7 +148,48 @@ async function realLeague() {
   check("brief subject and /home headline name the same live league", ["Imaginary Football", "777."].some((n) => h.includes(n) && b.subject.includes(n)), { h, s: b.subject });
 }
 
+async function tuesdayAfterRoundOne() {
+  console.log("\nTue Dec 22, 7 AM CT: round 1 is in, 777. is alive in round 2");
+  const [ow, oe] = [console.warn, console.error];
+  console.warn = () => {};
+  console.error = () => {};
+  const snap = tuesdayAfterRound1(loadOr39Snapshot());
+  const restore = installSnapshotFetch(snap, { sleeperWeeks: true });
+  const { buildBriefLeagues } = await import("../src/lib/email/build-brief");
+  const { composeWeeklyBrief } = await import("../src/lib/email/weekly-brief");
+  const { subjectLeadStakesFinding } = await import("../src/lib/email/trade-desk/lint");
+  const { startWords } = await import("../src/lib/email/trade-desk/waivers");
+  const now = new Date("2026-12-22T13:00:00Z");
+  const { leagues, resultsWeek } = await buildBriefLeagues({ username: snap.user.username, season: "2026", nflWeek: 16, seasonType: "regular", logTag: "lead-item-stakes", now, lastCalls: [] });
+  restore();
+  console.warn = ow;
+  console.error = oe;
+  const brief = (keep: (n: string) => boolean = () => true) =>
+    composeWeeklyBrief({
+      ownerName: "izzydabomb", sleeperUsername: snap.user.username, tier: "free", leagues: leagues.filter((l) => keep(l.leagueName.trim())),
+      resultsWeek, nflWeek: 16, seasonStartDate: "2026-09-09", season: "2026",
+      appUrl: "https://www.dynastygeneral.app", unsubscribeUrl: "https://www.dynastygeneral.app/api/email/unsubscribe?preview=1",
+      mailingAddress: "1 Sample Street, Chicago, IL (sample render)", sendDate: now, preview: true,
+    });
+  const b = brief();
+  check("the brief reads week 15 as final", resultsWeek === 15, resultsWeek);
+  check("the subject leads with round 2, naming 777.", /^Week 16 playoffs: round 2 in .*777\./.test(b.subject), b.subject);
+  check("the table counts playoff and consolation games apart", b.text.includes("1-1 in playoff games and 0-4 in consolation games last week."), b.text.match(/.*last week\..*/)?.[0]);
+  check("nothing calls the six games playoff games", !/1-5 in (your )?playoff games/.test(`${b.subject}\n${b.text}\n${b.html}`));
+  const out = brief((n) => n === "Imaginary Football" || n === "Europa");
+  check("no live game left: the results lead, counted apart", out.subject === "Week 15 is in: 0-1 in your playoff game and 0-1 in your consolation game", out.subject);
+  const cons = brief((n) => n === "Europa");
+  check("consolation only: never called a playoff game", !/playoff game/.test(cons.subject), cons.subject);
+  check("lint detection: a results recap over a live playoff game is flagged", (subjectLeadStakesFinding({ leagues }, "Week 15 is in: 1-5 in your playoff games") ?? "").startsWith("[brief:lead-stakes]"));
+  // The same Tuesday with Sleeper's brackets still blank: Dynasty Disasters' claim names a 2nd QB projected for
+  // zero, and "Jalon Daniels (0.0)" held this reader's whole email.
+  const zero = startWords({ addPts: 12.4, gap: 12.4, vs: { name: "Jalon Daniels", pts: 0, rank: 2 } } as Parameters<typeof startWords>[0], "QB");
+  check("a player expected to score zero prints 0, never the 0.0 that holds the email", zero.includes("Jalon Daniels (0)") && !zero.includes("0.0"), zero);
+  check("the new subject passes the detection", subjectLeadStakesFinding({ leagues }, b.subject) === null);
+}
+
 realLeague()
+  .then(tuesdayAfterRoundOne)
   .catch((e) => { failed++; console.log(`  FAIL real-league run threw: ${e instanceof Error ? e.stack : e}`); })
   .finally(() => {
     console.log(`\n${passed} passed, ${failed} failed`);
