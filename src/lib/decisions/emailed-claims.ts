@@ -101,6 +101,11 @@ export function withLiveDrop(c: WaiverClaim, live: readonly WaiverClaim[], leagu
   // this one: the "will not score" lift fires only below the add's value, so
   // a lift earned against a cheaper add holds for this one too.
   const any = same ?? live.find((l) => l.leagueId === c.leagueId && !!l.drop && l.add.value <= c.add.value && 1 + (l.extraDrops?.length ?? 0) === 1 + (c.extraDrops?.length ?? 0));
+  // The same move, now argued for another season (the team fell out of the race, or the brief predates the
+  // horizon rule): keep the move, print today's reasons (OR35).
+  if (same && dropIds(same) === dropIds(c) && same.horizon !== c.horizon) {
+    return { ...c, horizon: same.horizon, reason: same.reason, dropWhy: same.dropWhy, dropVoices: same.dropVoices, dropAlt: same.dropAlt };
+  }
   if (!any || dropIds(any) === dropIds(c)) return c;
   const mine = league?.myPlayerIds;
   if (mine && ![any.drop, ...(any.extraDrops ?? [])].every((d) => !d || mine.includes(d.id))) return c;
@@ -151,8 +156,10 @@ export function pinEmailedClaims(args: {
   // drop is projected to score) is not shown as a move: /home says what the
   // engine found instead (Isaiah, Dec 3: keep Jalen McMillan).
   const holds = args.model.claimHolds ?? [];
+  // A claim the live check still makes is never withdrawn: its hold only says the email cap ranked it out today.
+  const stillMade = (c: WaiverClaim) => (byId.get(c.leagueId)?.waivers ?? []).some((l) => l.add.id === c.add.id);
   const withdrawn = (c: WaiverClaim) =>
-    holds.find((h) => h.leagueId === c.leagueId && [h.add, ...(h.alsoAdds ?? [])].some((a) => a.id === c.add.id));
+    !stillMade(c) && holds.find((h) => h.leagueId === c.leagueId && [h.add, ...(h.alsoAdds ?? [])].some((a) => a.id === c.add.id));
   const kept = open.filter((c) => !withdrawn(c));
   const stale = kept.filter((c) => !claimStillRuled(c, byId.get(c.leagueId)));
   for (const c of stale) console.warn("[emailed-claim:stale]", c.leagueId, c.add.id);
@@ -161,7 +168,7 @@ export function pinEmailedClaims(args: {
   // two separate holds in one league each cite only the claim they replace.
   const changedFrom = (h: (typeof holds)[number]) => {
     const ids = new Set([h.add, ...(h.alsoAdds ?? [])].map((a) => a.id));
-    const was = open.filter((c) => c.leagueId === h.leagueId && ids.has(c.add.id)).map(said);
+    const was = open.filter((c) => c.leagueId === h.leagueId && ids.has(c.add.id) && !stillMade(c)).map(said);
     return was.length ? was.join(" and ") : null;
   };
   const outHolds = holds.map((h) => { const w = changedFrom(h); return w ? { ...h, changedFrom: w } : h; });
@@ -181,13 +188,16 @@ export function pinEmailedClaims(args: {
       outHolds[same] = { ...outHolds[same], changedFrom: `${outHolds[same].changedFrom} and ${said(c)}` };
       continue;
     }
+    const nextSeasonLeague = (byId.get(c.leagueId)?.waivers ?? []).some((l) => l.horizon === "next_season");
     outHolds.push({
       leagueId: c.leagueId,
       leagueName: c.leagueName,
       position: c.position,
       add: c.add,
       keep: null,
-      line: `No ${c.position} claim in ${c.leagueName.trim()} now: today's check finds no ${c.position} starting spot empty, hurt or thin that needs ${c.add.name}.`,
+      line: nextSeasonLeague
+        ? `${c.add.name} is not the claim in ${c.leagueName.trim()} now: this season is decided, so today's check looks for the best add for the coming seasons.`
+        : `No ${c.position} claim in ${c.leagueName.trim()} now: today's check finds no ${c.position} starting spot empty, hurt or thin that needs ${c.add.name}.`,
       changedFrom: said(c),
       kind: "checked",
     });

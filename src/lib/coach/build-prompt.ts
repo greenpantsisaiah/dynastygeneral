@@ -33,6 +33,8 @@ import {
   wontScoreLine,
 } from "@/lib/roster/roster-room";
 import { dropVoices, type DropVoices } from "@/lib/roster/drop-voices";
+import { nextSeasonBasis } from "@/lib/roster/roster-horizon";
+import { leagueKind } from "@/lib/sleeper/league-kind";
 import type { StatusedPlayer } from "./injured-starter";
 import {
   buildLeagueState,
@@ -79,7 +81,7 @@ import { buildPickApproach } from "@/lib/strategy/pick-approach/predict";
 import { resolveStandingDecision } from "@/lib/strategy/decision-synthesis/decision-bundle";
 import { dialsForSynthesisFrom } from "@/lib/strategy/decision-synthesis/types";
 import { classifyRosterPosture, rosterValueRank } from "@/lib/strategy/posture/detect";
-import { loadPostureSeason } from "@/lib/strategy/posture/season";
+import { loadPostureSeason, rosterHorizon } from "@/lib/strategy/posture/season";
 import { hasRecentTitle } from "@/lib/strategy/posture/rules";
 import { distanceLine, distanceToNextPlan, planJobFor, planMeansFor, planName } from "@/lib/strategy/posture/plan";
 import { readChampionHistory } from "@/lib/strategy/posture/champion-history";
@@ -1796,6 +1798,20 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
   let coachRosterRoom: RosterRoom | null = null;
   let coachDropCandidates: DropCandidate[] = [];
   let coachDropVoices: DropVoices | null = null;
+  // This team's season standing, read once: which season a cut is judged on here, and the posture below.
+  const coachSeason = me
+    ? await loadPostureSeason({
+        league,
+        rosterId: me.roster_id,
+        teams: snapshot.total_teams,
+        nflWeek: coachNflState?.week != null ? Number(coachNflState.week) : null,
+        seasonType: coachNflState?.season_type ?? null,
+        verdict: contendOrSell,
+        logTag: "coach",
+        rosters,
+      })
+    : null;
+  const coachHorizon = rosterHorizon({ kind: leagueKind(league), season: coachSeason });
   if (me) {
     try {
       const reserveIds = me.reserve_player_ids ?? [];
@@ -1815,8 +1831,9 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
           const p = myRosterResolved.get(id);
           if (!p) return undefined;
           const name = p.full_name ?? ([p.first_name, p.last_name].filter(Boolean).join(" ") || id);
-          return { id, name, position: playerPosition(p), injury: p.injury_status ?? null, yearsExp: p.years_exp ?? null };
+          return { id, name, position: playerPosition(p), injury: p.injury_status ?? null, yearsExp: p.years_exp ?? null, age: p.age ?? null };
         },
+        horizon: coachHorizon,
         valueOf: (id) => pricedPool.playerValuesById[id],
         recentOf:
           coachMatchups && coachResultsWeek != null && coachResultsWeek >= 1
@@ -1896,16 +1913,7 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
         myCurrentValueRank: valueRank,
         totalTeams: snapshot.total_teams,
         championHistory: coachChampionHistory,
-        season: await loadPostureSeason({
-          league,
-          rosterId: me.roster_id,
-          teams: snapshot.total_teams,
-          nflWeek: coachNflState?.week != null ? Number(coachNflState.week) : null,
-          seasonType: coachNflState?.season_type ?? null,
-          verdict: contendOrSell,
-          logTag: "coach",
-          rosters,
-        }),
+        season: coachSeason,
       });
       const { confidence: _omitConfidence, ...postureRead } = coachPosture;
       void _omitConfidence;
@@ -1976,7 +1984,11 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
           // Roster limit math and the lineup-safe drop list, cheapest
           // first (the brief's "Worth claiming" card reads the same
           // canonical). See the "Adds and drops" system-prompt rule.
-          roster_room: coachRosterRoom,
+          roster_room: coachRosterRoom && {
+            ...coachRosterRoom,
+            // Season decided in a dynasty or keeper league: adds and cuts are for the seasons ahead (OR38).
+            judged_on: coachHorizon === "next_season" ? nextSeasonBasis(league.season, snapshot.league_type === "keeper" ? snapshot.max_keepers : null) : "this season",
+          },
           drop_candidates: coachDropCandidates.map((c) => ({
             name: c.name,
             pos: c.position,
@@ -1984,8 +1996,8 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
             out_this_week: c.out,
             lost_job: c.lost_role,
             hurt_no_return: !!c.no_return,
-            projected_points_a_week: c.projected && c.projected.of > 0 ? Math.round(c.projected.perWeek * 10) / 10 : null,
-            recent_games: c.recent ? recentScoredPhrase(c.recent) : null,
+            projected_points_a_week: coachHorizon === "this_season" && c.projected && c.projected.of > 0 ? Math.round(c.projected.perWeek * 10) / 10 : null,
+            recent_games: coachHorizon === "this_season" && c.recent ? recentScoredPhrase(c.recent) : null,
             why_no_points: c.lost_role || c.no_return ? wontScoreLine(c) : null,
           })),
           // The three analysts' drop picks from drop_candidates (one

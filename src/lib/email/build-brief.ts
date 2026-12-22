@@ -28,7 +28,8 @@ import { isOffseasonType, seasonPhase } from "@/lib/strategy/verdict/season-phas
 import { buildLeagueCharacter, type LeagueCharacter } from "@/lib/decisions/character";
 import { readChampionHistory } from "@/lib/strategy/posture/champion-history";
 import { classifyRosterPosture, rosterValueRank } from "@/lib/strategy/posture/detect";
-import { postureSeason } from "@/lib/strategy/posture/season";
+import { leagueKind } from "@/lib/sleeper/league-kind";
+import { postureSeason, rosterHorizon } from "@/lib/strategy/posture/season";
 import { buildPlanRead, type PlanRead } from "@/lib/strategy/posture/plan-read";
 import { leaguePickFloor } from "@/lib/players/value-mode";
 import { isBuildPlan } from "@/lib/strategy/posture/plan";
@@ -48,11 +49,7 @@ import { fetchNflSchedule } from "@/lib/email/game-day/schedule";
 import type { SleeperPlayer } from "@/lib/sleeper/schemas";
 import { titleField, isOneSeasonKind, type TitleField } from "@/lib/strategy/posture/season-plan";
 
-export function leagueKind(lg: SleeperLeague): LeagueKind {
-  const s = (lg.settings ?? {}) as Record<string, unknown>;
-  if (s.best_ball === 1) return "best_ball";
-  return s.type === 2 ? "dynasty" : s.type === 1 ? "keeper" : "redraft";
-}
+export { leagueKind };
 
 /**
  * True when the league resets after this season (redraft or best ball), so a
@@ -240,11 +237,13 @@ export async function buildBriefLeagues(args: {
           const { pool, fact } = await loadWaiverPool({ available: ctx.pricedPool.available, valueOf, extraIds: me.player_ids });
           // In the fantasy playoffs, a week with no title game (bye, out, consolation) gets no this-week lineup call.
           let thisWeekCounts = true;
+          let bracket: ReturnType<typeof playoffStatus> | null = null;
           let forWeek: number | null = null;
           if (resultsWeek + 1 >= playoffWeekStart) {
             const { winners, losers } = await liveBrackets();
             const roundType = Number((lg.settings as Record<string, unknown> | undefined)?.playoff_round_type ?? 0);
             const st = playoffStatus({ playoffWeekStart, roundType, rosterId: me.roster_id, winners, losers, week: resultsWeek + 1 });
+            bracket = st;
             thisWeekCounts = st.kind === "alive" || st.kind === "unknown";
             // A one-season league (redraft or best ball) out of the title race has nothing left to build: no claim,
             // not even a stash (#410 design QA: a consolation best-ball league topped the brief with an add).
@@ -283,6 +282,10 @@ export async function buildBriefLeagues(args: {
             onHold: (h) => holds.push(h),
             lineupIds: me.starter_player_ids ?? [],
             thisWeekCounts,
+            // A dynasty or keeper team whose season is decided makes moves for the next ones (OR38).
+            horizon: rosterHorizon({ kind: base.kind, season: postureSeason({ verdict: res.ok ? res.verdict : null, teams: ctx.snapshot.total_teams, bracket }) }),
+            season: args.season,
+            maxKeepers: base.kind === "keeper" ? ctx.snapshot.max_keepers : null,
             forWeek,
             rosterPositions: Array.isArray(lg.roster_positions) ? (lg.roster_positions as string[]) : null,
           });

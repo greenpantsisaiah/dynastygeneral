@@ -19,6 +19,7 @@
  * flag, and every surface fell back to "Tank" for a 9-3 team once the
  * bracket started.
  */
+import type { RosterHorizon } from "@/lib/roster/roster-horizon";
 import type { SleeperLeague } from "@/lib/sleeper/schemas";
 import type { ContendOrSellVerdict } from "@/lib/strategy/verdict/compose";
 import { getRosters } from "@/lib/sleeper/client";
@@ -27,6 +28,7 @@ import { fetchSeasonMatchups, playoffSettings } from "@/lib/strategy/verdict/loa
 import { loadLiveBrackets } from "@/lib/strategy/verdict/live-bracket";
 import { loadPlayoffOdds, teamPlayoffOdds, type PlayoffOddsRoster } from "@/lib/strategy/verdict/playoff-odds";
 import { isContending } from "@/lib/strategy/verdict/title-race";
+import { printedPct } from "@/lib/strategy/verdict/format-odds";
 import { lastCompletedWeek } from "@/lib/strategy/verdict/weeks";
 
 export type PostureSeason =
@@ -71,6 +73,31 @@ export function seasonContending(season: PostureSeason | null): boolean {
   if (season.bracket === "champion") return true;
   if (!TITLE_RACE_BRACKET.includes(season.bracket)) return false;
   return season.bracket_title_pct != null && season.teams != null ? isContending(season.bracket_title_pct, season.teams) : true;
+}
+
+/**
+ * This season is decided for the team: "playoff" when its printed playoff odds
+ * are under 2%, "title" when it is out of the title bracket, null while it can
+ * still win or when nothing is known. The one read behind the posture's
+ * `out_of_race` and which season a roster move is for (`rosterHorizon`).
+ */
+export function outOfRaceRead(season: PostureSeason | null): "playoff" | "title" | null {
+  if (!season || seasonContending(season)) return null;
+  if ("title_pct" in season) return season.playoff_pct != null && printedPct(season.playoff_pct) < 0.02 ? "playoff" : null;
+  return season.bracket === "eliminated" || season.bracket === "consolation" ? "title" : null;
+}
+
+/**
+ * THE answer to which season a roster move is for (roster-horizon.ts).
+ * "next_season" only where players carry over (dynasty, keeper) and this season is
+ * decided: out of the playoffs or the title bracket, or the title already won.
+ * Unknown race: this season, never a guess.
+ */
+export function rosterHorizon(args: { kind: string | null | undefined; season: PostureSeason | null | undefined }): RosterHorizon {
+  if (args.kind !== "dynasty" && args.kind !== "keeper") return "this_season";
+  const s = args.season ?? null;
+  if (s && "bracket" in s && s.bracket === "champion") return "next_season";
+  return outOfRaceRead(s) ? "next_season" : "this_season";
 }
 
 /**

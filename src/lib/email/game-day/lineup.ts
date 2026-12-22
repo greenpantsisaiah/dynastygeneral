@@ -39,6 +39,9 @@ import { MIN_PROJECTED_ENTRIES, recentProductionReader } from "@/lib/players/rec
 import { pickHoleFreeAgent, whyNotHolePick } from "@/lib/roster/free-agent-pick";
 import { activeRosterSpots, dropCandidates, rosterRoom, wontScoreLine } from "@/lib/roster/roster-room";
 import type { ProjectedWeeks } from "@/lib/players/recent-production";
+import type { RosterHorizon } from "@/lib/roster/roster-horizon";
+import { rosterHorizon } from "@/lib/strategy/posture/season";
+import { leagueKind } from "@/lib/sleeper/league-kind";
 import { shortNamer } from "@/lib/players/short-name";
 
 // ---------- the Moneyballer's threshold (stats steward, 2026-11-26) ----------
@@ -1064,6 +1067,26 @@ export function buildLeagueLineup(args: {
     spots: activeRosterSpots(league.roster_positions),
   });
   let openSpots = room.open;
+  // The season simulation, run once: the swing game reads it, and so does the drop order (is this season decided?).
+  const sim = buildSimInputFromSleeper({
+    rosterIds: rosters.map((r) => r.roster_id),
+    matchupsByWeek,
+    firstUnplayedWeek: args.week,
+    playoffWeekStart: args.playoffWeekStart,
+    playoffTeams: args.playoffTeams,
+    medianGame: args.medianGame,
+    players: args.players,
+  });
+  let simOnce: ReturnType<typeof simulateSeason> | null = null;
+  const seasonSim = () => (simOnce ??= simulateSeason(sim, { trackWeekOne: mine.roster_id, seed: args.seed }));
+  /** Which season a cut is judged on (`rosterHorizon`, OR38), read the way the brief and Coach read it. */
+  const horizon = (): RosterHorizon => {
+    if (leagueKind(league) !== "dynasty" && leagueKind(league) !== "keeper") return "this_season";
+    if (inPlayoffs) return rosterHorizon({ kind: leagueKind(league), season: args.playoff && args.playoff.kind !== "unknown" ? { bracket: args.playoff.kind } : null });
+    const r = seasonSim();
+    const o = r.ok ? r.odds[mine.roster_id] : null;
+    return rosterHorizon({ kind: leagueKind(league), season: o ? { title_pct: o.title_pct, playoff_pct: o.playoff_pct, teams: rosters.length } : null });
+  };
   const droppedIds = new Set<string>();
   /** The last free agent a full roster passed over (no drop worth less than him), for the copy. */
   let fullPass: FullRosterPass | null = null;
@@ -1099,6 +1122,8 @@ export function buildLeagueLineup(args: {
               // Both players named, so "his" never reads as the dropped player's (design-qa round 3 on #939).
               const nm = shortNamer([...[...rosterIds, ...reserve].map((id) => playerName(id, args.players.get(id))), addName]);
               const [cv, av] = valuePair(c.value, addValue);
+              // Out of the race the order is value for the coming seasons, so the words say that, not "lowest trade value".
+              if (c.value_ahead != null) return `worth the least for the coming seasons: ${nm(c.name)} ${cv}, ${nm(addName)} ${av} on today's trade value`;
               return `the lowest trade value you can cut: ${nm(c.name)} ${cv}, ${nm(addName)} ${av}`;
             })()
           : "first in the drop order";
@@ -1115,12 +1140,13 @@ export function buildLeagueLineup(args: {
         const m = args.players.get(id) as (SleeperPlayer & { years_exp?: number | null }) | undefined;
         const name = playerName(id, m);
         if (!m || !name) return undefined;
-        return { id, name, position: playerPosition(m), injury: ((m as Record<string, unknown>).injury_status as string | null | undefined) ?? null, yearsExp: m.years_exp ?? null };
+        return { id, name, position: playerPosition(m), injury: ((m as Record<string, unknown>).injury_status as string | null | undefined) ?? null, yearsExp: m.years_exp ?? null, age: m.age ?? null };
       },
       valueOf: (id) => args.playerValue?.(id),
       recentOf: recent,
       projectedOf: args.projectedOf,
       addValue: addValue ?? undefined,
+      horizon: horizon(),
     });
     return candidates;
   };
@@ -1378,18 +1404,9 @@ export function buildLeagueLineup(args: {
   // Gambler: this league's game this week, from the season simulator.
   // Playoff weeks: no regular-season simulation (it does not model brackets).
   let swing: SwingGame | null = null;
-  const sim = buildSimInputFromSleeper({
-    rosterIds: rosters.map((r) => r.roster_id),
-    matchupsByWeek,
-    firstUnplayedWeek: args.week,
-    playoffWeekStart: args.playoffWeekStart,
-    playoffTeams: args.playoffTeams,
-    medianGame: args.medianGame,
-    players: args.players,
-  });
   const res = inPlayoffs
     ? ({ ok: false } as const)
-    : simulateSeason(sim, { trackWeekOne: mine.roster_id, seed: args.seed });
+    : seasonSim();
   if (res.ok && res.week_one) {
     swing = {
       opponent: teamLabel(rosters.find((r) => r.roster_id === res.week_one!.opponent_id), users) ?? "your opponent",

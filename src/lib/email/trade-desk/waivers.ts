@@ -26,6 +26,7 @@ import type { Position } from "@/lib/strategy/archetypes/schema";
 import type { ProjectedWeeks, RecentProduction } from "@/lib/players/recent-production";
 import { compareDrops, dropRoleOf, emptySpotCostLine, projectedPtsLine, wontScoreLine } from "@/lib/roster/roster-room";
 import { isStash, keepWord, notLineupFix } from "@/lib/roster/stash-word";
+import { ageAheadClause, fadingClause, horizonSeasons, valueAhead, type RosterHorizon } from "@/lib/roster/roster-horizon";
 import { dropVoices, type DropVoices } from "@/lib/roster/drop-voices";
 import { evenGap } from "@/lib/strategy/verdict/ask";
 import { countNoun } from "@/lib/voice/count-noun";
@@ -199,6 +200,8 @@ export interface ClaimHold {
   changedFrom?: string | null;
   /** "stash": a claim the engine withdrew. "checked": no claim fired, and the line says what was checked (OR16). */
   kind?: "stash" | "checked";
+  /** The line answers for the seasons ahead (OR38), a different question from this week's lineup, so a lineup change never hides it. */
+  nextSeason?: boolean;
 }
 
 export interface WaiverClaim {
@@ -235,6 +238,8 @@ export interface WaiverClaim {
    * Bryce Young's 19.1 was ranked as a title-race lineup fix).
    */
   startsThisWeek?: boolean;
+  /** "next_season": the add and the drop are judged on the coming seasons (`rosterHorizon`). Absent: this season. */
+  horizon?: RosterHorizon;
   /** Value the add has over the drop (0-100 scale). */
   gain: number;
   /** "Waivers run Wed" style label, or null when the league does not say. After this week's run (claimTiming): "Waivers ran Wed". */
@@ -452,17 +457,39 @@ export function waiverClaims(args: {
   /** On a playoff bye: the week of the next game, so a hold says which week it checked (#818). */
   forWeek?: number | null;
   /**
+   * Which season the move is for (`rosterHorizon`, OR38). "next_season": a dynasty or keeper team whose
+   * season is decided. The add is then the free agent worth the most for the coming seasons at any
+   * position, the drop is the bench player worth the least for them, and no line argues from this
+   * season's weeks. Omitted: this season.
+   */
+  horizon?: RosterHorizon;
+  /** This season's label ("2026"), to name the seasons a next-season move is for. */
+  season?: string;
+  /** Keeper leagues: how many players carry over. A next-season add must be one of them. */
+  maxKeepers?: number | null;
+  /**
    * The league's lineup slots (league.roster_positions). With them, a flex spot a position's count
    * includes (a SUPER_FLEX in the QB count) that another healthy player holds is not empty (#817).
    */
   rosterPositions?: readonly string[] | null;
 }): WaiverClaim[] {
+  const nextSeason = args.horizon === "next_season" && !!args.season;
+  if (nextSeason) {
+    // An empty starting spot that an open roster spot can fill costs nobody, so it is filled either way.
+    const free = waiverClaims({ ...args, horizon: "this_season", onHold: undefined }).filter((c) => c.reasonKind === "empty_slot" && !c.drop);
+    if (free.length) return free;
+  }
   const runs = waiverRuns(args.settings);
   const reserve = new Set(args.reserveIds);
   const taxi = new Set(args.taxiIds);
   const all = args.myPlayerIds.map((id) => {
     const f = args.facts(id);
-    return { id, f, v: args.valueOf(id) ?? 0, ...dropRoleOf({ injury: f?.injury, yearsExp: f?.yearsExp, projected: args.projectedOf?.(id), recent: args.recentOf?.(id) }) };
+    const v = args.valueOf(id) ?? 0;
+    const role = dropRoleOf({ injury: f?.injury, yearsExp: f?.yearsExp, projected: args.projectedOf?.(id), recent: args.recentOf?.(id) });
+    // Next season: who scores in the coming weeks is no reason to cut anyone, so only the value ahead orders the cuts.
+    return nextSeason
+      ? { id, f, v, ...role, lost_role: false, no_return: false, value_ahead: valueAhead({ position: f?.position ?? "", value: v, age: f?.age }) }
+      : { id, f, v, ...role, value_ahead: undefined as number | undefined };
   });
   const healthy = (p: (typeof all)[number]) => !isOut(p.f?.injury) && !reserve.has(p.id) && !taxi.has(p.id);
   // This week's projection read answered (projectedReader.next): the hole picker ranks on it.
@@ -558,7 +585,33 @@ export function waiverClaims(args: {
   };
   const holdStarts: ({ e: StartEdge; pos: string } | null)[] = [];
   const healthyFa = (p: WaiverPlayerFact) => !!p.team && !isOut(p.injury) && (p.status == null || p.status === "Active");
-  for (const pos of WAIVER_POSITIONS) {
+  if (nextSeason) {
+    const plan = nextSeasonPick({ ...args, season: args.season! }, { roster: all, droppable, startSlack, healthy });
+    if ("hold" in plan) {
+      if (plan.hold) args.onHold?.(plan.hold);
+      return [];
+    }
+    drafts.push({
+      claim: {
+        leagueId: args.leagueId,
+        leagueName: args.leagueName,
+        position: plan.add.position!,
+        add: { id: plan.add.id, name: plan.add.name, team: plan.add.team, value: Math.round(plan.addV), stash: isStash(plan.add) },
+        reason: plan.reason,
+        reasonKind: "stash",
+        startsThisWeek: false,
+        horizon: "next_season",
+        pickReason: null,
+        runsLabel: runs.label,
+        faab: runs.faab,
+        waiverDay: runs.day,
+      },
+      pool: plan.pool,
+      addV: plan.addV,
+      empty: false,
+    });
+  }
+  for (const pos of nextSeason ? [] : WAIVER_POSITIONS) {
     const need = args.starterReqs[pos] ?? 0;
     if (need <= 0) continue;
     const mine = all.filter((p) => p.f?.position === pos).sort((a, b) => b.v - a.v);
@@ -732,8 +785,8 @@ export function waiverClaims(args: {
   const dropOrder = (d: (typeof drafts)[number]) =>
     [...d.pool].sort((a, b) =>
       compareDrops(
-        { value: a.v, id: a.id, lost_role: a.lost_role && a.v < d.addV, no_return: a.no_return && a.v < d.addV },
-        { value: b.v, id: b.id, lost_role: b.lost_role && b.v < d.addV, no_return: b.no_return && b.v < d.addV },
+        { value: a.v, value_ahead: a.value_ahead, id: a.id, lost_role: a.lost_role && a.v < d.addV, no_return: a.no_return && a.v < d.addV },
+        { value: b.v, value_ahead: b.value_ahead, id: b.id, lost_role: b.lost_role && b.v < d.addV, no_return: b.no_return && b.v < d.addV },
       ),
     );
   const emptyDrafts = drafts.filter((d) => d.empty);
@@ -848,6 +901,8 @@ export function waiverClaims(args: {
       dropWhy:
         dropsNeeded === 0
           ? `You have an open roster spot in ${d.claim.leagueName.trim()}, so adding ${d.claim.add.name} needs no drop.`
+          : drop && nextSeason
+            ? nextSeasonDropWhy([drop, ...extra], args.season!, overLimit, new Set((args.lineupIds ?? []).filter((id) => all.some((p) => p.id === id && healthy(p)))))
           : drop && extra.length
             ? endSentence(`You are ${overLimit} over the roster limit, so this add needs ${cut.length} drops: ${joinNames(cut.map(why))}, your lowest-value bench players in ${d.claim.leagueName.trim()}`)
             : drop && (drop.lost_role || drop.no_return) && drop.v < d.addV
@@ -874,7 +929,10 @@ export function waiverClaims(args: {
                 : null,
       // Close call is by value; a second option projected to score is no close call against a drop who will not.
       dropAlt:
-        drop && next && !((drop.lost_role || drop.no_return) && drop.v < d.addV) && Math.round(next.v) - Math.round(drop.v) <= CLOSE_DROP && !(projectedPtsLine(next.projected) && drop.projected && drop.projected.of > 0 && !projectedPtsLine(drop.projected))
+        // A next-season drop is ranked on value ahead, not the printed value, so the printed gap is no close call.
+        nextSeason
+          ? null
+          : drop && next && !((drop.lost_role || drop.no_return) && drop.v < d.addV) && Math.round(next.v) - Math.round(drop.v) <= CLOSE_DROP && !(projectedPtsLine(next.projected) && drop.projected && drop.projected.of > 0 && !projectedPtsLine(drop.projected))
           ? { name: next.f?.name ?? next.id, value: Math.round(next.v) }
           : null,
       dropVoices:
@@ -890,6 +948,7 @@ export function waiverClaims(args: {
                 no_return: p.no_return && p.v < d.addV,
                 recent: p.recent,
                 projected: p.projected,
+                ...(p.value_ahead != null ? { value_ahead: p.value_ahead } : {}),
                 age: p.f?.age ?? null,
                 injury: p.f?.injury ?? null,
               })),
@@ -900,6 +959,109 @@ export function waiverClaims(args: {
       gain: d.proj ? Math.max(0, Math.round(d.addV - Math.max(0, floor))) : Math.round(d.addV - Math.max(0, floor)),
     };
   });
+}
+
+type HorizonRow = { id: string; v: number; value_ahead?: number; f?: WaiverPlayerFact };
+const ahead = (p: HorizonRow) => p.value_ahead ?? p.v;
+
+/**
+ * The add and the cut for a dynasty or keeper team whose season is decided (OR38; Isaiah, 2026-12-22,
+ * Dynasty Disasters 0-15: "the type of team I have is for 2027 and 2028 ... why are we talking about
+ * optimizing for the next two weeks"). Best free agent by value ahead at any position the league starts,
+ * against the bench player worth the least ahead. The claim must clear the same floor (`minClaimGain`)
+ * on today's value and on value ahead, so a veteran about to fade never reads as a gain. In a keeper
+ * league the add must also be one of the players who carry over. Otherwise one hold that says why.
+ */
+function nextSeasonPick<R extends HorizonRow>(
+  args: Pick<Parameters<typeof waiverClaims>[0], "leagueId" | "leagueName" | "starterReqs" | "available" | "valueOf" | "maxKeepers" | "lineupIds" | "rosterPositions"> & { season: string },
+  my: { roster: R[]; droppable: R[]; startSlack: number; healthy: (p: R) => boolean },
+): { hold: ClaimHold | null } | { add: WaiverPlayerFact; addV: number; reason: string; pool: R[] } {
+  const seasons = horizonSeasons(args.season);
+  const cands = args.available
+    .filter((p) => p.position != null && WAIVER_POSITIONS.includes(p.position) && (args.starterReqs[p.position] ?? 0) > 0 && !!p.team && (isOut(p.injury) || p.status == null || p.status === "Active"))
+    .map((p) => ({ p, v: args.valueOf(p.id) ?? 0, a: valueAhead({ position: p.position!, value: args.valueOf(p.id) ?? 0, age: p.age }) }))
+    .sort((x, y) => y.a - x.a || y.v - x.v || x.p.id.localeCompare(y.p.id));
+  const best = cands[0];
+  if (!best) return { hold: null };
+  // A decided season still fields a full lineup: a healthy starter may go only when a healthy bench player can take his spot.
+  const starting = new Set(args.lineupIds ?? []);
+  const fit = my.roster.filter(my.healthy);
+  const full = lineupFill(args.rosterPositions, fit);
+  const spare = (p: R) => full != null && lineupFill(args.rosterPositions, fit.filter((x) => x.id !== p.id)) === full;
+  const pool = my.droppable.filter((p) => !(starting.has(p.id) && my.healthy(p)) || spare(p)).sort((x, y) => ahead(x) - ahead(y) || x.v - y.v || x.id.localeCompare(y.id));
+  const cut = my.startSlack >= 1 ? null : (pool[0] ?? null);
+  const label = (p: { name: string; position: Position | null }, v: number) => `${p.name} (${p.position}, ${valuePts(v)})`;
+  const hold = (line: string, keep: R | null): { hold: ClaimHold } => ({
+    hold: {
+      leagueId: args.leagueId,
+      leagueName: args.leagueName,
+      position: best.p.position!,
+      add: { id: best.p.id, name: best.p.name, team: best.p.team, value: Math.round(best.v), stash: isStash(best.p) },
+      keep: keep ? { id: keep.id, name: keep.f?.name ?? keep.id } : null,
+      kind: "checked",
+      line: endSentence(`No claim in ${beforeMark(args.leagueName)}: ${line}`),
+      nextSeason: true,
+    },
+  });
+  const k = args.maxKeepers ?? null;
+  if (k != null && k > 0 && my.roster.length > k) {
+    // Who carries over: the best k by value, the league page's keeper slate. An add outside them is gone before next season.
+    const bar = [...my.roster].sort((x, y) => y.v - x.v)[k - 1];
+    if (!cands.some((c) => Math.round(c.v) > Math.round(bar.v))) {
+      return hold(
+        `this season is decided and only ${countNoun(k, "player")} carr${k === 1 ? "ies" : "y"} over, so an add has to beat a keeper. The best free agent for ${seasons}, ${label(best.p, best.v)}, does not: your ${k === 1 ? "keeper" : `${ordinal(k)}-best keeper`}, ${bar.f?.name ?? bar.id}, is at ${valuePts(bar.v)}`,
+        null,
+      );
+    }
+  }
+  const clears = (c: (typeof cands)[number]) =>
+    !cut ? c.v >= 1 : Math.round(c.v) - Math.round(cut.v) >= minClaimGain(c.v) && c.a - ahead(cut) >= minClaimGain(c.a);
+  const pick = cut || my.startSlack >= 1 ? cands.find(clears) : undefined;
+  if (!pick) {
+    if (!cut) return hold(`this season is decided, so an add is for ${seasons}, and no free agent has value for them`, null);
+    const cutAge = fadingClause({ position: cut.f?.position ?? "", age: cut.f?.age }, args.season);
+    const gain = Math.round(best.v) - Math.round(cut.v);
+    return hold(
+      `this season is decided, so an add is for ${seasons}. The best free agent for those seasons, ${label(best.p, best.v)}, is ${gain < 1 ? "worth no more than" : "too close to"} the player you would cut, ${cut.f?.name ?? cut.id} (${valuePts(cut.v)})${cutAge ? `, even though he ${cutAge}` : ""}`,
+      cut,
+    );
+  }
+  const age = ageAheadClause({ position: pick.p.position!, age: pick.p.age }, args.season);
+  return {
+    add: pick.p,
+    addV: pick.v,
+    pool,
+    // One sentence that names the player, so two leagues never print the same line twice (the brief cuts repeats).
+    reason: `This season is decided, so the add is ${pick === best ? "the best" : "a"} free agent for ${seasons}: ${pick.p.name} (${pick.p.position}${isOut(pick.p.injury) ? `, ${pick.p.injury} now` : ""})${age ? `, who ${age}` : ""}.`,
+  };
+}
+
+/** How many lineup slots these players can fill (single-position slots first, then the narrowest flex). Null when the slots are unknown. */
+function lineupFill(rosterPositions: readonly string[] | null | undefined, players: readonly HorizonRow[]): number | null {
+  if (!rosterPositions?.length) return null;
+  const left = [...players];
+  return rosterPositions
+    .filter((s) => (SLOT_ELIGIBLE[s]?.length ?? 0) > 0 && SLOT_ELIGIBLE[s].some((x) => WAIVER_POSITIONS.includes(x)))
+    .sort((a, b) => SLOT_ELIGIBLE[a].length - SLOT_ELIGIBLE[b].length)
+    .reduce((n, s) => {
+      const i = left.findIndex((p) => p.f?.position != null && SLOT_ELIGIBLE[s].includes(p.f.position));
+      if (i < 0) return n;
+      left.splice(i, 1);
+      return n + 1;
+    }, 0);
+}
+
+/** Why these are the cuts for a next-season move: least value ahead, with what age says. Never this season's weeks. */
+function nextSeasonDropWhy(cut: HorizonRow[], season: string, overLimit: number, starting: ReadonlySet<string>): string {
+  const seasons = horizonSeasons(season);
+  if (cut.length > 1) {
+    return endSentence(`You are ${overLimit} over the roster limit, so this add needs ${cut.length} drops: ${joinNames(cut.map((p) => `${p.f?.name ?? p.id} (${valuePts(p.v)})`))}, the bench players worth the least for ${seasons}`);
+  }
+  const p = cut[0];
+  const age = fadingClause({ position: p.f?.position ?? "", age: p.f?.age }, season);
+  const name = p.f?.name ?? p.id;
+  const lineup = starting.has(p.id) ? " He is in your lineup this week, and a healthy bench player can take the spot." : "";
+  return `Of the players you can cut, ${name} is worth the least for ${seasons}${age ? `: he ${age}` : ""}.${lineup}`;
 }
 
 /** Two bench values this close make the drop a judgment call: the email names both and offers Coach. */
@@ -932,7 +1094,7 @@ export function tooCloseLine(a: { leagueName: string; addName: string; position:
  * Football and Finders Keepers each had a claim, neither in the top MAX_EMAIL_CLAIMS, and no checked line).
  * It names the add, the drop and the gain, and why it is not this week's call.
  */
-export function rankedOutLine(c: Pick<WaiverClaim, "leagueName" | "add" | "drop" | "position" | "gain"> & { reasonKind?: WaiverClaim["reasonKind"]; inTitleRace?: boolean; startsThisWeek?: boolean }, shown: Array<Pick<WaiverClaim, "leagueName" | "add" | "gain"> & { reasonKind?: WaiverClaim["reasonKind"]; inTitleRace?: boolean; startsThisWeek?: boolean }>): string {
+export function rankedOutLine(c: Pick<WaiverClaim, "leagueName" | "add" | "drop" | "position" | "gain" | "horizon"> & { reasonKind?: WaiverClaim["reasonKind"]; inTitleRace?: boolean; startsThisWeek?: boolean }, shown: Array<Pick<WaiverClaim, "leagueName" | "add" | "gain" | "horizon"> & { reasonKind?: WaiverClaim["reasonKind"]; inTitleRace?: boolean; startsThisWeek?: boolean }>): string {
   const over = c.drop ? ` over ${c.drop.name} (${valuePts(c.drop.value)})` : "";
   // Compare like with like (#643): this gain against the weakest claim the brief names, by league and
   // number. A count of claims after "less than" is not a comparison and never prints.
@@ -941,8 +1103,8 @@ export function rankedOutLine(c: Pick<WaiverClaim, "leagueName" | "add" | "drop"
   // A claim the brief ranks first by kind (topClaims RANK: an empty spot, then a stash, then a room upgrade)
   // says so, never "the same size" while the gains differ (design-qa round 3 on #739: 5 points "same size" as 4).
   const outranks = bar && bar.reasonKind && c.reasonKind && claimRank(bar as Parameters<typeof claimRank>[0]) > claimRank(c as Parameters<typeof claimRank>[0]) && Math.round(c.gain) > Math.round(bar.gain);
-  const first = !bar?.reasonKind ? "" : bar.reasonKind === "empty_slot" ? "an empty starting spot" : claimRank(bar as Parameters<typeof claimRank>[0]) === 2 ? "a lineup fix for a team in the title race" : "cover for a hurt starter";
-  const behind = c.reasonKind === "stash" ? "bench cover" : "a room upgrade";
+  const first = !bar?.reasonKind ? "" : bar.reasonKind === "empty_slot" ? "an empty starting spot" : claimRank(bar as Parameters<typeof claimRank>[0]) === 2 ? "a lineup fix for a team in the title race" : bar.horizon === "next_season" ? "a player for next season" : "cover for a hurt starter";
+  const behind = c.horizon === "next_season" ? "a player for next season" : c.reasonKind === "stash" ? "bench cover" : "a room upgrade";
   const why = !bar
     ? ""
     : outranks

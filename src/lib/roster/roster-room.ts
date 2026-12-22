@@ -13,6 +13,7 @@
  */
 
 import type { Position } from "@/lib/strategy/archetypes/schema";
+import { valueAhead, type RosterHorizon } from "./roster-horizon";
 import { lostRole, noReturn, type ProjectedWeeks, type RecentProduction } from "@/lib/players/recent-production";
 
 /** Positions with a value scale. K / DST carry none, so they are never ranked as a drop. */
@@ -72,6 +73,8 @@ export interface DropFact {
   injury: string | null;
   /** Sleeper years_exp (0 = rookie). Null when unknown. */
   yearsExp?: number | null;
+  /** Orders the cuts when the move is for next season (valueAhead). */
+  age?: number | null;
 }
 
 export interface DropCandidate {
@@ -89,6 +92,8 @@ export interface DropCandidate {
   recent: { known: number; scored: number; perGame?: number | null } | null;
   /** Sleeper's projections for the coming weeks (loadProjectedReader); null when unknown. */
   projected?: ProjectedWeeks | null;
+  /** Set only when the move is for next season: his value carried ahead, which orders the cuts. */
+  value_ahead?: number;
 }
 
 /**
@@ -97,11 +102,16 @@ export interface DropCandidate {
  * because he returns nothing this season and his value is the market's
  * lag; then the least value. A hurt player with a job to return to is
  * never ahead of a healthy one without a job.
+ *
+ * Out of the title race in a dynasty or keeper league (`rosterHorizon`), who
+ * scores this month decides nothing: callers set `value_ahead` and the least
+ * value for the coming seasons goes first (OR38, Isaiah 2026-12-22).
  */
 export function compareDrops(
-  a: { value: number; lost_role: boolean; no_return?: boolean; id: string },
-  b: { value: number; lost_role: boolean; no_return?: boolean; id: string },
+  a: { value: number; lost_role: boolean; no_return?: boolean; id: string; value_ahead?: number },
+  b: { value: number; lost_role: boolean; no_return?: boolean; id: string; value_ahead?: number },
 ): number {
+  if (a.value_ahead != null && b.value_ahead != null) return a.value_ahead - b.value_ahead || a.value - b.value || a.id.localeCompare(b.id);
   const tier = (x: { lost_role: boolean; no_return?: boolean }) => (x.lost_role ? 2 : x.no_return ? 1 : 0);
   return tier(b) - tier(a) || a.value - b.value || a.id.localeCompare(b.id);
 }
@@ -146,6 +156,8 @@ export function dropCandidates(args: {
    * the best free agent's value. Absent: no gate.
    */
   addValue?: number | null;
+  /** Which season the move is for (`rosterHorizon`). "next_season": no this-week tier, least value ahead first. */
+  horizon?: RosterHorizon;
 }): { needed: string[]; candidates: DropCandidate[] } {
   const below = (v: number) => args.addValue == null || v < args.addValue;
   const parked = new Set([...args.reserveIds, ...args.taxiIds]);
@@ -169,7 +181,11 @@ export function dropCandidates(args: {
       value: p.v,
       ...dropRoleOf({ injury: p.f?.injury, yearsExp: p.f?.yearsExp, projected: args.projectedOf?.(p.id), recent: args.recentOf?.(p.id) }),
     }))
-    .map((c) => ({ ...c, lost_role: c.lost_role && below(c.value), no_return: c.no_return && below(c.value) }))
+    .map((c) =>
+      args.horizon === "next_season"
+        ? { ...c, lost_role: false, no_return: false, value_ahead: valueAhead({ position: c.position, value: c.value, age: args.facts(c.id)?.age }) }
+        : { ...c, lost_role: c.lost_role && below(c.value), no_return: c.no_return && below(c.value) },
+    )
     .sort(compareDrops);
   return { needed: [...needed], candidates };
 }

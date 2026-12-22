@@ -7,7 +7,7 @@ Generated from `evals/purpose/pillars.ts` by `scripts/purpose/render-tree.ts`. E
 - **DynastyGeneral** (`mission`): A fantasy advisor managers trust enough to come back to every week and pay for.
   - **Win the decision in front of you** (`win-the-decision`): Tell each manager the one right move (or an honest hold) for every league, every week, that is true, the same everywhere, and still valid when they read it. When several views are close, show the alternatives instead of hiding them.
     - **Decision engine** (`decision-engine`): Decide each league's moves once or twice a week, and again when significant news lands (an injury report, a depth chart change): the action with named players and teams, why, valid until when, how sure, and how the three analysts vote. Every surface is built off that one decision, which comes from our own root data (the product's data advantage), never from an LLM reasoning over the latest web context alone.
-      - **Lineup and waivers** (`lineup-waivers`): Each week, name who to start, who to add and who to drop, from who is actually playing and producing.
+      - **Lineup and waivers** (`lineup-waivers`): Each week, name who to start, who to add and who to drop, from who is actually playing and producing; once a dynasty or keeper team's season is decided, adds and drops are for the seasons ahead.
       - **Trade advice** (`trade-advice`): Give a sendable offer: the partner, the pieces each side gives, how fair it is, by when, and why it fits this roster.
       - **Title odds and contend-or-sell** (`title-odds`): Say honestly how likely this team is to make the playoffs and win, and whether to push or sell, with one number everywhere.
     - **Weekly brief email** (`weekly-brief`): Every Tuesday, bring each manager back with this week's moves across all their leagues and how last week's calls did, with some fun that gets people engaged. The brief is the primary sales tool: how good it is decides how many readers come into the platform and move to paid.
@@ -47,7 +47,7 @@ Generated from `evals/purpose/pillars.ts` by `scripts/purpose/render-tree.ts`. E
 
 ## Lineup and waivers (`lineup-waivers`)
 
-**Purpose.** Each week, name who to start, who to add and who to drop, from who is actually playing and producing.
+**Purpose.** Each week, name who to start, who to add and who to drop, from who is actually playing and producing; once a dynasty or keeper team's season is decided, adds and drops are for the seasons ahead.
 
 **Serves** `decision-engine`: Lineup and waiver calls are most of the weekly moves a manager can act on.
 
@@ -61,9 +61,11 @@ Generated from `evals/purpose/pillars.ts` by `scripts/purpose/render-tree.ts`. E
 - Sends a manager to Sleeper as the next step, where the phone app opens whichever league was viewed last, instead of our own deeper read of that league (Isaiah, 2026-12-04, 12 Man.).
 - A "Fix lineup" button lands on more advice and more buttons instead of the change to make (Isaiah, 2026-12-05, Finders Keepers).
 - A start/sit reason prints only Sleeper's projections, so the call reads as Sleeper repeated back instead of the engine's own read. Every start/sit reason leads with the engine's expected points and chance and names Sleeper's projection only as an input it blended (Isaiah, 2026-12-19, Imaginary Football).
+- Argues an add or a drop from the next 2 weeks for a team that is out of it and built for later seasons (Isaiah, 2026-12-22, Dynasty Disasters).
 
 **Journeys.**
 
+- `next-season-moves` (checked in CI, `evals/next-season-moves.test.ts`): Dynasty Disasters (0-15, built for 2027 and 2028) and Finders Keepers (out, 3 keepers). Isaiah reads each league's waiver call in the brief, on /home and on the league page, then asks Coach who to drop. Passes when: On the real-league snapshot from two managers' seats, every claim, hold, Game Day cut and Coach drop for a decided dynasty or keeper team argues from the coming seasons and never from the next 2 weeks; a keeper-league add must beat a keeper; teams still alive and redraft teams are unchanged.
 - `waiver-same-drop` (not checked): 12 Man.: both TEs are out. The email names an add and a drop; Isaiah asks Coach who to drop. Passes when: Coach names the same add and drop as the email, in every turn. Gap: No test compares Coach's drop to the email's. PR #319 (one drop rule) is blocked.
 - `lineup-who-is-playing` (checked in CI, `evals/game-day.test.ts`): Game-day email for a manager with a Questionable starter and a hot backup. Passes when: The call reads the matchup and recent points, never names a player with zero recent snaps.
 - `lineup-engine-reason` (checked in CI, `evals/lineup-engine-reason.test.ts`): Imaginary Football: Isaiah has Tyler Allgeier at FLEX and Malik Nabers benched; Sleeper projects 11.5 and 7.3. He reads the Game Day call and asks whether it is our model or Sleeper's. Passes when: The email moves row, the Moneyballer card, the /home and league-page move, and Coach lineup_call.swaps all lead with the engine's expected points and chance, and name Sleeper's projections as the input; no lineup reason opens with "Sleeper projects". Gap: The engine still does not read a role change (Allgeier's 21 and 29 carries since Jeremiyah Love went on IR) or the defense matchup inside the blend; that needs a backtest before it moves a number.

@@ -21,6 +21,11 @@
  *   is NOT ranked first: a one-week Out tag says nothing about the rest of
  *   the season (design-qa on #319: "cut Jake Ferguson, Out one week").
  *
+ * For a team whose season is decided the candidates carry `value_ahead`
+ * (roster-horizon.ts) and no analyst argues from this season's points: the
+ * Strategist cuts the least value ahead, and the Gambler, who bets on upside,
+ * cuts a player past his rising years before one who can still climb.
+ *
  * The call is the list's own order (`compareDrops`: lost job first, then
  * least value). It is the call the brief prints and the one Coach opens
  * with (Isaiah, 2026-12-03: the brief cut Jalen McMillan, on IR and about to
@@ -29,13 +34,14 @@
  * Pure. Numbers cited in lines come only from the inputs.
  */
 
-import { ageRetention } from "@/lib/players/age-curve";
+import { ageRetention, isPrePeak } from "@/lib/players/age-curve";
 import type { VoiceName } from "@/lib/strategy/verdict/voices";
 import { ANALYST } from "@/lib/decisions/analysts";
+import { HORIZON_YEARS } from "./roster-horizon";
 import { wontScoreLine, type DropCandidate } from "./roster-room";
 
 /** Seasons the Strategist looks ahead. */
-export const STRATEGIST_HORIZON_YEARS = 2;
+export const STRATEGIST_HORIZON_YEARS = HORIZON_YEARS;
 
 export interface DropVoiceInput extends DropCandidate {
   age?: number | null;
@@ -68,6 +74,7 @@ export interface DropVoices {
 const r1 = (v: number) => Math.round(v * 10) / 10;
 
 function futureValue(c: DropVoiceInput): number {
+  if (c.value_ahead != null) return c.value_ahead;
   if (c.age == null) return c.value;
   const now = ageRetention(c.position, c.age);
   const later = ageRetention(c.position, c.age + STRATEGIST_HORIZON_YEARS);
@@ -101,8 +108,10 @@ export function dropVoices(all: readonly DropVoiceInput[], count: number, opts: 
   // candidate has one; otherwise value, labelled as value. Never mixes the scales.
   const ppgOf = (c: DropVoiceInput) => c.ppg ?? c.recent?.perGame ?? null;
   const usePpg = candidates.every((c) => ppgOf(c) != null);
+  const ahead = candidates.every((c) => c.value_ahead != null);
+  const rising = (c: DropVoiceInput) => isPrePeak(c.position, c.age ?? null);
   const gambAll = [...candidates].sort(
-    (a, b) => lost(a, b) || (usePpg ? ppgOf(a)! - ppgOf(b)! : a.value - b.value) || tie(a, b),
+    (a, b) => ahead ? Number(rising(a)) - Number(rising(b)) || futureValue(a) - futureValue(b) || tie(a, b) : lost(a, b) || (usePpg ? ppgOf(a)! - ppgOf(b)! : a.value - b.value) || tie(a, b),
   );
   const gamb = pick(gambAll);
   const ord = (xs: DropVoiceInput[]) => xs.map(({ id, name }) => ({ id, name }));
@@ -136,7 +145,7 @@ export function dropVoices(all: readonly DropVoiceInput[], count: number, opts: 
       voice: "gambler",
       drops: gamb.map(({ id, name }) => ({ id, name })),
       order: ord(gambAll),
-      line: `${
+      line: ahead ? `Keep the young bets and cut who has the least room to climb: ${gamb.map((c) => `${c.name} (${c.age != null ? `age ${c.age}, ` : ""}value ${r1(c.value)})`).join(", ")}.` : `${
         gamb.some((c) => gone(c))
           ? `Cut who will not score first, then ${usePpg ? "who scores least a game" : "the least value"}`
           : usePpg

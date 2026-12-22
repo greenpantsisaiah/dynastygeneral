@@ -217,10 +217,10 @@ export function composeWeekDecisions(args: {
   // A claim the engine checked and did not make ("Checked waivers"), OR16. A
   // "checked" hold (no claim fired at all) shows only for a league with no
   // other move, where it answers "did you look at waivers" (QA on #395).
-  const moved = (leagueId: string) =>
-    items.some((i) => i.league_id === leagueId && (i.kind === "claim" || i.kind === "trade")) || !!args.lineups?.rows.some((r) => r.leagueId === leagueId);
+  const rosterMove = (leagueId: string) => items.some((i) => i.league_id === leagueId && (i.kind === "claim" || i.kind === "trade"));
+  const moved = (leagueId: string) => rosterMove(leagueId) || !!args.lineups?.rows.some((r) => r.leagueId === leagueId);
   // A hold that replaces an emailed claim always shows: the email named a move, so /home says it changed.
-  const holds = (pinned.claimHolds ?? []).filter((h) => h.kind !== "checked" || !!h.changedFrom || !moved(h.leagueId));
+  const holds = (pinned.claimHolds ?? []).filter((h) => h.kind !== "checked" || !!h.changedFrom || !(h.nextSeason ? rosterMove : moved)(h.leagueId));
   // Each league's bracket line as the email prints it (the model adds the date trades reopen), so the
   // league page strip and the brief's week table read one object (#719).
   const playoffs = Object.fromEntries(model.leagues.map((l) => [l.leagueId, l.playoff ?? null]));
