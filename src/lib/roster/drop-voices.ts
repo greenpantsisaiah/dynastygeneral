@@ -158,13 +158,20 @@ export function dropVoices(all: readonly DropVoiceInput[], count: number, opts: 
   ];
 
   const callOut = call.map(({ id, name }) => ({ id, name }));
-  return { count: n, call: callOut, voices, ...agreement(callOut, voices) };
+  return { count: n, call: callOut, voices, ...agreement(callOut, voices, ahead) };
 }
 
 const key = (d: { id: string }[]) => d.map((x) => x.id).sort().join();
 
+/** Why each analyst dissents when the cut is for the seasons ahead (value_ahead). */
+const AHEAD_WHY: Record<DropVoiceRead["voice"], string> = {
+  moneyball: ", for the least trade value today",
+  strategist: ", for the least value in 2 seasons",
+  gambler: ", for the least room to climb",
+};
+
 /** Agreement and the one-line summary, from the call and each analyst's drops. */
-function agreement(call: { id: string; name: string }[], voices: DropVoiceRead[]): { agree: boolean; summary: string } {
+function agreement(call: { id: string; name: string }[], voices: DropVoiceRead[], ahead = false): { agree: boolean; summary: string } {
   const callKey = key(call);
   const agree = voices.every((v) => key(v.drops) === callKey);
   if (agree) return { agree, summary: "All three analysts agree." };
@@ -175,7 +182,7 @@ function agreement(call: { id: string; name: string }[], voices: DropVoiceRead[]
       const ins = v.drops.filter((d) => !callIds.has(d.id)).map((d) => d.name);
       const vIds = new Set(v.drops.map((d) => d.id));
       const outs = call.filter((d) => !vIds.has(d.id)).map((d) => d.name);
-      return `${ANALYST[v.voice].name} would cut ${join(ins)} instead of ${join(outs)}.`;
+      return `${ANALYST[v.voice].name} would cut ${join(ins)} instead of ${join(outs)}${ahead ? AHEAD_WHY[v.voice] : ""}.`;
     })
     .join(" ");
   return { agree, summary };

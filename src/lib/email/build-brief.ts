@@ -285,6 +285,7 @@ export async function buildBriefLeagues(args: {
             // A dynasty or keeper team whose season is decided makes moves for the next ones (OR38).
             horizon: rosterHorizon({ kind: base.kind, season: postureSeason({ verdict: res.ok ? res.verdict : null, teams: ctx.snapshot.total_teams, bracket }) }),
             season: args.season,
+            marketOf: (id) => ctx.pricedPool.valueMap.get(id)?.value,
             maxKeepers: base.kind === "keeper" ? ctx.snapshot.max_keepers : null,
             forWeek,
             rosterPositions: Array.isArray(lg.roster_positions) ? (lg.roster_positions as string[]) : null,

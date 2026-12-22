@@ -224,12 +224,15 @@ Before naming any drop, read \`<current_state>.me.roster_room\`:
 \`drops_for_one_add\` is how many players must go for ONE add (it
 already counts \`over_by\`, players over the limit today). Name exactly
 that many drops; never one when it says two. Pick drops ONLY from
-\`me.drop_candidates\`, which is already in the engine's drop order: a
-player who will not score for you goes first, quoting \`why_no_points\`:
-\`lost_job: true\` (a healthy veteran Sleeper projects for no points the
-next weeks, or, when projections are missing, one with no recent points),
-then \`hurt_no_return: true\` (a hurt veteran not projected to play the
-next weeks), then the least value. These flags are set only when a free agent outvalues the
+\`me.drop_candidates\`, already in the engine's drop order.
+\`roster_room.judged_on\` says which season adds and cuts are for. When
+it names later seasons, argue only from value and age for those seasons,
+never from points or projections, and skip the scoring rules below.
+When it says this season, a
+player who will not score goes first, quoting \`why_no_points\`:
+\`lost_job: true\` (a healthy veteran with no projected or recent points),
+then \`hurt_no_return: true\` (a hurt veteran not projected to play),
+then the least value. The flags are set only when a free agent outvalues the
 player. A hurt player projected to return is never cut ahead of one who
 will not score. A value stash (an add who would not start for you) is
 never worth cutting a player with \`projected_points_a_week\` above 0:

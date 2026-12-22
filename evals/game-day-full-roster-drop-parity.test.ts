@@ -27,6 +27,9 @@ function check(name: string, ok: boolean, detail?: unknown) {
 async function main() {
   const snap = loadRegularSeasonSnapshot();
   const ns = snap.nfl_state as { season: string; week: number };
+  // A decided dynasty team starts its bench instead of cutting a player for this week (OR38,
+  // evals/next-season-moves.test.ts), so here every team makes the playoffs and the swap still applies.
+  for (const l of snap.leagues) (l.league.settings as Record<string, unknown>).playoff_teams = l.rosters.length;
   const restore = installSnapshotFetch(snap, { sleeperWeeks: true });
   const quiet = { error: console.error, warn: console.warn };
   try {
@@ -52,7 +55,7 @@ async function main() {
     const fa = jud?.freeAgent;
     check("Europa: Judkins's FLEX goes to free agent Pat Bryant", fa?.name === "Pat Bryant", fa?.name ?? null);
     check("Europa: the add drops Jalen McMillan", fa?.drop?.name === "Jalen McMillan", fa?.drop ?? null);
-    check("Europa: the drop reason names both players with their values", fa?.drop?.why === "worth least for next season: McMillan 5.5, Bryant 17.6 today", fa?.drop?.why ?? null);
+    check("Europa: the drop reason names both players with their values", fa?.drop?.why === "the lowest trade value you can cut: McMillan 5.5, Bryant 17.6", fa?.drop?.why ?? null);
     check("Europa: no bare 'to his' after a drop (whose is it?)", !/to his/.test(fa?.drop?.why ?? ""), fa?.drop?.why ?? null);
     check("email order box: ', dropping X (reason)'", !!fa?.drop && text.includes(`dropping ${fa.drop.name} (${fa.drop.why})`));
     // The string /home and the league page print, and Coach's lineup_call.verdict (round 3 on #939: assert the rendered row).

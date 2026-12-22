@@ -75,8 +75,16 @@ async function seat(label: string, snap: RealLeagueSnapshot, uid: string, name: 
         const page = leagueWeekMoves({ items: composed.items, holds: composed.holds, lineups: null, leagueId: l.leagueId });
         check(`${where}: the league page never argues from the next 2 weeks`, !/not projected to play the next/.test(JSON.stringify(page.claims ?? [])));
       }
-      // A lineup change answers for this week, never for the seasons ahead: the page still shows the hold beside it.
-      if (!claims.length) check(`${where}: the league page says why there is no add`, leagueWeekMoves({ items: composed.items, holds: composed.holds, lineups: inputs.lineups, leagueId: l.leagueId }).holds.length > 0 || composed.items.some((i) => i.league_id === l.leagueId && i.kind === "trade"));
+      // What the reader sees on the league page, not only what the engine holds (design-qa on #1080: Europa's claim was
+      // ranked out by the email cap and its page said nothing).
+      const seen = leagueWeekMoves({ items: composed.items, holds: composed.holds, lineups: inputs.lineups, leagueId: l.leagueId });
+      const words = JSON.stringify([seen.claims, seen.holds]);
+      check(`${where}: the league page shows the add or says why there is none`, /2027 and 2028/.test(words) && seen.claims.length + seen.holds.length > 0, words.slice(0, 300));
+      // One season, one answer: a full decided roster never cuts a player for this week's points while the bench fits.
+      const row = JSON.stringify(seen.lineup ?? {});
+      check(`${where}: no "No claim" beside a this-week pickup that cuts a player`, !(seen.holds.some((h) => /^No claim/.test(h.line)) && /free agent [^"]*dropping/.test(row)), row.slice(0, 400));
+      check(`${where}: no "next season" reason with this week's numbers`, !/worth least for next season/.test(row));
+      for (const c of claims) if (c.drop && c.reasonKind !== "empty_slot") check(`${where}: the drop line carries a fact`, /value points? today/.test(c.dropWhy ?? ""), c.dropWhy);
       for (const h of holds) check(`${where}: the hold is about the seasons ahead`, /2027 and 2028/.test(h.line) && !THIS_SEASON.test(h.line), h.line);
     }
     return { inputs, decided, brief };
@@ -169,6 +177,22 @@ async function main() {
   let decided = 0;
   for (const [name, uid] of SEATS) decided += (await seat("live", loadRealLeagueSnapshot("izzydabomb"), uid, name)).decided;
   process.stdout.write(`  decided dynasty and keeper teams checked: ${pin.decided} on the pin, ${decided} live\n`);
+  // Adds the engine cannot separate: the market price decides, and the reason says it was close (Theo Johnson over
+  // Deion Burks and Zonovan Knight, Dec 22: 5.9, 4.3 and 4.9 ahead, market 1.2, 3 and 2).
+  {
+    const names = ["Top Engine", "Top Market", "Far Behind"];
+    const v = [5.9, 4.3, 2.5];
+    const m = [1, 3, 9];
+    const got = waiverClaims({
+      leagueId: "t", leagueName: "Tie", settings: {}, myPlayerIds: ["d", "k1", "k2"], reserveIds: [], taxiIds: [], starterReqs: { WR: 1 }, startable: { WR: 2 },
+      available: names.map((name, i) => ({ id: `a${i}`, name, position: "WR", team: "IND", injury: null, status: "Active", age: 23 })) as WaiverPlayerFact[],
+      facts: (id: string) => ({ id, name: id === "d" ? "Cut Me" : `Keep ${id}`, position: "WR", team: "NYJ", injury: null, status: "Active", age: 25 }) as WaiverPlayerFact,
+      valueOf: (id: string) => (id === "d" ? 0.3 : id[0] === "k" ? 40 : v[Number(id[1])]), marketOf: (id: string) => m[Number(id[1])], rosterSpots: 3, lineupIds: [], thisWeekCounts: false,
+      horizon: "next_season", season: "2026", maxKeepers: null,
+    } as unknown as Parameters<typeof waiverClaims>[0]);
+    check("a tie goes to the market price", got[0]?.add.name === "Top Market", got[0]);
+    check("the reason says it was close, names the other player and never says best", /close call: the engine rates Top Engine about even/.test(got[0]?.reason ?? "") && !/best|Far Behind/.test(got[0]?.reason ?? ""), got[0]?.reason);
+  }
   check("the pin exercised decided teams", pin.decided >= 3, pin.decided);
 
   // 6. A claim already emailed with the old words prints today's reasons on /home (OR35).

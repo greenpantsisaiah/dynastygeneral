@@ -1123,7 +1123,7 @@ export function buildLeagueLineup(args: {
               const nm = shortNamer([...[...rosterIds, ...reserve].map((id) => playerName(id, args.players.get(id))), addName]);
               const [cv, av] = valuePair(c.value, addValue);
               // Out of the race the order is value for the coming seasons, so the words say that, not "lowest trade value".
-              if (c.value_ahead != null) return `worth least for next season: ${nm(c.name)} ${cv}, ${nm(addName)} ${av} today`;
+              if (c.value_ahead != null) return "worth the least after this season";
               return `the lowest trade value you can cut: ${nm(c.name)} ${cv}, ${nm(addName)} ${av}`;
             })()
           : "first in the drop order";
@@ -1226,6 +1226,12 @@ export function buildLeagueLineup(args: {
    */
   const holeFill = (slot: string, starter?: LineupPlayer | null): { rep: LineupPlayer | null; fa: FreeAgentPick | null; skip: ClaimSkip | null; passed: StrategistFix["faPassed"] } => {
     const rep = bestFor(slot);
+    // Season decided in a dynasty or keeper league (OR38): a full roster never cuts a player for this week's
+    // points while the bench can fill the spot (Isaiah 2026-12-22; Finders Keepers, Spears for Vele).
+    if (rep && openSpots <= 0 && horizon() === "next_season") {
+      used.add(rep.id);
+      return { rep, fa: null, skip: null, passed: null };
+    }
     // The bench fit is weighed against the add, so it is never the add's drop (#939 design-qa).
     const repHeld = !!rep && !used.has(rep.id);
     if (repHeld) used.add(rep!.id);

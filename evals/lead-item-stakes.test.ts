@@ -124,7 +124,7 @@ async function realLeague() {
   check("the capture has live playoff games (Imaginary Football, 777.)", live.includes("Imaginary Football") && live.includes("777."), live);
   check("the subject names a league with a live playoff game", live.some((n) => b.subject.includes(n)), b.subject);
   check("the subject does not lead with Dynasty Disasters (0-14, consolation)", !b.subject.includes("Dynasty Disasters"), b.subject);
-  check("the consolation league still gets its claim in the body", /Add Theo Johnson, drop /.test(b.text));
+  check("consolation leagues still get claims in the body", /WORTH CLAIMING 1 OF 2[^\n]*\nAdd [^\n]+, drop /.test(b.text));
   check("the subject still counts the claims below", /2 claims worth making/.test(b.subject), b.subject);
   check("no lead-stakes lint finding, and the lint stays clean", !b.lint.some((x) => x.startsWith("[brief:lead-stakes]")) && classifyLint(b.lint).block.length === 0, b.lint);
   check("lint detection: a subject naming only the consolation league is flagged", (subjectLeadStakesFinding({ leagues }, "2 claims worth making: add Jam Miller in Dynasty Disasters") ?? "").startsWith("[brief:lead-stakes]"));
@@ -132,7 +132,7 @@ async function realLeague() {
 
   console.log("\nOne-league readers");
   const dd = brief(["Dynasty Disasters"]);
-  check("Dynasty Disasters alone: the claim leads (no live game to outrank it)", /add Theo Johnson in Dynasty Disasters/.test(dd.subject), dd.subject);
+  check("Dynasty Disasters alone: the claim leads (no live game to outrank it)", /add Deion Burks in Dynasty Disasters/.test(dd.subject), dd.subject);
   const imf = brief(["Imaginary Football"]);
   check("Imaginary Football alone: the subject names its playoff game", /Imaginary Football/.test(imf.subject) && /playoffs/i.test(imf.subject), imf.subject);
 

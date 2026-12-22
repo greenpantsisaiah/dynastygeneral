@@ -750,6 +750,11 @@ const LEAGUE_CONTEXT = resolve(SRC, "lib", "engine", "league-context.ts");
       note: "roster limit math is the roster-room canonical the weekly brief reads, not the user's typed count",
     },
     {
+      field: "judged_on",
+      derivedFrom: "nextSeasonBasis(",
+      note: "which season an add or cut is for (OR38): Coach argues from the seasons ahead once this one is decided",
+    },
+    {
       field: "drop_candidates",
       derivedFrom: "dropCandidates(",
       note: "drops come from the same lineup-safe list as the brief's Worth claiming card",
