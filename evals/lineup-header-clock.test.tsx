@@ -3,8 +3,8 @@
  * "no change needed" about a game that has started or a lineup with an Out
  * starter locked in. Council run 5, Sunday Dec 20, 7:17 PM CT.
  *
- * The committed Dec 19 capture (week 15, round 1), replayed at five clocks for
- * two readers, every league: Sat 10 AM (the Game Day send), Sun 7 PM, Mon 2 PM
+ * The committed Dec 19 capture (week 15, round 1), replayed at six clocks for
+ * two readers, every league: Sat 10 AM (the Game Day send), Sun 12:30 PM, Sun 7 PM, Mon 2 PM
  * (QA's Monday re-read), Mon 9 PM and Tue 7 AM. The capture predates Sunday's inactives,
  * so from Sunday on Saquon Barkley, Carnell Tate (12 Man.) and Jake Ferguson
  * (777., thomas798354) carry the Out tag the council saw. From Monday on Barkley
@@ -31,6 +31,7 @@ const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, 
 const SEATS: Array<[string, string]> = [["izzydabomb", ""], ["thomas798354", "1265314664598736896"]];
 const CLOCKS: Array<[string, string, boolean]> = [
   ["Sat 10 AM", "2026-12-19T16:00:00Z", false],
+  ["Sun 12:30 PM", "2026-12-20T18:30:00Z", true],
   ["Sun 7 PM", "2026-12-21T01:00:00Z", true],
   ["Mon 2 PM", "2026-12-21T20:00:00Z", true],
   ["Mon 9 PM", "2026-12-22T03:00:00Z", true],
@@ -68,7 +69,7 @@ async function main() {
   const landingMod = await import("../src/lib/email/game-day/landing");
   const panelMod = await import("../src/lib/email/game-day/panel");
 
-  const seen = { lockedHoles: 0, startedGames: 0, scores: 0, changes: 0, lost: 0, won: 0, stuck: 0, shut: 0, names: new Set<string>() };
+  const seen = { lockedHoles: 0, startedGames: 0, scores: 0, changes: 0, lost: 0, won: 0, stuck: 0, shut: 0, late: 0, names: new Set<string>() };
 
   for (const [when, iso, sunday] of CLOCKS) {
     const now = new Date(iso);
@@ -111,7 +112,10 @@ async function main() {
         const email = composeGameDayEmail({ claims: [], trades: [], tradeStates: res.tradeStates, ownerName: seat, panel, appUrl: "https://www.dynastygeneral.app", username: seat, userNames: res.userNames, unsubscribeUrl: "https://www.dynastygeneral.app/u", mailingAddress: "1 Sample Street, Chicago, IL", sendDate: now } as unknown as Parameters<typeof composeGameDayEmail>[0]);
         console.log = log;
 
-        const quietHome = home.split("No changes needed: ")[1]?.split(/ Nothing left to change| has (?:an empty|\d+ starter)| No clear swap| Why:| In /)[0] ?? "";
+        // The names after "No changes needed:", up to the next sentence; "12 Man. has 2 starters Out" is that sentence, not a name.
+        const afterQuiet = home.split("No changes needed: ")[1] ?? "";
+        const ends = panel.leagues.map((l) => afterQuiet.indexOf(`${l.leagueName.trim()} has `)).filter((k) => k >= 0);
+        const quietHome = afterQuiet.slice(0, ends.length ? Math.min(...ends) : undefined).split(/ Nothing left to change| No clear swap| Why:| In /)[0];
         const optimalEmail = email.text.split("\n").find((x) => x.includes("Already optimal:")) ?? "";
         let waiting = 0;
         // The Gambler tells you to set only lineups that can still change: the test the league's own header uses.
@@ -123,6 +127,15 @@ async function main() {
           check(`${when} · ${seat}: the Gambler never says "set each lineup" with one nobody can change`, !/set each lineup/.test(gamblerText), gamblerText);
           for (const l of stuck) check(`${when} · ${seat} · ${l.leagueName.trim()}: the Gambler never says to set it`, !new RegExp(`set [^.]*${l.leagueName.trim().replace(/\.$/, "")}[^.]*\.? for points`).test(gamblerText), gamblerText);
         }
+        // "Locked" and "Nothing left to change" only when nothing can change: one hole beside open starters is a slot (design-qa round 4 on #1028).
+        const canSet = panel.leagues.filter((l) => !l.allKickedOff && clockMod?.canStillSet(l.clock) !== false);
+        for (const l of canSet) {
+          const h = panelMod.lineupHeader(l);
+          check(`${when} · ${seat} · ${l.leagueName.trim()}: an open lineup is not called locked or done`, !/^(locked|nothing left)/i.test(h.label), h.label);
+          if (h.state === "late") { seen.late++; check(`${when} · ${seat} · ${l.leagueName.trim()}: the hole is said as one slot`, /, too late to change$/.test(h.label), h.label); }
+        }
+        if (canSet.length) check(`${when} · ${seat}: the desk never says "Nothing left to change." with a lineup open`, !/^Nothing left to change\./.test(inputs.lineups?.agree ?? ""), inputs.lineups?.agree);
+        if (panel.leagues.some((l) => (l.fullHolds ?? []).some((x) => x.kind !== "bye") || panelMod.hasTooLate(l))) check(`${when} · ${seat}: the headline never calls a lineup with a hole your best`, !/already your best|every lineup is set/.test(inputs.lineups?.headline ?? ""), inputs.lineups?.headline);
         // Once nothing can change, no line on /home reads like a pregame all-clear (design-qa round 3 on #1028).
         if (!panel.leagues.some((l) => clockMod?.canStillSet(l.clock) !== false && !l.allKickedOff)) {
           seen.shut++;
@@ -237,7 +250,7 @@ async function main() {
 
   // Not vacuous: the council's three players, a live score and a fixable lineup were all on screen.
   check("Barkley and Tate in 12 Man. and Ferguson in 777. were scanned as Out", ["Saquon Barkley in 12 Man.", "Carnell Tate in 12 Man.", "Jake Ferguson in 777."].every((x) => seen.names.has(x)), [...seen.names]);
-  check("locked holes, started games, live scores and open fixes were all seen", seen.lockedHoles >= 3 && seen.startedGames >= 10 && seen.scores >= 2 && seen.changes >= 2 && seen.lost >= 2 && seen.won >= 1 && seen.stuck >= 3 && seen.shut >= 4, { ...seen, names: seen.names.size });
+  check("locked holes, started games, live scores and open fixes were all seen", seen.lockedHoles >= 3 && seen.startedGames >= 10 && seen.scores >= 2 && seen.changes >= 2 && seen.lost >= 2 && seen.won >= 1 && seen.stuck >= 3 && seen.shut >= 4 && seen.late >= 1, { ...seen, names: seen.names.size });
   console.log(`${passed} passed, ${failed} failed`);
   if (failed) process.exit(1);
 }

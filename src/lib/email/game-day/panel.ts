@@ -436,8 +436,8 @@ export const hasTooLate = (l: LeagueLineup) => (l.missedSlots ?? []).length > 0 
 export const missedLeagues = (leagues: LeagueLineup[]) => leagues.filter(hasTooLate);
 
 export interface LineupHeader {
-  /** change: a move is still possible. check: waits on inactives. locked: a hole nobody can fill any more. held: an Out starter kept, no pickup worth a cut. done: no hole, and no starter left to compare (`nothingLeft`). */
-  state: "change" | "check" | "locked" | "held" | "done" | "no_swap" | "unread" | "optimal";
+  /** change: a move is still possible. check: waits on inactives. locked: a hole nobody can fill any more, and nothing else to set. late: the same hole with other starters still to play. held: an Out starter kept, no pickup worth a cut. done: no hole, and no starter left to compare (`nothingLeft`). */
+  state: "change" | "check" | "locked" | "late" | "held" | "done" | "no_swap" | "unread" | "optimal";
   label: string;
 }
 
@@ -451,7 +451,8 @@ export function lineupHeader(l: LeagueLineup): LineupHeader {
   if (n) return { state: "change", label: `Change before kickoff: ${n}` };
   if (pendingChecks({ leagues: [l] }).length) return { state: "check", label: "Check inactives before kickoff" };
   const holes = holeWords((l.lockedOut ?? []).map((x) => x.why), l.missedSlots ?? []);
-  if (holes) return { state: "locked", label: `Locked with ${holes}` };
+  // "Locked" only when the whole lineup is: with starters still to play it is one slot that is too late (design-qa round 4 on #1028).
+  if (holes) return settable(l) ? { state: "late", label: `${capFirst(holes)}, too late to change` } : { state: "locked", label: `Locked with ${holes}` };
   const held = (l.fullHolds ?? []).filter((h) => h.kind !== "bye");
   if (held.length) {
     const outs = held.flatMap((h) => (h.starter ? [h.starter.injury ?? h.starter.offRoster ?? ""] : []));
@@ -932,7 +933,7 @@ export function gamblerRead(leagues: LeagueLineup[]): VoiceRead {
 }
 
 /** Names up to three leagues; past that, a count, so the card never reads as a comma list. */
-const capFirst = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+export const capFirst = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 function leaguesLabel(names: string[]): string {
   return names.length > 3 ? `${names.length} leagues` : andList(names);
 }
@@ -1018,7 +1019,7 @@ export function orderBox(leagues: LeagueLineup[]): { lead: string; steps: string
       })();
   const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
   const missed = missedLeagues(leagues);
-  if (!moves.length) return { lead: gt ? "No lineup changes." : missed.length || nothingSettable(leagues) ? "Nothing left to change." : "Nothing to change before kickoff.", steps: [], after };
+  if (!moves.length) return { lead: gt ? "No lineup changes." : nothingSettable(leagues) ? "Nothing left to change." : missed.length ? "No bench swap to make among the starters still to play." : "Nothing to change before kickoff.", steps: [], after };
   if (moves.length === 1) return { lead: tidy(`First, ${moves[0].clause}.`), steps: [], after };
   // One ordering rule, shared with the headline (#243): lock time, then stakes, then holes before swaps.
   const tieBroken = moves.some((m, i) => i > 0 && m.at === moves[i - 1].at);
@@ -1292,8 +1293,15 @@ export function panelHeadline(p: LineupPanel): string {
     }
     // A slot nobody can fill any more is stated, never covered by "every lineup is set" (#239).
     const missed = missedLeagues(p.leagues);
-    if (missed.length) return tidy(`No decisions left today. ${missed.length === 1 ? missedLine(missed[0]) : `${joinList(missed.map((l) => l.leagueName), { conjunction: null })} play with an empty slot: every bench fit has kicked off.`}`);
+    if (missed.length) return tidy(`No decisions left today. ${missed.length === 1 ? missedLine(missed[0]) : `${joinList(missed.map((l) => l.leagueName), { conjunction: null })} each have a slot too late to change.`}`);
     const day = slateWhen(p);
+    // An Out starter kept because no pickup is worth a cut is not "already your best" (design-qa round 4 on #1028).
+    const short = p.leagues.flatMap((l) => {
+      const outs = (l.fullHolds ?? []).filter((h) => h.kind !== "bye");
+      const words = holeWords(outs.flatMap((h) => (h.starter ? [h.starter.injury ?? h.starter.offRoster ?? ""] : [])), outs.filter((h) => !h.starter).map((h) => h.slot));
+      return words ? [`${l.leagueName.trim()} has ${words}`] : [];
+    });
+    if (short.length) return tidy(`No decisions${day}: ${short.length > 2 ? `${short.length} lineups have a hole` : andList(short)}, and no pickup is worth a cut.`);
     if (p.leagues.every((l) => l.allKickedOff)) return "No decisions left this week: every starter has kicked off.";
     if (!top) return `No decisions${day}: every lineup is already your best.`;
     const v = lineupVerdict(top);

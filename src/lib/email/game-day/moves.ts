@@ -255,7 +255,7 @@ export function movesSummary(a: MovesArgs) {
   const checkPart = checkCount === 1 ? `1 check at ${checks[0].by}` : checkCount > 1 ? `${countNoun(checkCount, "check")}, first at ${checks[0].by}` : "";
   const lineupSummary = moves.length || checks.length
     ? [moves.length ? `${countNoun(moves.length, "move")} now` : "", checkPart].filter(Boolean).join(", ")
-    : missed.length ? "nothing left to change" : "every lineup is set";
+    : missed.length ? (p.leagues.some((l) => lineupHeader(l).state === "late") ? "no change to make" : "nothing left to change") : "every lineup is set";
   const waiverSummary = claims.length ? `${countNoun(claims.length, "claim")} from ${a.briefLabel ?? "the last brief"} ${claims.length === 1 ? "is" : "are"} still open` : "nothing to claim";
   const offers = trades.length ? `${countNoun(trades.length, "offer")} worth sending` : "nothing worth sending";
   const tradeSummary = open.length ? `open in ${open.length} of ${states.length} leagues, ${offers}` : states.length ? "closed in every league" : offers;
