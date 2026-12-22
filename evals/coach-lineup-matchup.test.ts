@@ -49,6 +49,7 @@ async function main() {
       l.matchups.forEach((m, i) => {
         seenMatchups++;
         check(`${name}: matchup ${m.starter.name} is the email's`, call.matchups[i]?.starter === m.starter.name && call.matchups[i].allowed.startsWith(rankPhrase(m.def)) && call.matchups[i].opponent === (m.starter.kickoff?.opponent ?? null), call.matchups[i]);
+        check(`${name}: matchup ${m.starter.name} names the position once, no doubled 'allowed'`, call.matchups[i]?.allowed === `${rankPhrase(m.def)} points to ${m.starter.pos}s in this league`, call.matchups[i]?.allowed);
         check(`${name}: the alternative is the email's`, (call.matchups[i]?.alt?.name ?? null) === (m.alt?.name ?? null), call.matchups[i]?.alt);
       });
       check(`${name}: best matchup is the email's`, (call.best_matchup?.starter ?? null) === (l.bestMatchup?.starter.name ?? null), call.best_matchup);
