@@ -6,6 +6,7 @@
  * Lines a machine can check live here; judgment lines are design-qa's.
  */
 
+import { waiverWordingFindings } from "@/lib/roster/stash-word";
 import { withoutHiddenPreheader } from "@/lib/email/lint-policy";
 import { cardTitle, deskSubject, hasLookBack, heroHeadline } from "./render";
 import { AMBIGUOUS_STATUS_RULES } from "@/lib/copy/owner-rules";
@@ -388,6 +389,9 @@ export function lintTradeDesk(args: {
   if (BANNED_SUBJECT_LEAD.test(args.subject.trim())) f.push("subject leads with the product name instead of the decision");
   const lead = subjectLeadStakesFinding(m, args.subject);
   if (lead) f.push(lead);
+  // #983: a free agent counted as the reader's player, or a veteran called a stash, holds the send.
+  for (const c of m.claims ?? []) f.push(...waiverWordingFindings(c.reason, [c.add]));
+  for (const h of m.claimHolds ?? []) f.push(...waiverWordingFindings(h.line, [h.add, ...(h.alsoAdds ?? [])]));
   return f;
 }
 
@@ -401,6 +405,8 @@ export function subjectLeadStakesFinding(m: Pick<TradeDeskModel, "leagues">, sub
   const top = Math.max(0, ...m.leagues.map(tier));
   if (top < LIVE_PLAYOFF_TIER) return null;
   const named = m.leagues.filter((l) => l.leagueName.trim() && subject.includes(l.leagueName.trim()));
+  // A results recap that names no league hides the live game as surely as naming the wrong league does.
+  if (!named.length && /^Week \d+ is in\b/.test(subject)) return "[brief:lead-stakes] subject recaps last week while a playoff game is live this week";
   if (!named.length || named.some((l) => tier(l) >= top)) return null;
   return `[brief:lead-stakes] subject names ${named[0].leagueName.trim()} while a playoff game is live elsewhere`;
 }

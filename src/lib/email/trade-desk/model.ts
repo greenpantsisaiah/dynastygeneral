@@ -154,6 +154,8 @@ export interface DeskPlayoff {
    * ahead, its chance to win that game. Null when the bracket sim declined.
    */
   odds?: { title_pct: number; alive: boolean; game_win_pct: number | null } | null;
+  /** The outcome of a playoff game that is played but not posted by Sleeper yet (`settleLeague`, #979). */
+  decided?: string | null;
 }
 
 export const MAX_CARDS = 3;

@@ -37,6 +37,8 @@ import { emailedTradeOff, overlayEmailedTrades, type EmailedTradeNote } from "@/
 import type { PlayoffChange } from "@/lib/decisions/character";
 import { weekKicker, weekSwingKicker, resultsWeekLabel } from "@/lib/decisions/week-clock";
 import { fmtPct } from "@/lib/email/trade-desk/league-week";
+import { gameClockFor } from "@/lib/decisions/game-clock";
+import { settleLeague } from "@/lib/decisions/settled-game";
 import { loadLineupPanel } from "@/lib/email/game-day/load";
 import { claimTiming, kickoffLookup, openClaims, type ClaimHold, type WaiverClaim } from "@/lib/email/trade-desk/waivers";
 import { fetchNflSchedule, type WeekSchedule } from "@/lib/email/game-day/schedule";
@@ -84,7 +86,8 @@ export async function loadWeekInputs(args: {
     regular ? fetchNflSchedule(args.season, args.week) : Promise.resolve(null),
   ]);
   const schedule = !regular ? null : resultsWeek + 1 === args.week ? weekSchedule : await fetchNflSchedule(args.season, resultsWeek + 1);
-  return { leagues, resultsWeek, lineups, schedule };
+  const now = args.now ?? new Date();
+  return { leagues: leagues.map((l) => settleLeague(l, gameClockFor({ resultsWeek, lineups, schedule }, l.leagueId, now))), resultsWeek, lineups, schedule };
 }
 
 /**

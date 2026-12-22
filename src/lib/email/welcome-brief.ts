@@ -201,6 +201,8 @@ export interface WeekCall {
   verb: "Fix" | "Check" | "Set";
   when: string;
   verdict: string;
+  /** `lineupHeader` state of a league with nothing to change. */
+  state?: string;
   /** Why each change, one plain fact per move (the Game Day email's reason). Changes only. */
   why?: string[];
 }
@@ -209,7 +211,7 @@ export interface WeekCall {
 export function weekCalls(desk: LineupDesk | null | undefined): Map<string, WeekCall> {
   const out = new Map<string, WeekCall>();
   for (const r of desk?.rows ?? []) out.set(r.leagueId, { verb: r.verb, when: r.when, verdict: r.verdict, why: r.verb === "Fix" ? desk?.whys?.[r.leagueId] : undefined });
-  for (const r of desk?.settledRows ?? []) if (!out.has(r.leagueId)) out.set(r.leagueId, { verb: r.verb, when: r.when, verdict: r.verdict });
+  for (const r of desk?.settledRows ?? []) if (!out.has(r.leagueId)) out.set(r.leagueId, { verb: r.verb, when: r.when, verdict: r.verdict, state: r.state });
   return out;
 }
 
@@ -476,7 +478,7 @@ export function shortCall(c: WeekCall | undefined, l?: DeskLeague): string {
     if (kind === "consolation") return "Consolation game, it does not count";
     return "Nothing to set this week";
   }
-  if (c.verb === "Set") return "Lineup already optimal";
+  if (c.verb === "Set") return c.state && c.state !== "optimal" ? c.when.replace(/^./, (x) => x.toUpperCase()) : "Lineup already optimal";
   return c.verdict.split(/(?<=\.)\s/)[0];
 }
 

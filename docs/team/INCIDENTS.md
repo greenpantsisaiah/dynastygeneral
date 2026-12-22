@@ -40,7 +40,7 @@ Deduping: one fingerprint per source + key + normalized message (ids and numbers
   - wrong-team or missing-player integrity (`roster_identity_mismatch`, `pool_missing_player`, `pricing_unresolved`),
   - errors or a failing probe on the homepage, `/home`, sign-up, sign-in, or billing,
   - any fault with 50 or more occurrences in the watch window.
-- An incident issue closes only with a merged fix or a written reason (for example: upstream Sleeper outage, recovered on its own). If it recurs, the watch reopens it.
+- An incident issue closes only with a merged fix or a written reason (for example: upstream Sleeper outage, recovered on its own). If it recurs, the watch reopens it and takes off `fix-in-progress`, `shipped` and `verified`, so the on-call engineer works it again (#821).
 
 ## Setup status
 
