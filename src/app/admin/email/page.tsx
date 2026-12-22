@@ -53,8 +53,8 @@ export default async function EmailAdminPage() {
           <Ticker label="Admin · email" />
           <h1 className="mt-6 text-3xl font-semibold tracking-tight text-foreground">Email sends.</h1>
           <p className="mt-3 max-w-2xl text-sm text-muted">
-            Each email sends on its schedule after a preview reaches you with a Hold button. Send now sends the live
-            version to everyone right away. Anyone already sent this version this week is skipped.
+            Every email is on hold. Nothing sends unless you tap Send now, which sends the live version to everyone right
+            away. Anyone already sent this version this week is skipped.
           </p>
           <div className="mt-8 space-y-4">
             {rows.map((r) => (

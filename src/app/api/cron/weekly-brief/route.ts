@@ -57,7 +57,7 @@ import { sendWithRateLimitRetry } from "@/lib/email/send-retry";
 import { classifyLint } from "@/lib/email/lint-policy";
 import { weekGuard } from "@/lib/email/game-day/week-guard";
 import { checkRenderDrift, recordRenderStamp, type RenderDrift } from "@/lib/email/render-drift";
-import { alreadySentIds, holdUrl, inNoticeWindow, noticeKind, readSendGate, sendLabel, sendNowUrl, slotDate, withHoldBanner, type SendSlot } from "@/lib/email/holds";
+import { alreadySentIds, holdUrl, inNoticeWindow, needsApproval, noticeKind, readSendGate, sendLabel, sendNowUrl, slotDate, withHoldBanner, type SendSlot } from "@/lib/email/holds";
 import { BRIEF_CRON } from "@/lib/email/brief-schedule";
 import { OPT_OUT, WEEKLY_BRIEF_LIST, unsubscribeUrl } from "@/lib/email/unsubscribe";
 import { optOutKinds, optedOutUsers, sendAllowed } from "@/lib/email/subscriptions";
@@ -123,6 +123,8 @@ async function handleCron(request: Request): Promise<Response> {
   // The notice cron runs hourly across the day before and the day of the
   // send, so a version merged after the first preview still gets one; outside
   // that window there is nothing to preview yet.
+  // On hold until approved: no send is coming, so there is nothing to preview.
+  if (notice && needsApproval("weekly-brief")) return NextResponse.json({ ok: true, mode: "held", note: "held_until_approved" });
   if (notice && !inNoticeWindow(BRIEF_CRON, new Date())) return NextResponse.json({ ok: true, note: "outside_notice_window" });
   const now = new Date();
   // The season decides which brief this run sends, so it is read before the

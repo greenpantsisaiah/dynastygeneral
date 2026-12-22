@@ -9,7 +9,7 @@
 
 import { getAdminClient } from "@/lib/supabase/admin";
 import { BRIEF_CRON, GAME_DAY_CRON } from "@/lib/email/brief-schedule";
-import { EMAIL_LABEL, isGuardedEmail, isSlot, readSendGate, sendLabel, setHold, verifyHold, type SendSlot } from "@/lib/email/holds";
+import { EMAIL_LABEL, isGuardedEmail, isSlot, needsApproval, readSendGate, sendLabel, setHold, verifyHold, type SendSlot } from "@/lib/email/holds";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -51,11 +51,13 @@ function describe(s: SendSlot): string {
     : `the ${EMAIL_LABEL[s.email]}, version ${s.version}, set for ${sendLabel(s.slot, hour)}`;
 }
 
+const WAITING = (s: SendSlot) => page("This email is on hold", p(`Nobody gets ${esc(describe(s))} until you approve a version. There is nothing to do here.`));
 const INVALID = () => page("This link does not work", p("The Hold link is incomplete or was changed. Use the button in the latest preview email."), 400);
 
 export async function GET(request: Request): Promise<Response> {
   const parsed = parse(new URL(request.url));
   if (!parsed) return INVALID();
+  if (needsApproval(parsed.slot.email)) return WAITING(parsed.slot);
   const gate = await readSendGate(getAdminClient(), parsed.slot).catch((err) => {
     console.error("[email:hold:read]", err instanceof Error ? err.message : err);
     return null;
@@ -68,6 +70,7 @@ export async function GET(request: Request): Promise<Response> {
 export async function POST(request: Request): Promise<Response> {
   const parsed = parse(new URL(request.url));
   if (!parsed) return INVALID();
+  if (needsApproval(parsed.slot.email)) return WAITING(parsed.slot);
   const form = await request.formData().catch(() => null);
   const action = form?.get("action");
   if (action !== "hold" && action !== "release") return INVALID();

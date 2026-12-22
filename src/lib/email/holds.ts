@@ -15,6 +15,7 @@
  * or "live" for the welcome email, which sends on every signup.
  */
 
+import { SEND_NOW_WINDOW_HOURS } from "@/lib/email/send-guard";
 import { unsubscribeToken, verifyUnsubscribeToken, OPT_OUT } from "@/lib/email/unsubscribe";
 
 export type GuardedEmail = "weekly-brief" | "game-day" | "welcome";
@@ -23,6 +24,15 @@ export const isGuardedEmail = (s: string | null): s is GuardedEmail => !!s && (G
 
 export const WELCOME_SLOT = "live";
 export const EMAIL_LABEL: Record<GuardedEmail, string> = { "weekly-brief": "weekly brief", "game-day": "game-day email", welcome: "welcome email" };
+
+/**
+ * Emails on hold until the owner approves them (the freeze, 2026-12-22).
+ * For these the default is reversed: silence means nothing sends, whatever
+ * the version or its preview. Only a Send now tap sends, for
+ * SEND_NOW_WINDOW_HOURS. To go back to auto-send, take the email off this list.
+ */
+export const HELD_UNTIL_APPROVED: readonly GuardedEmail[] = ["weekly-brief", "game-day", "welcome"];
+export const needsApproval = (email: GuardedEmail): boolean => HELD_UNTIL_APPROVED.includes(email);
 
 export interface SendSlot {
   email: GuardedEmail;
@@ -152,20 +162,28 @@ export function gateFromRows(s: SendSlot, rows: Array<{ kind: string; status: st
   };
 }
 
+/** Reads an email on the approval list as held unless Send now was tapped within its window. */
+export function applyApproval(s: SendSlot, gate: SendGate, now: Date, list: readonly GuardedEmail[] = HELD_UNTIL_APPROVED): SendGate {
+  if (gate.held || !list.includes(s.email)) return gate;
+  const age = gate.sendNowAt ? now.getTime() - gate.sendNowAt.getTime() : NaN;
+  const approved = age >= 0 && age <= SEND_NOW_WINDOW_HOURS * 3_600_000;
+  return { ...gate, held: !approved };
+}
+
 // Minimal structural type of the Supabase admin client calls used here.
 type Db = {
   from: (t: string) => any; // eslint-disable-line @typescript-eslint/no-explicit-any
 };
 
 /** Reads the notice and hold rows for one send. Throws on a query error (the caller logs and refuses). */
-export async function readSendGate(db: Db, s: SendSlot): Promise<SendGate> {
+export async function readSendGate(db: Db, s: SendSlot, now: Date = new Date()): Promise<SendGate> {
   const { data, error } = await db
     .from("notifications")
     .select("kind, status, sent_at")
     .eq("league_id", OPT_OUT.league_id)
     .in("kind", [noticeKind(s), holdKind(s), sendNowKind(s)]);
   if (error) throw new Error(`send gate read failed: ${error.message}`);
-  return gateFromRows(s, data ?? []);
+  return applyApproval(s, gateFromRows(s, data ?? []), now);
 }
 
 export async function recordNotice(db: Db, userId: string, s: SendSlot, error: string | null): Promise<void> {
