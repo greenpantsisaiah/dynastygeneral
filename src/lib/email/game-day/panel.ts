@@ -282,6 +282,7 @@ export function dropTail(fa: NonNullable<StrategistFix["freeAgent"]>, opts: { wh
  */
 export function noFaFact(n: NonNullable<StrategistFix["faNone"]>, opts: { floor?: boolean } = {}): string {
   // A full roster: the free agent with a role is not worth any player you can cut (#837, OR16).
+  if (n.decided) return `this season is decided and nobody is worth cutting for one week${n.claim ? ` (${n.claim.name}, this week's claim, ${n.claim.why})` : ""}`;
   if (n.full) return cutClause(n.full, `free agent ${n.full.name}`, (x) => x);
   const floor = opts.floor ? `: none starts for his team or scored ${SCORED_WEEK_PTS}+ points in ${SCORED_WEEKS_FOR_ROLE} of his last ${RECENT_WEEKS} weeks` : "";
   return `no free-agent ${n.pos} has a role${floor}`;
@@ -699,6 +700,7 @@ export function ifOutMove(c: PendingCheck, many = false): string {
 
 /** A starter waits on the news, no bench player fits and the pool had nobody with a role: say what was checked, never "the best free agent". */
 function noFaMove(c: PendingCheck): string {
+  if (c.faNone!.decided) return `leave the spot, since ${noFaFact(c.faNone!)}`;
   return `${noFaFact(c.faNone!)} either, so there is nothing to add`;
 }
 
@@ -1267,8 +1269,10 @@ export interface PendingCheck {
 /** One game-time fix as a pending check (the deadline rule above). */
 function checkOf(f: StrategistFix, l: LeagueLineup): PendingCheck {
   const by = f.inactives!.label.replace(/^at /, "").replace(/ at /, " ");
-  const fa = !f.replacement && f.freeAgent ? faTag(f.freeAgent) : null;
-  return { starter: f.starter!.name, pos: f.starter!.pos, replacement: f.replacement?.name ?? null, freeAgent: fa, freeAgentName: fa ? `${f.freeAgent!.name}${dropTail(f.freeAgent!)}` : null, startWho: f.freeAgent?.drop ? f.freeAgent.name : "him", faNone: !f.replacement && !f.freeAgent ? f.faNone ?? null : null, league: l.leagueName, inLeague: inLeague(l), by, at: f.inactives!.at.getTime() };
+  // The claim card already adds him and names its cut, so here he is simply the one to start.
+  const claimed = !f.replacement && f.freeAgent?.claimed ? `${f.freeAgent.name} (this week's claim)` : null;
+  const fa = !f.replacement && !claimed && f.freeAgent ? faTag(f.freeAgent) : null;
+  return { starter: f.starter!.name, pos: f.starter!.pos, replacement: f.replacement?.name ?? claimed, freeAgent: fa, freeAgentName: fa ? `${f.freeAgent!.name}${dropTail(f.freeAgent!)}` : null, startWho: f.freeAgent?.drop ? f.freeAgent.name : "him", faNone: !f.replacement && !f.freeAgent ? f.faNone ?? null : null, league: l.leagueName, inLeague: inLeague(l), by, at: f.inactives!.at.getTime() };
 }
 
 /** Ids of starters this league's moves already sit (a swap, a matchup call, a fix that starts a fallback). */

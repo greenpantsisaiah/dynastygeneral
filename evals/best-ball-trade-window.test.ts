@@ -110,7 +110,7 @@ async function main() {
   const { topClaims } = await import("../src/lib/email/trade-desk/waivers");
   const baseTop = topClaims((await run(snap)).flatMap((l) => l.waivers ?? [])).map((c) => `${c.leagueName}:${c.add.name}`);
   const onTop = topClaims((await run(opened)).flatMap((l) => l.waivers ?? [])).map((c) => `${c.leagueName}:${c.add.name}`);
-  check("the claims cap is unchanged by jabroni's adds switch (Finders Keepers keeps its claim)", baseTop.join("|") === onTop.join("|") && baseTop.some((x) => /Finders Keepers/.test(x)), `${baseTop.join("|")} vs ${onTop.join("|")}`);
+  check("the claims cap is unchanged by jabroni's adds switch (another league keeps its claim)", baseTop.join("|") === onTop.join("|") && baseTop.length > 0 && !baseTop.some((x) => /jabroni/i.test(x)), `${baseTop.join("|")} vs ${onTop.join("|")}`);
 
   // Adds off in a league that is not best ball: the hold says adds are off (OR11), never "no waiver claim named".
   const addsOffSnap = JSON.parse(JSON.stringify(snap)) as typeof snap;

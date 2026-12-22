@@ -453,7 +453,7 @@ export function rankedOutHolds(leagues: RankLeague[], claims = topClaims(rankabl
     const raw = withClaim.has(l.leagueId) ? undefined : (l.waivers ?? [])[0];
     const best = raw ? { ...raw, inTitleRace: inTitleRace(l) } : undefined;
     return best
-      ? [{ leagueId: best.leagueId, leagueName: best.leagueName, position: best.position, add: best.add, keep: best.drop ? { id: best.drop.id, name: best.drop.name } : null, kind: "checked" as const, line: rankedOutLine(best, claims) }]
+      ? [{ leagueId: best.leagueId, leagueName: best.leagueName, position: best.position, add: best.add, keep: best.drop ? { id: best.drop.id, name: best.drop.name } : null, kind: "checked" as const, ...(best.horizon === "next_season" ? { nextSeason: true } : {}), line: rankedOutLine(best, claims) }]
       : [];
   });
 }

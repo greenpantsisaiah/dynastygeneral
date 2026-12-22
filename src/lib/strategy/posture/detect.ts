@@ -14,7 +14,7 @@
 
 import type { LeagueSnapshot } from "@/lib/strategy/league-state/snapshot";
 import { formatOdds, formatShare, printedPct } from "@/lib/strategy/verdict/format-odds";
-import { seasonContending, type PostureSeason } from "@/lib/strategy/posture/season";
+import { outOfRaceRead, seasonContending, type PostureSeason } from "@/lib/strategy/posture/season";
 import {
   computeOwnedFuturePicks,
   totalFuturePickValue,
@@ -322,11 +322,7 @@ export function classifyRosterPosture(args: {
   // mid-pack or better NOW. The category stays the multi-year read (the
   // plan's definition is ranks), but the headline and the signal say the
   // season is decided.
-  const outOfRace: "playoff" | "title" | null = !season || contendingNow
-    ? null
-    : "title_pct" in season
-      ? season.playoff_pct != null && printedPct(season.playoff_pct) < 0.02 ? "playoff" : null
-      : season.bracket === "eliminated" || season.bracket === "consolation" ? "title" : null;
+  const outOfRace = outOfRaceRead(season);
   // Middle out of the race (#258): Middle's job is "pick a direction", and a
   // decided season has already picked it. The mirror of the contending flip
   // above: with top-half future picks the plan reads as next season's

@@ -37,6 +37,9 @@ async function main() {
   // Named Sunday Dec 13 and Saturday clocks of week 14: this reads the regular-season pin (#724), never the live refresh.
   const snap = loadRegularSeasonSnapshot();
   const ns = snap.nfl_state as { season: string; week: number; season_type: string };
+  // A decided dynasty team fills a hole from its bench (OR38, evals/next-season-moves.test.ts); with every team
+  // still in the race, the free-agent fill this file checks still applies.
+  for (const l of snap.leagues) if (l.league.name.startsWith("Europa")) (l.league.settings as Record<string, unknown>).playoff_teams = l.rosters.length;
   const restore = installSnapshotFetch(snap, { sleeperWeeks: true });
   try {
     const { parseNflSchedule } = await import("../src/lib/email/game-day/schedule");

@@ -66,6 +66,9 @@ async function main() {
   console.log("\n2. Real-league snapshot: the brief's claim and the lineup fix name one player");
   const snap = loadRegularSeasonSnapshot();
   const ns = snap.nfl_state as { season: string; week: number; season_type: string };
+  // A decided dynasty team fills a hole from its bench (OR38, evals/next-season-moves.test.ts); with every team
+  // still in the race, the free-agent pick this file checks still applies.
+  for (const l of snap.leagues) if (l.league.name.startsWith("Europa")) (l.league.settings as Record<string, unknown>).playoff_teams = l.rosters.length;
   const restore = installSnapshotFetch(snap, { sleeperWeeks: true });
   try {
     const { buildBriefLeagues } = await import("../src/lib/email/build-brief");

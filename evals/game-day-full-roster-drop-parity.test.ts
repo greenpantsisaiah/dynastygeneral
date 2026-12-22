@@ -27,6 +27,9 @@ function check(name: string, ok: boolean, detail?: unknown) {
 async function main() {
   const snap = loadRegularSeasonSnapshot();
   const ns = snap.nfl_state as { season: string; week: number };
+  // A decided dynasty team starts its bench instead of cutting a player for this week (OR38,
+  // evals/next-season-moves.test.ts), so here every team makes the playoffs and the swap still applies.
+  for (const l of snap.leagues) (l.league.settings as Record<string, unknown>).playoff_teams = l.rosters.length;
   const restore = installSnapshotFetch(snap, { sleeperWeeks: true });
   const quiet = { error: console.error, warn: console.warn };
   try {

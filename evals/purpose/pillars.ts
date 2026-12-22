@@ -163,7 +163,7 @@ export const PILLARS: Pillar[] = [
     id: "lineup-waivers",
     name: "Lineup and waivers",
     purpose:
-      "Each week, name who to start, who to add and who to drop, from who is actually playing and producing.",
+      "Each week, name who to start, who to add and who to drop, from who is actually playing and producing; once a dynasty or keeper team's season is decided, adds and drops are for the seasons ahead.",
     parent: "decision-engine",
     serves_parent_by: "Lineup and waiver calls are most of the weekly moves a manager can act on.",
     owner: "engineer (engine lane)",
@@ -182,8 +182,16 @@ export const PILLARS: Pillar[] = [
       "Sends a manager to Sleeper as the next step, where the phone app opens whichever league was viewed last, instead of our own deeper read of that league (Isaiah, 2026-12-04, 12 Man.).",
       "A \"Fix lineup\" button lands on more advice and more buttons instead of the change to make (Isaiah, 2026-12-05, Finders Keepers).",
       "A start/sit reason prints only Sleeper's projections, so the call reads as Sleeper repeated back instead of the engine's own read. Every start/sit reason leads with the engine's expected points and chance and names Sleeper's projection only as an input it blended (Isaiah, 2026-12-19, Imaginary Football).",
+      "Argues an add or a drop from the next 2 weeks for a team that is out of it and built for later seasons (Isaiah, 2026-12-22, Dynasty Disasters).",
     ],
     journeys: [
+      {
+        id: "next-season-moves",
+        story: "Dynasty Disasters (0-15, built for 2027 and 2028) and Finders Keepers (out, 3 keepers). Isaiah reads each league's waiver call in the brief, on /home and on the league page, then asks Coach who to drop.",
+        passes_when: "On the real-league snapshot from two managers' seats, every claim, hold, Game Day cut and Coach drop for a decided dynasty or keeper team argues from the coming seasons and never from the next 2 weeks; a keeper-league add must beat a keeper; teams still alive and redraft teams are unchanged.",
+        status: "live",
+        test: "evals/next-season-moves.test.ts",
+      },
       {
         id: "waiver-same-drop",
         story: "12 Man.: both TEs are out. The email names an add and a drop; Isaiah asks Coach who to drop.",

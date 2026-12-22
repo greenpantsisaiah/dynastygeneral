@@ -33,6 +33,8 @@ import {
   wontScoreLine,
 } from "@/lib/roster/roster-room";
 import { dropVoices, type DropVoices } from "@/lib/roster/drop-voices";
+import { nextSeasonBasis, nextSeasonPlayers } from "@/lib/roster/roster-horizon";
+import { leagueKind } from "@/lib/sleeper/league-kind";
 import type { StatusedPlayer } from "./injured-starter";
 import {
   buildLeagueState,
@@ -79,7 +81,7 @@ import { buildPickApproach } from "@/lib/strategy/pick-approach/predict";
 import { resolveStandingDecision } from "@/lib/strategy/decision-synthesis/decision-bundle";
 import { dialsForSynthesisFrom } from "@/lib/strategy/decision-synthesis/types";
 import { classifyRosterPosture, rosterValueRank } from "@/lib/strategy/posture/detect";
-import { loadPostureSeason } from "@/lib/strategy/posture/season";
+import { loadPostureSeason, rosterHorizon } from "@/lib/strategy/posture/season";
 import { hasRecentTitle } from "@/lib/strategy/posture/rules";
 import { distanceLine, distanceToNextPlan, planJobFor, planMeansFor, planName } from "@/lib/strategy/posture/plan";
 import { readChampionHistory } from "@/lib/strategy/posture/champion-history";
@@ -222,12 +224,15 @@ Before naming any drop, read \`<current_state>.me.roster_room\`:
 \`drops_for_one_add\` is how many players must go for ONE add (it
 already counts \`over_by\`, players over the limit today). Name exactly
 that many drops; never one when it says two. Pick drops ONLY from
-\`me.drop_candidates\`, which is already in the engine's drop order: a
-player who will not score for you goes first, quoting \`why_no_points\`:
-\`lost_job: true\` (a healthy veteran Sleeper projects for no points the
-next weeks, or, when projections are missing, one with no recent points),
-then \`hurt_no_return: true\` (a hurt veteran not projected to play the
-next weeks), then the least value. These flags are set only when a free agent outvalues the
+\`me.drop_candidates\`, already in the engine's drop order.
+\`roster_room.judged_on\` says which season adds and cuts are for. When
+it names later seasons, argue only from value and age for those seasons,
+never from points or projections, and skip the scoring rules below.
+When it says this season, a
+player who will not score goes first, quoting \`why_no_points\`:
+\`lost_job: true\` (a healthy veteran with no projected or recent points),
+then \`hurt_no_return: true\` (a hurt veteran not projected to play),
+then the least value. The flags are set only when a free agent outvalues the
 player. A hurt player projected to return is never cut ahead of one who
 will not score. A value stash (an add who would not start for you) is
 never worth cutting a player with \`projected_points_a_week\` above 0:
@@ -1083,10 +1088,12 @@ math: "Your war is in [posture.contender_window.peak_year]; this
 trade ships future capital for current-year production." Then the
 math. Then the verdict.
 
-When the user asks something that ignores the posture ("which RB
-should I start"), don't bring it up. Posture-aware framing only fires
-when the answer turns on multi-year direction (trades, drafts,
-waiver-vs-stash decisions).
+Start/sit questions ("which RB should I start"): with no
+\`me.next_season\`, leave the multi-year plan out. When it is present
+this season is decided: give the lineup call first, then one or two
+sentences on what those players are worth to this team in
+\`next_season.seasons\`, only from their \`value\` and \`age_outlook\`
+there. Invent no other future fact, and never advise losing on purpose.
 
 Never claim absence of posture data when \`posture\` is present in
 the context. Read \`category\`, \`headline\`, \`recommended_lens\`,
@@ -1604,34 +1611,15 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
     }
   }
 
-  // Operational context: derived format rules + pricing + starter
-  // demand. Single source of truth in `llm-contract.ts`; refactored
-  // out of inline derivation 2026-04-24 so new endpoints inherit the
-  // same shape via import instead of copy-pasting the math (which
-  // drifts and produces format-blind / pricing-free regressions).
-  // Price every player IN ANY ROSTER plus the top of the available
-  // pool. Per dynasty-trade-realism-tester 2026-04-25: prior code
-  // priced only the user's roster + top 30 available, leaving
-  // opponent-roster players outside the pricing scope. The Coach
-  // would then have no anchor for "should I trade for player X on
-  // their team?" and either hedge or freelance numbers. Including
-  // every rostered player keeps the Coach's trade math grounded for
-  // any in-league trade target.
+  // Operational context: format rules, pricing and starter demand from `llm-contract.ts`. Prices every
+  // player on ANY roster plus the top of the pool, so a trade for a rival's player has an anchor.
   //
   // Decision-card player IDs: every player the Decision card surfaces
   // (standing call + top_candidates + quadrant_candidates) MUST also
   // appear in Coach's top_available + pricing valueIds, even if their
   // FantasyCalc value puts them past index 30 in the harmonized pool.
-  // Bug 2026-05-08 izzydabomb session: Coach said "D'Andre Swift
-  // isn't in the available pool. He's been drafted" while the
-  // Decision card was simultaneously surfacing Swift in the WIN-NOW
-  // lane. SNAPSHOT diagnosis: Coach received system_decision.
-  // recommendation = Swift but top_available (sliced to top-30 by
-  // KTC value) did not contain him; Swift's value 22 ranked him past
-  // index 30. The model interpreted absence as "drafted." Internal
-  // contradiction in the snapshot. Fix: include all Decision-card
-  // player IDs in both top_available and pricing.valueIds so the
-  // payload is self-consistent.
+  // Without that, Coach read a player's absence as "drafted" while the
+  // card showed him (D'Andre Swift, 2026-05-08).
   const decisionCardPlayerIds = new Set<string>();
   if (decision) {
     if (decision.recommendation?.player_id) {
@@ -1800,6 +1788,20 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
   let coachRosterRoom: RosterRoom | null = null;
   let coachDropCandidates: DropCandidate[] = [];
   let coachDropVoices: DropVoices | null = null;
+  // This team's season standing, read once: which season a cut is judged on here, and the posture below.
+  const coachSeason = me
+    ? await loadPostureSeason({
+        league,
+        rosterId: me.roster_id,
+        teams: snapshot.total_teams,
+        nflWeek: coachNflState?.week != null ? Number(coachNflState.week) : null,
+        seasonType: coachNflState?.season_type ?? null,
+        verdict: contendOrSell,
+        logTag: "coach",
+        rosters,
+      })
+    : null;
+  const coachHorizon = rosterHorizon({ kind: leagueKind(league), season: coachSeason });
   if (me) {
     try {
       const reserveIds = me.reserve_player_ids ?? [];
@@ -1819,8 +1821,9 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
           const p = myRosterResolved.get(id);
           if (!p) return undefined;
           const name = p.full_name ?? ([p.first_name, p.last_name].filter(Boolean).join(" ") || id);
-          return { id, name, position: playerPosition(p), injury: p.injury_status ?? null, yearsExp: p.years_exp ?? null };
+          return { id, name, position: playerPosition(p), injury: p.injury_status ?? null, yearsExp: p.years_exp ?? null, age: p.age ?? null };
         },
+        horizon: coachHorizon,
         valueOf: (id) => pricedPool.playerValuesById[id],
         recentOf:
           coachMatchups && coachResultsWeek != null && coachResultsWeek >= 1
@@ -1900,16 +1903,7 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
         myCurrentValueRank: valueRank,
         totalTeams: snapshot.total_teams,
         championHistory: coachChampionHistory,
-        season: await loadPostureSeason({
-          league,
-          rosterId: me.roster_id,
-          teams: snapshot.total_teams,
-          nflWeek: coachNflState?.week != null ? Number(coachNflState.week) : null,
-          seasonType: coachNflState?.season_type ?? null,
-          verdict: contendOrSell,
-          logTag: "coach",
-          rosters,
-        }),
+        season: coachSeason,
       });
       const { confidence: _omitConfidence, ...postureRead } = coachPosture;
       void _omitConfidence;
@@ -1934,6 +1928,10 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
   const coachPlayoffOdds = await coachPlayoffOddsPromise;
   // A player this week's lineup starts is never advised onto taxi.
   if (coachLineup.call) myPlayersResolved = keepStartersOffTaxi(myPlayersResolved, coachLineup.call.starters.map((s) => s.name));
+  const myHorizonPlayers = (me?.player_ids ?? []).flatMap((id) => {
+    const p = myRosterResolved.get(id);
+    return p ? [{ name: humanize(p).name, position: playerPosition(p) ?? "", value: pricedPool.playerValuesById[id] ?? 0, age: p.age ?? null }] : [];
+  });
   const contextPayload = {
     // Roster posture, mirroring the hub PostureBanner. Null during an
     // active startup draft (suppressed; the prompt tells Coach to treat
@@ -1980,7 +1978,11 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
           // Roster limit math and the lineup-safe drop list, cheapest
           // first (the brief's "Worth claiming" card reads the same
           // canonical). See the "Adds and drops" system-prompt rule.
-          roster_room: coachRosterRoom,
+          roster_room: coachRosterRoom && {
+            ...coachRosterRoom,
+            // Season decided in a dynasty or keeper league: adds and cuts are for the seasons ahead (OR38).
+            judged_on: coachHorizon === "next_season" ? nextSeasonBasis(league.season, snapshot.league_type === "keeper" ? snapshot.max_keepers : null) : "this season",
+          },
           drop_candidates: coachDropCandidates.map((c) => ({
             name: c.name,
             pos: c.position,
@@ -1988,8 +1990,8 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
             out_this_week: c.out,
             lost_job: c.lost_role,
             hurt_no_return: !!c.no_return,
-            projected_points_a_week: c.projected && c.projected.of > 0 ? Math.round(c.projected.perWeek * 10) / 10 : null,
-            recent_games: c.recent ? recentScoredPhrase(c.recent) : null,
+            projected_points_a_week: coachHorizon === "this_season" && c.projected && c.projected.of > 0 ? Math.round(c.projected.perWeek * 10) / 10 : null,
+            recent_games: coachHorizon === "this_season" && c.recent ? recentScoredPhrase(c.recent) : null,
             why_no_points: c.lost_role || c.no_return ? wontScoreLine(c) : null,
           })),
           // The three analysts' drop picks from drop_candidates (one
@@ -2001,6 +2003,8 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
           // canonicals). See the "This week's lineup" system-prompt rule.
           lineup_call: coachLineup.call,
           lineup_call_skipped: coachLineup.call ? null : coachLineup.skipped,
+          // Season decided (OR38): the facts a start/sit answer may argue later seasons from. Absent while contending.
+          ...(coachHorizon === "next_season" && { next_season: nextSeasonPlayers(myHorizonPlayers, league.season, snapshot.league_type === "keeper" ? snapshot.max_keepers : null) }),
         }
       : null,
     // Trade pricing context (single source of truth via

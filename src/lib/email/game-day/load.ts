@@ -22,7 +22,8 @@ import { fetchNflSchedule, type WeekSchedule } from "./schedule";
 import { tradeWindow } from "@/lib/strategy/verdict/trade-window";
 import { buildFormatRulesFromSnapshot } from "@/lib/engine/llm-contract";
 import type { TradeState } from "./moves";
-import { loadClaimAddsForUsername } from "@/lib/decisions/emailed-claims";
+import { claimMoves, loadClaimsForUsername, type ClaimMoves } from "@/lib/decisions/emailed-claims";
+import type { WaiverClaim } from "@/lib/email/trade-desk/waivers";
 import { leagueUserNames } from "@/lib/email/trade-desk/lint";
 
 /** Who rosters what in one league, so an emailed claim is shown only while it can still be made (claimStillOpen). */
@@ -30,6 +31,21 @@ export interface LeagueRosterState {
   leagueId: string;
   rosteredIds: string[];
   myPlayerIds: string[];
+}
+
+/** The page's own claims, waited for at most this long: a slow brief build must not cost the page its lineup card. */
+const LIVE_CLAIMS_WAIT_MS = 10_000;
+
+async function liveClaimsInTime(p: Promise<WaiverClaim[]> | undefined, logTag: string): Promise<WaiverClaim[]> {
+  if (!p) return [];
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<WaiverClaim[]>((resolve) => {
+    timer = setTimeout(() => {
+      console.error(`[${logTag}:live-claims] not ready in`, LIVE_CLAIMS_WAIT_MS, "ms; the lineup reads the saved claims only");
+      resolve([]);
+    }, LIVE_CLAIMS_WAIT_MS);
+  });
+  return Promise.race([p, late]).finally(() => clearTimeout(timer));
 }
 
 export async function loadLineupPanel(args: {
@@ -42,16 +58,19 @@ export async function loadLineupPanel(args: {
   logTag: string;
   /** Read only this league (the per-league lineup page); the user must be in it. */
   onlyLeagueId?: string;
-  /** The last brief's claim adds by league; read from the send ledger when absent (loadClaimAddsForUsername). */
+  /** The last brief's claim adds by league; read from the send ledger when absent (loadClaimsForUsername). */
   claimAdds?: Map<string, string[]>;
+  /** Next-season claims the page beside this panel makes, for a league the ledger has none for (/home, league page). */
+  liveClaims?: Promise<WaiverClaim[]>;
 }): Promise<{ panel: LineupPanel; userNames: string[]; tradeStates: TradeState[]; rosterStates: LeagueRosterState[] } | { error: string }> {
   const su = await getUserByUsername(args.username);
   if (!su) return { error: "Sleeper user not found" };
-  const [schedule, claimAdds] = await Promise.all([
+  const [schedule, ledger] = await Promise.all([
     args.schedule ? Promise.resolve(args.schedule) : fetchNflSchedule(args.season, args.week),
-    args.claimAdds ? Promise.resolve(args.claimAdds) : loadClaimAddsForUsername(args.username, args.now),
+    args.claimAdds ? new Map<string, ClaimMoves>([...args.claimAdds].map(([id, adds]) => [id, { adds, drops: [] }])) : loadClaimsForUsername(args.username, args.now),
   ]);
   if (!schedule) return { error: "NFL schedule unavailable" };
+  let claims: Map<string, ClaimMoves> | null = null;
   const leagues: LeagueLineup[] = [];
   const skipped: LineupPanel["skipped"] = [];
   const userNames = new Set<string>();
@@ -141,12 +160,14 @@ export async function loadLineupPanel(args: {
       } catch (err) {
         console.error(`[${args.logTag}:free-agents]`, lg.league_id, err instanceof Error ? `${err.message}\n${err.stack}` : err);
       }
+      claims ??= new Map([...claimMoves(await liveClaimsInTime(args.liveClaims, args.logTag)), ...ledger]);
       const res = buildLeagueLineup({
         freeAgents,
         playerValue,
         starterReqs,
         projectedOf,
-        claimAdds: claimAdds.get(lg.league_id) ?? [],
+        claimAdds: claims.get(lg.league_id)?.adds ?? [],
+        claimDrops: claims.get(lg.league_id)?.drops ?? [],
         statsByWeek,
         projections,
         playoff,

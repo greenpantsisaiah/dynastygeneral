@@ -39,6 +39,9 @@ import { MIN_PROJECTED_ENTRIES, recentProductionReader } from "@/lib/players/rec
 import { pickHoleFreeAgent, whyNotHolePick } from "@/lib/roster/free-agent-pick";
 import { activeRosterSpots, dropCandidates, rosterRoom, wontScoreLine } from "@/lib/roster/roster-room";
 import type { ProjectedWeeks } from "@/lib/players/recent-production";
+import type { RosterHorizon } from "@/lib/roster/roster-horizon";
+import { rosterHorizon } from "@/lib/strategy/posture/season";
+import { leagueKind } from "@/lib/sleeper/league-kind";
 import { shortNamer } from "@/lib/players/short-name";
 
 // ---------- the Moneyballer's threshold (stats steward, 2026-11-26) ----------
@@ -292,7 +295,8 @@ export interface StrategistFix {
    * that was checked. Copy says "no free-agent RB has a role", never a nameless "a free agent" (#460). A pool
    * that failed to load leaves it null (that logs `[game-day:free-agents]` and opens an incident).
    */
-  faNone?: { pos: string; full?: FullRosterPass } | null;
+  /** `decided`: the season is over for a dynasty or keeper team, so no player is cut for one week (OR38). */
+  faNone?: { pos: string; full?: FullRosterPass; decided?: boolean; claim?: ClaimSkip | null } | null;
   /** A free agent this week's projection favored, passed over because the roster is full and no drop is worth less than him (#837). */
   faPassed?: (FullRosterPass & { benchName: string; benchPoints: number }) | null;
   /** The brief's claim fits this slot but is not the pickup, and why (claim card and fix never disagree in silence). */
@@ -312,6 +316,8 @@ export interface FreeAgentPick {
   depth?: number | null;
   /** He is the add the last brief's "Worth claiming" named for this league (pinned claim). */
   fromClaim?: boolean;
+  /** He joins through this week's claim card, which already names its cut: the line just starts him. */
+  claimed?: boolean;
   /** The projection he was ranked on (his own, or the Out starter's he steps in for); null when unknown. */
   points?: number | null;
   /** `points` is this ruled-out starter's projection, the job he steps into (Sleeper has none for him). */
@@ -930,6 +936,8 @@ export function buildLeagueLineup(args: {
   projections?: Map<string, number>;
   /** The last brief's claim adds in this league (ids): a hole one of them fits names him first. */
   claimAdds?: string[];
+  /** The players those claims cut (ids). For a decided team they are off the roster: no line starts, watches or cuts them again. */
+  claimDrops?: string[];
   /** The scoring value seam (`pricedPool.playerValuesById`): the drop gate on a full roster (#837). Absent: a full roster names no free agent. */
   playerValue?: (id: string) => number | undefined;
   /** The drop order's inputs Coach and the brief pass (#837 round 2): Sleeper's projections for the coming
@@ -1064,7 +1072,46 @@ export function buildLeagueLineup(args: {
     spots: activeRosterSpots(league.roster_positions),
   });
   let openSpots = room.open;
+  // The season simulation, run once: the swing game reads it, and so does the drop order (is this season decided?).
+  const sim = buildSimInputFromSleeper({
+    rosterIds: rosters.map((r) => r.roster_id),
+    matchupsByWeek,
+    firstUnplayedWeek: args.week,
+    playoffWeekStart: args.playoffWeekStart,
+    playoffTeams: args.playoffTeams,
+    medianGame: args.medianGame,
+    players: args.players,
+  });
+  let simOnce: ReturnType<typeof simulateSeason> | null = null;
+  const seasonSim = () => (simOnce ??= simulateSeason(sim, { trackWeekOne: mine.roster_id, seed: args.seed }));
+  /** Which season a cut is judged on (`rosterHorizon`, OR38), read the way the brief and Coach read it. */
+  const horizon = (): RosterHorizon => {
+    if (leagueKind(league) !== "dynasty" && leagueKind(league) !== "keeper") return "this_season";
+    if (inPlayoffs) return rosterHorizon({ kind: leagueKind(league), season: args.playoff && args.playoff.kind !== "unknown" ? { bracket: args.playoff.kind } : null });
+    const r = seasonSim();
+    const o = r.ok ? r.odds[mine.roster_id] : null;
+    return rosterHorizon({ kind: leagueKind(league), season: o ? { title_pct: o.title_pct, playoff_pct: o.playoff_pct, teams: rosters.length } : null });
+  };
   const droppedIds = new Set<string>();
+  if (args.claimDrops?.length && horizon() === "next_season") for (const id of args.claimDrops) used.add(id);
+  /** A decided team's one-week need, filled by the add its claim card already makes (12 Man.: Kyler Murray, not a second pickup). */
+  const depthOf = (p: LineupPlayer) => (args.players.get(p.id) as { depth_chart_order?: number | null } | undefined)?.depth_chart_order ?? null;
+  const holeStarter = (p?: LineupPlayer | null) => (p ? { name: p.name, team: p.team ?? null, pos: p.pos ?? null, depthOrder: depthOf(p) } : null);
+  const claimedFor = (slot: string, after: Date, starter?: LineupPlayer | null): FreeAgentPick | null => {
+    claimSkip = null;
+    if (horizon() !== "next_season") return null;
+    for (const id of args.claimAdds ?? []) {
+      const c = (args.freeAgents ?? []).find((x) => x.id === id);
+      const kickoff = c?.team ? args.schedule.byTeam.get(c.team)?.at : null;
+      const ctx = { positions: SLOT_ELIGIBLE[slot] ?? [], after, kickoffOf: (team: string) => args.schedule.byTeam.get(team)?.at ?? null, recentOf: recent, projectionOf: projections ? (x: string) => projections.get(x) ?? 0 : null, starter: holeStarter(starter), used: usedFa };
+      if (!c?.position || !c.team || !kickoff || !ctx.positions.includes(c.position)) continue;
+      const why = whyNotHolePick(c, c.position, ctx);
+      if (why) { claimSkip = { name: c.name, why }; continue; }
+      usedFa.add(c.id);
+      return { drop: null, id: c.id, name: c.name, pos: c.position, team: c.team, kickoff, reason: "this week's claim", depth: c.depthOrder ?? null, fromClaim: true, claimed: true, points: projections?.get(c.id) ?? null };
+    }
+    return null;
+  };
   /** The last free agent a full roster passed over (no drop worth less than him), for the copy. */
   let fullPass: FullRosterPass | null = null;
   let lastCheapest: { name: string; value: number } | null = null;
@@ -1099,6 +1146,8 @@ export function buildLeagueLineup(args: {
               // Both players named, so "his" never reads as the dropped player's (design-qa round 3 on #939).
               const nm = shortNamer([...[...rosterIds, ...reserve].map((id) => playerName(id, args.players.get(id))), addName]);
               const [cv, av] = valuePair(c.value, addValue);
+              // Out of the race the order is value for the coming seasons, so the words say that, not "lowest trade value".
+              if (c.value_ahead != null) return "worth the least after this season";
               return `the lowest trade value you can cut: ${nm(c.name)} ${cv}, ${nm(addName)} ${av}`;
             })()
           : "first in the drop order";
@@ -1115,12 +1164,13 @@ export function buildLeagueLineup(args: {
         const m = args.players.get(id) as (SleeperPlayer & { years_exp?: number | null }) | undefined;
         const name = playerName(id, m);
         if (!m || !name) return undefined;
-        return { id, name, position: playerPosition(m), injury: ((m as Record<string, unknown>).injury_status as string | null | undefined) ?? null, yearsExp: m.years_exp ?? null };
+        return { id, name, position: playerPosition(m), injury: ((m as Record<string, unknown>).injury_status as string | null | undefined) ?? null, yearsExp: m.years_exp ?? null, age: m.age ?? null };
       },
       valueOf: (id) => args.playerValue?.(id),
       recentOf: recent,
       projectedOf: args.projectedOf,
       addValue: addValue ?? undefined,
+      horizon: horizon(),
     });
     return candidates;
   };
@@ -1145,10 +1195,9 @@ export function buildLeagueLineup(args: {
     else openSpots++;
   };
   const freeAgentFor = (slot: string, after: Date, starter?: LineupPlayer | null): FreeAgentPick | null => {
-    const starterDepth = starter ? ((args.players.get(starter.id) as { depth_chart_order?: number | null } | undefined)?.depth_chart_order ?? null) : null;
     const pick = pickHoleFreeAgent(args.freeAgents ?? [], {
       positions: SLOT_ELIGIBLE[slot] ?? [],
-      starter: starter ? { name: starter.name, team: starter.team ?? null, pos: starter.pos ?? null, depthOrder: starterDepth } : null,
+      starter: holeStarter(starter),
       after,
       kickoffOf: (team) => args.schedule.byTeam.get(team)?.at ?? null,
       recentOf: recent,
@@ -1200,10 +1249,16 @@ export function buildLeagueLineup(args: {
    */
   const holeFill = (slot: string, starter?: LineupPlayer | null): { rep: LineupPlayer | null; fa: FreeAgentPick | null; skip: ClaimSkip | null; passed: StrategistFix["faPassed"] } => {
     const rep = bestFor(slot);
+    // Season decided in a dynasty or keeper league (OR38): a full roster never cuts a player for this week's
+    // points while the bench can fill the spot (Isaiah 2026-12-22; Finders Keepers, Spears for Vele).
+    if (rep && openSpots <= 0 && horizon() === "next_season") {
+      used.add(rep.id);
+      return { rep, fa: null, skip: null, passed: null };
+    }
     // The bench fit is weighed against the add, so it is never the add's drop (#939 design-qa).
     const repHeld = !!rep && !used.has(rep.id);
     if (repHeld) used.add(rep!.id);
-    const fa = freeAgentFor(slot, args.now, starter);
+    const fa = (rep ? null : claimedFor(slot, args.now, starter)) ?? freeAgentFor(slot, args.now, starter);
     if (repHeld) used.delete(rep!.id);
     const skip = claimSkip;
     // Named only when he would have beaten the bench fit (the swap gap), else the bench fit is the call anyway.
@@ -1287,14 +1342,16 @@ export function buildLeagueLineup(args: {
           runnerUp: second && ev(second) >= 0 && ev(rep!) - ev(second) < SWAP_GAP_PTS ? { name: second.name, value: ev(second), raw: second.ppg?.raw ?? null } : null,
         }
       : null;
-    const gtFa = rep ? null : freeAgentFor(slot, at, p);
+    // A decided team on a full roster cuts nobody for one week: the claim's add covers him, or the spot stays as it is.
+    const decided = !rep && openSpots <= 0 && horizon() === "next_season";
+    const gtFa = rep ? null : claimedFor(slot, at, p) ?? (decided ? null : freeAgentFor(slot, at, p));
     fixes.push({
       kind: "game_time", slot, starter: p, replacement: rep,
       lock: minTime(p.kickoff.at, rep?.kickoff?.at),
       inactives: { at, label: inactivesLabel(at, args.now) },
       freeAgent: gtFa,
-      faNone: !rep && !gtFa ? faMiss(slot, p) : null,
-      claimSkip: rep ? null : claimSkip,
+      faNone: rep || gtFa ? null : decided ? { pos: String(p.pos ?? slot), decided, claim: claimSkip } : faMiss(slot, p),
+      claimSkip: rep || decided || gtFa?.claimed ? null : claimSkip,
       startFallback: !!earlyCall?.start,
       earlyCall,
       studKeep: !!rep && p.injury !== "Doubtful" && isStudKeep(p.ppg, rep.ppg),
@@ -1378,18 +1435,9 @@ export function buildLeagueLineup(args: {
   // Gambler: this league's game this week, from the season simulator.
   // Playoff weeks: no regular-season simulation (it does not model brackets).
   let swing: SwingGame | null = null;
-  const sim = buildSimInputFromSleeper({
-    rosterIds: rosters.map((r) => r.roster_id),
-    matchupsByWeek,
-    firstUnplayedWeek: args.week,
-    playoffWeekStart: args.playoffWeekStart,
-    playoffTeams: args.playoffTeams,
-    medianGame: args.medianGame,
-    players: args.players,
-  });
   const res = inPlayoffs
     ? ({ ok: false } as const)
-    : simulateSeason(sim, { trackWeekOne: mine.roster_id, seed: args.seed });
+    : seasonSim();
   if (res.ok && res.week_one) {
     swing = {
       opponent: teamLabel(rosters.find((r) => r.roster_id === res.week_one!.opponent_id), users) ?? "your opponent",

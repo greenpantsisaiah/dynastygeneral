@@ -30,6 +30,9 @@ function check(name: string, ok: boolean, detail?: unknown) {
 async function main() {
   const snap = loadPlayoffWeekSnapshot();
   const ns = snap.nfl_state as { season: string; week: number };
+  // Europa is out of it, and a decided dynasty team never weighs this week's pickup against a cut (OR38,
+  // evals/next-season-moves.test.ts). With every team still in the race, the full-roster rule still applies.
+  for (const l of snap.leagues) if (l.league.name.startsWith("Europa")) Object.assign(l.league.settings as object, { playoff_week_start: 16, playoff_teams: l.rosters.length });
   const restore = installSnapshotFetch(snap, { sleeperWeeks: true });
   const quiet = { error: console.error, warn: console.warn };
   try {
