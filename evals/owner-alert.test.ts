@@ -113,7 +113,8 @@ async function main() {
   console.log("5. wiring");
   const route = readFileSync("src/app/api/cron/incident-watch/route.ts", "utf8");
   check("the hourly cron runs it, in production only", route.includes("await alertOwner(") && route.includes('VERCEL_ENV !== "production"'));
-  check("only the first recipient is mailed", readFileSync("src/lib/ops/alert.ts", "utf8").includes("const to = recipients()[0];"));
+  const sender = readFileSync("src/lib/ops/alert.ts", "utf8").split("export async function sendOwnerEmail")[1] ?? "";
+  check("it mails the owner's own inbox, never an env list", sender.includes("to: OWNER_PREVIEW_EMAIL") && !sender.includes("recipients("));
   check("one red list for the watch and the alert", readFileSync("scripts/ops/incident-watch.mjs", "utf8").includes('from "./red-tier.mjs"'));
   let calls = 0;
   const flaky = (async () => new Response("", { status: ++calls <= 3 ? 500 : 200 })) as typeof fetch;
