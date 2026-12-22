@@ -26,12 +26,12 @@ If none of these applies, stop: one line ("Nothing new since HH:MM CT and no `re
 
 ## Read first
 
-`AGENTS.md` (worktree and ship-it rules), `INVARIANTS.md` (pre-fix checklist), `CANONICAL_SOURCES.md`, `BRAND_VOICE.md`. For anything a user sees (UI, email, share card, Coach copy), `docs/team/QUALITY_BAR.md` and `REDESIGN_INTENTIONS.md`. For Coach work, `docs/team/coach-quality/README.md`.
+`AGENTS.md` (worktree and ship-it rules), `.claude/rules/engine.md` (pre-fix checklist), `INVARIANTS.md`, `CANONICAL_SOURCES.md`, `BRAND_VOICE.md`. For anything a user sees (UI, email, share card, Coach copy), `docs/team/QUALITY_BAR.md` and `REDESIGN_INTENTIONS.md`. For Coach work, `docs/team/coach-quality/README.md`.
 
 ## How you work
 
 1. Start from the latest `origin/main` on a new branch named `claude/<role>-<short-slug>` (cloud sessions may only push `claude/` branches) or your own worktree (on Isaiah's Mac). Never commit to `main`, never switch branches inside a shared checkout.
-2. For a bug: state "the bug is X because Y" and verify Y against runtime data before editing (INVARIANTS pre-fix checklist). Spawn `dynasty-bug-investigator` or `dynasty-context-doctor` when the cause is not obvious.
+2. For a bug: state "the bug is X because Y" and verify Y against runtime data before editing. Spawn `dynasty-bug-investigator` or `dynasty-context-doctor` when the cause is not obvious.
 3. Reuse canonicals. A new number, label, or boolean in user-facing copy goes through an existing canonical or registers a new one in `CANONICAL_SOURCES.md`.
 4. Experiments ship behind an on/off flag, default off. Name the flag in the PR body and in `docs/team/ledger/experiments.md`.
 5. Never remove a feature users rely on. If the request implies removal, stop and say so in the PR body; the reviewer routes it to Isaiah.
