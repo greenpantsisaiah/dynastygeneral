@@ -23,9 +23,8 @@ import type {
 } from "@/lib/signals/schema";
 
 // The rubric reads more columns than the `PlayerSignalsRow` TS type
-// surfaces (which is the admin-UI subset). Selecting `*` and casting at
-// the boundary keeps the rubric's reads honest without churning the
-// shared type; extra columns are accessed through this widened shape.
+// surfaces (which is the admin-UI subset); extra columns are accessed
+// through this widened shape.
 // Future: regenerate `PlayerSignalsRow` from the DB schema and drop the
 // widening.
 type PlayerSignalsRowWide = PlayerSignalsRow & {
@@ -48,6 +47,72 @@ type PlayerSignalsRowWide = PlayerSignalsRow & {
 
 const TTL_MS = 24 * 60 * 60 * 1000;
 const PAGE = 1000;
+/** Pages asked for at once. The table is ~1,900 rows, so one wave reads it all. */
+const PAGES_PER_WAVE = 3;
+
+/**
+ * Every column of the row type, by name (#1018). `*` also sent
+ * `source_attribution` and `confidence_per_field`, the ingest's provenance
+ * notes: no reader here uses them, and they were 30% of player_signals and
+ * 95% of team_signals. The `Record` makes a new type column a compile error
+ * until it is listed, so no column goes missing quietly.
+ */
+const PLAYER_COLUMNS: Record<keyof PlayerSignalsRowWide, true> = {
+  player_id: true,
+  position: true,
+  team: true,
+  age: true,
+  snap_share_prior_year: true,
+  route_participation_prior_year: true,
+  target_share_prior_year: true,
+  rush_share_prior_year: true,
+  weighted_opportunity_prior_year: true,
+  high_value_touches_prior_year: true,
+  yprr_prior_year: true,
+  adot_prior_year: true,
+  epa_per_play_prior_year: true,
+  cpoe_prior_year: true,
+  draft_round: true,
+  draft_pick_no: true,
+  ras: true,
+  college_dominator: true,
+  breakout_age: true,
+  weight_lb: true,
+  height_in: true,
+  contract_years_remaining: true,
+  recent_extension_flag: true,
+  contract_year_flag: true,
+  rb_role_tier: true,
+  rb_traded_offseason_flag: true,
+  rb_role_at_new_team_projected: true,
+  rb_passdown_share_prior_year: true,
+  compounding_news_count: true,
+  last_updated: true,
+  updated_by: true,
+};
+const TEAM_COLUMNS: Record<keyof TeamSignalsRow, true> = {
+  team: true,
+  ol_continuity_score: true,
+  ol_grade_run: true,
+  ol_grade_pass: true,
+  rookie_ol_starters_count: true,
+  rookie_ol_position_breakdown: true,
+  hc_id: true,
+  hc_first_time_flag: true,
+  hc_tenure_yrs: true,
+  hc_background_tag: true,
+  oc_id: true,
+  oc_tenure_yrs: true,
+  oc_first_year_with_team_flag: true,
+  scheme_tag: true,
+  staff_novelty_composite: true,
+  scheme_pace: true,
+  pass_rate_neutral: true,
+  personnel_12_rate: true,
+  last_updated: true,
+  updated_by: true,
+};
+const columns = (c: Record<string, true>) => Object.keys(c).join(",");
 
 type PlayerCache = {
   map: Map<string, PlayerSignalsRowWide>;
@@ -66,35 +131,42 @@ let teamInflight: Promise<Map<string, TeamSignalsRow>> | null = null;
 async function fetchPlayers(): Promise<Map<string, PlayerSignalsRowWide>> {
   const sb = getAdminClient();
   const out = new Map<string, PlayerSignalsRowWide>();
-  let from = 0;
-  for (;;) {
-    const { data, error } = await sb
-      .from("player_signals")
-      .select("*")
-      .range(from, from + PAGE - 1);
-    if (error) {
-      console.error(`[player-signals] read failed: ${error.message}`);
-      return new Map();
+  // Pages go out together, not each after the last (#1018). Ordered by the
+  // primary key: without an order Postgres may repeat or skip rows between pages.
+  for (let first = 0; ; first += PAGES_PER_WAVE) {
+    const pages = await Promise.all(
+      Array.from({ length: PAGES_PER_WAVE }, (_, i) => {
+        const from = (first + i) * PAGE;
+        return sb
+          .from("player_signals")
+          .select(columns(PLAYER_COLUMNS))
+          .order("player_id")
+          .range(from, from + PAGE - 1);
+      }),
+    );
+    for (const { data, error } of pages) {
+      if (error) {
+        console.error(`[player-signals] read failed: ${error.message}`);
+        return new Map();
+      }
+      const rows = (data ?? []) as unknown as PlayerSignalsRowWide[];
+      for (const r of rows) {
+        if (r.player_id) out.set(r.player_id, r);
+      }
+      if (rows.length < PAGE) return out;
     }
-    if (!data || data.length === 0) break;
-    for (const r of data as PlayerSignalsRowWide[]) {
-      if (r.player_id) out.set(r.player_id, r);
-    }
-    if (data.length < PAGE) break;
-    from += PAGE;
   }
-  return out;
 }
 
 async function fetchTeams(): Promise<Map<string, TeamSignalsRow>> {
   const sb = getAdminClient();
   const out = new Map<string, TeamSignalsRow>();
-  const { data, error } = await sb.from("team_signals").select("*");
+  const { data, error } = await sb.from("team_signals").select(columns(TEAM_COLUMNS));
   if (error) {
     console.error(`[team-signals] read failed: ${error.message}`);
     return new Map();
   }
-  for (const r of (data as TeamSignalsRow[]) ?? []) {
+  for (const r of (data as unknown as TeamSignalsRow[]) ?? []) {
     if (r.team) out.set(r.team, r);
   }
   return out;
