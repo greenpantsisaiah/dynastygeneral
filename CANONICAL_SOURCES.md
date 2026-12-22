@@ -590,12 +590,13 @@ The bug class this prevents: two parallel implementations of the same concept, d
 - **Anti-pattern**: `Math.round(x.title_pct * 100)%` or any second rounding of a simulated chance, or a verdict word keyed on the raw chance while the line prints the rounded one. Lint "no inline odds percent (use formatOdds / printedPct)" in `evals/anti-patterns.test.ts`.
 - **Bug class avoided**: issue #255 (2026-12-03). One card printed 777.'s league-win chance as "15%" in the headline (5-step) and "17%" in the Gambler line (1-step). Locked by `evals/format-odds.test.ts`.
 
-### Week clock and offseason drop wording (home kicker, keep-or-sell)
+### Week clock, game clock and offseason drop wording
 
-- **Canonical**: `weekPhase(now)`, `weekKicker(...)`, `resultsWeekLabel(...)` in `src/lib/decisions/week-clock.ts` (Tuesday/Wednesday results, Sunday from 7 AM CT and Monday in progress, otherwise pregame; the results week still comes from `lastCompletedWeek`). `dropPointsWords(lost)` in `src/lib/strategy/verdict/decay.ts` is the one wording of an offseason drop ("under 1 value point", "about 1.6 value points"), read by the league-call line, the keep-or-sell card and the Moneyballer voice.
-- **Last-visit digest**: the cookie is keyed by league and viewed roster (`cookieNameFor`, `priorForRoster` in `src/lib/last-visit/cookie.ts`), so viewing another manager never diffs against someone else's visit; the draft-only value-vs-ADP delta is dropped once the draft is complete.
-- **Anti-pattern**: printing the threshold (`MIN_CARD_VALUE_KEPT`) where the player's own drop belongs; a "Week N ahead" kicker while that week is being played; a per-league cookie that ignores which roster was viewed.
-- **Bug class avoided**: issues #256, #216, #570. Locked by `evals/home-week-clock-last-visit.test.ts` and `evals/keep-or-sell-drop-number.test.ts` (real-league snapshot).
+- **Canonical**: `weekPhase(now)`, `weekKicker(...)`, `resultsWeekLabel(...)` in `src/lib/decisions/week-clock.ts` (Tue/Wed results, Sunday 7 AM CT through Monday in progress, otherwise pregame; the results week comes from `lastCompletedWeek`). `dropPointsWords(lost)` in `src/lib/strategy/verdict/decay.ts` words an offseason drop on every surface.
+- **One league's game (#979)**: `gameClockFor(inputs, leagueId, now)` in `src/lib/decisions/game-clock.ts` (state and Sleeper score), read by the season strip, both plan cards and the /home tiles. `lineupHeader(l)` in `game-day/panel.ts` is the one lineup header for the league page, /home and the emails.
+- **Last-visit digest**: the cookie is keyed by league and viewed roster (`cookieNameFor`, `priorForRoster` in `src/lib/last-visit/cookie.ts`); the draft-only value-vs-ADP delta is dropped once the draft is complete.
+- **Anti-pattern**: printing the threshold (`MIN_CARD_VALUE_KEPT`) for the player's own drop; "Week N ahead", "before kickoff" or a pregame chance once games are on.
+- **Bug class avoided**: #256, #216, #570, #979. Locked by `evals/home-week-clock-last-visit.test.ts`, `evals/keep-or-sell-drop-number.test.ts`, `evals/lineup-header-clock.test.tsx`.
 
 ### Contend-or-sell verdict (sell package, buyers, three voices)
 

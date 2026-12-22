@@ -26,6 +26,7 @@ import { isRosterOwnedBy } from "@/lib/sleeper/roster-identity";
 import type { SleeperLeague, SleeperLeagueUser, SleeperMatchup, SleeperPlayer, SleeperRoster } from "@/lib/sleeper/schemas";
 import type { PlayoffStatus } from "@/lib/sleeper/playoff-status";
 import { stakesTier } from "@/lib/decisions/lead-stakes";
+import { leagueGameClock, type GameClock } from "@/lib/decisions/game-clock";
 import { playoffOddsSentence } from "@/lib/strategy/verdict/format-odds";
 import { lineupGameRead, type LineupGameRead } from "@/lib/strategy/verdict/lineup-game";
 
@@ -89,7 +90,7 @@ const NFL_TEAMS = new Set(
   "ARI ATL BAL BUF CAR CHI CIN CLE DAL DEN DET GB HOU IND JAX KC LAC LAR LV MIA MIN NE NO NYG NYJ PHI PIT SEA SF TB TEN WAS".split(" "),
 );
 /** Statuses that keep a player off the field this week. */
-const CANT_PLAY: Record<string, string> = { Out: "Out", IR: "on IR", PUP: "on the PUP list", Sus: "suspended", NA: "not active" };
+export const CANT_PLAY: Record<string, string> = { Out: "Out", IR: "on IR", PUP: "on the PUP list", Sus: "suspended", NA: "not active" };
 /** Game-time decisions. */
 const GAME_TIME = new Set(["Questionable", "Doubtful"]);
 /**
@@ -427,6 +428,8 @@ export interface RootPlayer {
 
 /** This week's head-to-head in one league, for the "your games" rows. */
 export interface WeekGame {
+  /** This game against the clock (`leagueGameClock`); `stakesLine` with `live` reads it (#979). */
+  clock?: GameClock;
   myTeam: string;
   myRecord: string;
   /** "Team name (handle)", never a roster number. */
@@ -505,6 +508,8 @@ export interface LeagueLineup {
   lockedOut?: Array<{ slot: string; name: string; why: string }>;
   /** Every starter's game has kicked off (or he has no game): Sleeper has locked the lineup. */
   allKickedOff?: boolean;
+  /** This league's game against the clock, with Sleeper's points once it has some (`leagueGameClock`, #979). */
+  clock?: GameClock;
   swing: SwingGame | null;
   game: WeekGame | null;
   /** Earliest time any fix or swap in this league locks. */
@@ -532,6 +537,9 @@ export interface LeagueLineup {
   /** When the read was made; times on another day print with the weekday. */
   asOf: Date;
 }
+
+/** Sleeper's playoff_round_type: 0 one week a round, 1 a two-week final, 2 two weeks a round. */
+const weekDecidesRound = (roundType: number, final: boolean) => roundType === 0 || (roundType === 1 && !final);
 
 export interface LineupPanel {
   week: number;
@@ -969,6 +977,7 @@ export function buildLeagueLineup(args: {
   const projections = args.projections && args.projections.size >= MIN_PROJECTED_ENTRIES ? args.projections : null;
   let lp: Map<string, Map<number, number>> | null = null;
   const leaguePoints = () => (lp ??= leagueWeekPoints(matchupsByWeek, args.week));
+  const weekPoints = pointsMap(row);
   const read = (id: string): LineupPlayer | null => {
     const p = args.players.get(id);
     const name = playerName(id, p);
@@ -1001,13 +1010,17 @@ export function buildLeagueLineup(args: {
       ? vacatedLead({ playerId: id, pos, team, weeks: season.weeks, points: season.points, week: args.week, projected: projections?.get(id) != null, players: args.players, leaguePoints: leaguePoints() })
       : null;
     const status = typeof r.status === "string" ? r.status : null;
-    const offRoster = pos === "DST" || !p ? null : !team ? "not on an NFL team" : status && status !== "Active" ? "not on an active NFL roster" : null;
+    const locked = !!kickoff && kickoff.at.getTime() <= args.now.getTime();
+    // Sleeper tags a player who leaves hurt Out too. Points this week prove he played, so he is no hole (#979: Barkley
+    // scored 7.6 and read "Out and locked in"). At 0 points the tag stands: Sleeper can't say which it was.
+    const played = locked && !!weekPoints[id];
+    const offRoster = played || pos === "DST" || !p ? null : !team ? "not on an NFL team" : status && status !== "Active" ? "not on an active NFL roster" : null;
     return {
       id, name, pos, team: team ?? null,
-      injury: (r.injury_status as string | null | undefined) || null,
+      injury: played ? null : (r.injury_status as string | null | undefined) || null,
       offRoster,
       kickoff, bye,
-      locked: !!kickoff && kickoff.at.getTime() <= args.now.getTime(),
+      locked,
       ppg: pos && SKILL.has(pos) ? shrinkPpg(pos, s.games, s.raw) : null,
       proj: projections?.get(id) ?? null,
       roleShift,
@@ -1470,9 +1483,16 @@ export function buildLeagueLineup(args: {
     };
   }
 
+  const kicks = (ids: Array<string | null | undefined> | undefined) => (ids ?? []).filter((id): id is string => !isEmpty(id)).map((id) => read(id)?.kickoff?.at ?? null);
+
+  const allKickedOff = args.schedule.byTeam.size > 0 && [...starterSet].every((id) => { const p = read(id); return !p || !p.kickoff || p.locked; });
+  const clock = leagueGameClock({ mine: kicks(starters), theirs: kicks(oppRow?.starters as Array<string | null> | undefined), points: { mine: row?.points, theirs: oppRow?.points }, now: args.now, decides: inPlayoffs && weekDecidesRound(Number((settings as Record<string, unknown>).playoff_round_type ?? 0), args.playoff?.final === true), settable: !allKickedOff && (open.length > 0 || fixes.length > 0) });
+  if (game) game = { ...game, clock };
+
   return {
     leagueId: league.league_id,
     leagueName: league.name.trim(),
+    clock,
     fixes,
     swaps,
     roleHolds,
@@ -1485,7 +1505,7 @@ export function buildLeagueLineup(args: {
     scheduleKnown: args.schedule.byTeam.size > 0,
     missedSlots: missed,
     lockedOut,
-    allKickedOff: args.schedule.byTeam.size > 0 && [...starterSet].every((id) => { const p = read(id); return !p || !p.kickoff || p.locked; }),
+    allKickedOff,
     autoSub: readAutoSubPolicy(settings).auto_sub,
     swing,
     game,
