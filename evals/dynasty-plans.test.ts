@@ -166,7 +166,7 @@ async function main() {
   check("the brief carries a Your plans section (dynasty and one-season leagues)", brief.html.includes("Your plans") && brief.text.includes("YOUR PLANS"));
   check("no raw category id or old label reaches the brief", !/REBUILDER|\brebuilder\b|win_now|\bbalanced\b|BALANCED/.test(brief.html + brief.text));
   const chips = [...sec.matchAll(/padding:2px 8px;border-radius:10px;background-color:#6D28D9;[^>]*>([^<]+)</g)].map((m) => m[1].replace(/&middot;/g, "·").replace(/&#39;/g, "'"));
-  const seasonNames = ["Title run", "Title game", "Champion", "Playoff team", "Bubble", "Long shot", "Season over"];
+  const seasonNames = ["Title run", "Title game", "Champion", "Playoff team", "Bubble", "Long shot", "Out of the race", "Season over"];
   check("every plan chip in the brief starts with a planName or a season plan name", chips.length >= 4 && chips.every((c) => Object.values(PLAN_NAME).some((n) => c.startsWith(n)) || seasonNames.includes(c)), chips.join(" | "));
   check("every one-season league gets a season plan, never 'no plan to track'", !/no plan to track/.test(brief.text) && oneSeason.every((l) => brief.text.includes(`${l.leagueName} (${l.kind === "best_ball" ? "best ball" : "redraft"}): `)));
   check("every plan section link lands on the named league's plan", leagues.filter((l) => l.plan && l.plan.category !== "balanced").every((l) => brief.html.includes(`/leagues/${l.leagueId}?username=izzydabomb&amp;src=email_brief#plan`)));

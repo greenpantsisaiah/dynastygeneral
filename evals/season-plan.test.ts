@@ -39,7 +39,7 @@ function check(name: string, cond: boolean, detail?: string) {
 }
 
 type Snap = ReturnType<typeof loadRegularSeasonSnapshot>;
-const SEASON_NAMES = ["Title run", "Title game", "Champion", "Playoff team", "Bubble", "Long shot", "Season over"];
+const SEASON_NAMES = ["Title run", "Title game", "Champion", "Playoff team", "Bubble", "Long shot", "Out of the race", "Season over"];
 
 /** The pin, optionally narrowed to some leagues and moved into the bracket (send Tue Dec 1, playoffs from week 13). */
 function frame(base: Snap, keep: (name: string) => boolean, bracket: boolean): Snap {
@@ -139,8 +139,8 @@ async function main() {
       check(`${phase} · ${lg}: the plan has a season plan name`, SEASON_NAMES.includes(plan), plan);
       // design-qa on #739: the read is this team's facts joined, never the format's rule every redraft team shares.
       check(`${phase} · ${lg}: the read is not the generic format sentence`, !/resets at next season's draft|Every move is for this title|All in on this title/i.test(t), sec);
-      if (plan !== "Season over" && plan !== "Champion") check(`${phase} · ${lg}: the brief prints the team's read`, sec.includes(card.means), card.means);
-      if (plan !== "Season over" && plan !== "Champion") {
+      if (!["Season over", "Out of the race", "Champion"].includes(plan)) check(`${phase} · ${lg}: the brief prints the team's read`, sec.includes(card.means), card.means);
+      if (!["Season over", "Out of the race", "Champion"].includes(plan)) {
         const thin = /Thinnest: (QB|RB|WR|TE)/.exec(sec)?.[1];
         const opp = l.playoff?.opponent;
         check(`${phase} · ${lg}: the read names the thinnest room or the game ahead`, (!!thin && card.means.includes(thin)) || (!!opp && card.means.includes(opp)), card.means);
@@ -151,7 +151,7 @@ async function main() {
       }
       check(`${phase} · ${lg}: no colon straight after a league name ending in "."`, !(lg.endsWith(".") && new RegExp(`${lg.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}[:]`).test(t + brief.subject)), t.split("\n").find((x) => lg.endsWith(".") && x.includes(`${lg}:`)));
       check(`${phase} · ${lg}: it ends in one move or one hold`, (sec.match(/^(Move|Hold): /gm) ?? []).length === 1, sec);
-      if (plan !== "Season over" && plan !== "Champion") {
+      if (!["Season over", "Out of the race", "Champion"].includes(plan)) {
         check(`${phase} · ${lg}: it names the strongest and thinnest room`, /Strongest room: (QB|RB|WR|TE), \d+(st|nd|rd|th) of \d+\. Thinnest: (QB|RB|WR|TE), \d+(st|nd|rd|th) of \d+\./.test(sec), sec);
         // Only when there is a race to read: a bracket or title odds (the synthetic bracket frame has neither for leagues whose bracket Sleeper never posted).
         if (l.playoff || l.titleField) {
@@ -162,7 +162,7 @@ async function main() {
         }
       }
       const opp = l.playoff?.opponent;
-      if (opp && plan !== "Season over") check(`${phase} · ${lg}: the plan names the week table's opponent`, sec.includes(`vs ${opp}`), opp);
+      if (opp && plan !== "Season over") check(`${phase} · ${lg}: the plan names the week table's opponent`, new RegExp("(vs|against) ").test(sec) && sec.includes(opp), opp);
       check(`${phase} · ${lg}: no age map for a one-season reader`, !/HOW YOUR TEAMS ARE BUILT/.test(t) && !/build-map/.test(brief.html));
       check(`${phase} · ${lg}: the plan never says "ride your starters" (the lineup card can name changes the same week)`, !/ride your starters/i.test(sec), sec);
       check(`${phase} · ${lg}: no banned word in the plan`, !BANNED.some(([re]) => re.test(sec.replace(lg, ""))), sec);

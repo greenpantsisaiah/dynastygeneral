@@ -141,7 +141,7 @@ function normalSampler(u: () => number): () => number {
   };
 }
 
-import { fromOf, titlePathMatches } from "@/lib/sleeper/playoff-status";
+import { fromOf, reseedRound, titlePathMatches } from "@/lib/sleeper/playoff-status";
 
 export { titlePathMatches };
 
@@ -268,19 +268,8 @@ export function simulateBracket(input: BracketSimInput, opts: BracketSimOptions 
         atRound = e.r as number;
         const rs = reseedByRound.get(atRound);
         if (rs) {
-          const incoming = rs.feeders.map((f) => winner.get(f)).filter((x): x is number => x != null).sort((a, b) => seedOf(b) - seedOf(a));
-          const fixedSeed = (x: SleeperBracketEntry) => Math.min(x.t1 != null ? seedOf(x.t1) : Infinity, x.t2 != null ? seedOf(x.t2) : Infinity);
-          for (const x of [...rs.matches].sort((a, b) => fixedSeed(a) - fixedSeed(b))) {
-            const slot = { t1: x.t1 ?? null, t2: x.t2 ?? null };
-            const open = (["t1", "t2"] as const).filter((t) => openSlot(x, t));
-            if (open.length === 2) {
-              slot.t1 = incoming.pop() ?? null; // best remaining
-              slot.t2 = incoming.shift() ?? null; // worst remaining
-            } else {
-              slot[open[0]] = incoming.shift() ?? null; // worst remaining meets the fixed seed
-            }
-            reseeded.set(x.m as number, slot);
-          }
+          const incoming = rs.feeders.map((f) => winner.get(f)).filter((x): x is number => x != null);
+          for (const [m, slot] of reseedRound(rs.matches, incoming, seedOf)) reseeded.set(m, slot);
         }
       }
       if (e.w != null) {

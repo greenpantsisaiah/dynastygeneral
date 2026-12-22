@@ -20,7 +20,7 @@ export interface PlayoffPath {
   seed: string | null;
   /** Round 1 bye. */
   bye: boolean;
-  /** Where the team plays: "round 1 vs Mud Crabs", "round 2, opponent set after the reseed", "first-round bye". */
+  /** Where the team plays: "round 1 vs Mud Crabs", "round 2, opponent not set yet", "first-round bye". */
   game: string;
   /** "62% to win this game by season strength" (gameChancePhrase) or null (bye, open slot, sim declined, or the game has started). */
   gamePct: string | null;
@@ -44,9 +44,9 @@ export function playoffPath(p: DeskPlayoff | null | undefined, opts: { numbers?:
     const nx = st.next;
     game = `${st.round <= 1 ? "first-round bye" : "bye"}${nx ? ` (${nx.final ? "the title game" : `round ${nx.round}`} is week ${nx.week})` : ""}`;
   } else if (st.final) {
-    game = p.opponent ? `title game vs ${p.opponent}` : "title game, opponent set after the reseed";
+    game = p.opponent ? `title game vs ${p.opponent}` : "title game, opponent not set yet";
   } else {
-    game = p.opponent ? `round ${st.round} vs ${p.opponent}` : `round ${st.round}, opponent set after the reseed`;
+    game = p.opponent ? `round ${st.round} vs ${p.opponent}` : `round ${st.round}, opponent not set yet`;
   }
   const started = st.kind === "alive" && hasStarted(opts.clock);
   const gamePct = numbers && !started && odds && odds.game_win_pct != null ? gameChancePhrase(odds.game_win_pct, { style: "symbol" }) : null;
