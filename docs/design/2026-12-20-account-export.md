@@ -1,0 +1,10 @@
+# Design note: account export covers every disclosed table (#361)
+
+- **Pillar and purpose.** Billing (the account page, privacy controls), under Get paid. A manager pays only if they trust what we keep. The right of access is part of that trust.
+- **The user problem.** /api/account/export-data returned 5 tables. /privacy discloses 23 that hold user data. A GDPR or CCPA access request answered with a fifth of the data is a false control (claims steward, 2026-12-03).
+- **Outside evidence.** GDPR Art. 15 and CCPA give a right to a copy of the personal data held. Nothing about this varies by league type.
+- **Designed from the purpose.** One export plan (`src/lib/account/export-plan.ts`), the twin of the wipe plan. Every disclosed table is either exported with a scope or skipped with a written reason. The route builds the file from the plan (`buildAccountExport`) and reads no table by hand.
+- **One source of truth.** The DISCLOSED list in `evals/privacy-tables.test.ts` is the one list of user tables. The test fails when a disclosed table is in neither EXPORT_TABLES nor EXPORT_SKIP, when a table's scope column or order column is missing from its migration, or when the route reads a table directly.
+- **Failure modes.** A leak of another user's rows, the #361 pre-mortem. Rows are scoped only by the user's own `user_id`, `id` (profiles) or `email` (waitlist, matched caseless with LIKE wildcards escaped), or through a parent the user owns (path_chronicle via path_commitments). Never by league id. A failed read is listed in `tables_not_read`, never printed as an empty list, and logs `[account-export:<table>]`.
+- **What breaks at scale.** Supabase caps a select at 1,000 rows. product_events and chat_history page in 1,000-row reads on a stable order (time, then a unique tiebreak). The rate limit on the route is unchanged.
+- **How we will know it works.** `evals/account-export.test.ts` runs the builder over two users in one league and checks each table, the child table, paging, the email match and a failed read. `evals/privacy-tables.test.ts` covers the plan. QA: sign in on the preview, export, and look for one key per exported table.

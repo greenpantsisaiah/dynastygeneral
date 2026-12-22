@@ -346,8 +346,9 @@ export default function PrivacyPage() {
                   static logs.
                 </li>
                 <li>
-                  <strong>Upstash</strong> stores rate-limit and spend
-                  counters (no PII).
+                  <strong>Upstash</strong> stores rate-limit, spend and
+                  activity counters, keyed by account id, with no email or
+                  name.
                 </li>
               </ul>
             </Section>
@@ -418,9 +419,16 @@ export default function PrivacyPage() {
                   isaiah@nextupleader.com
                 </a>
                 . We respond within 30 days. On the Account page,
-                &quot;Export my data&quot; downloads your profile,
-                subscription, saved leagues, chat history and pinned
-                briefings, and
+                &quot;Export my data&quot; downloads the records our database
+                keeps under your account: your sign-in record (with the
+                signup source), profile, subscription, saved leagues, chat
+                history, pinned briefings, the calls emails made, logged
+                calls, plays and paths, notes on other managers, dial
+                settings, shared trade links, feedback, the email send log,
+                usage records and any waitlist entry under your email. It
+                does not include the spend and activity counters kept with
+                Upstash; email us for those. Anonymous signup counts and Stripe event
+                ids carry no account, so they are not in it.
                 &quot;Wipe my server data&quot; deletes right away everything you
                 typed or set: chat history, pinned briefings, notes on other
                 managers, dial settings, plays and paths, shared trade links

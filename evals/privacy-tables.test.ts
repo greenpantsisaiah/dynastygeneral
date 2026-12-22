@@ -17,6 +17,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { WIPE_DELETE, WIPE_KEEP, WIPE_CLEAR_FIELDS } from "../src/lib/account/wipe-plan";
+import { EXPORT_SKIP, EXPORT_TABLES } from "../src/lib/account/export-plan";
 
 let passed = 0;
 let failed = 0;
@@ -80,8 +81,10 @@ const UNUSED = new Set(["decisions", "strategies", "strategy_history"]);
 const root = join(__dirname, "..");
 const migDir = join(root, "supabase/migrations");
 const tables = new Set<string>();
+let allSql = "";
 for (const f of readdirSync(migDir).filter((f) => f.endsWith(".sql"))) {
   const sql = readFileSync(join(migDir, f), "utf8");
+  allSql += `\n${sql}`;
   for (const m of sql.matchAll(/create\s+table\s+if\s+not\s+exists\s+(?:public\.)?([a-z_]+)/gi)) tables.add(m[1].toLowerCase());
 }
 check("found the migration tables", tables.size >= 30, `found ${tables.size}`);
@@ -121,6 +124,34 @@ for (const t of ["chat_history", "opponent_notes", "judgment_profiles", "league_
   check(`wipe deletes ${t} (user-set)`, wiped.has(t));
 for (const t of ["emailed_decision_items", "expectations", "notifications", "profiles"])
   check(`wipe keeps ${t} (engine call or account)`, kept.has(t));
+
+// Export (#361): every disclosed table is exported, scoped to the user, or skipped with a reason.
+const exported = new Map(EXPORT_TABLES.map((t) => [t.table, t]));
+for (const t of Object.keys(DISCLOSED)) {
+  check(`export covers ${t}`, exported.has(t) !== (t in EXPORT_SKIP), exported.has(t) && t in EXPORT_SKIP ? "both exported and skipped" : "in neither EXPORT_TABLES nor EXPORT_SKIP");
+}
+for (const t of Object.keys(EXPORT_SKIP)) check(`skipped export table ${t} is disclosed`, !!DISCLOSED[t]);
+/** Columns of a table from its create statement plus any `alter table ... add column`. */
+function columnsOf(t: string): Set<string> {
+  const cols = new Set<string>();
+  const create = allSql.match(new RegExp(`create\\s+table\\s+if\\s+not\\s+exists\\s+(?:public\\.)?${t}\\s*\\(([\\s\\S]*?)\\n\\);`, "i"));
+  for (const line of (create?.[1] ?? "").split("\n")) {
+    const m = line.match(/^\s+([a-z_]+)\s/);
+    if (m) cols.add(m[1]);
+  }
+  for (const m of allSql.matchAll(new RegExp(`alter\\s+table\\s+(?:if\\s+exists\\s+)?(?:public\\.)?${t}\\s+add\\s+column\\s+(?:if\\s+not\\s+exists\\s+)?([a-z_]+)`, "gi"))) cols.add(m[1]);
+  return cols;
+}
+for (const t of EXPORT_TABLES) {
+  const cols = columnsOf(t.table);
+  const scopeCol = t.scope.by === "parent" ? t.scope.column : t.scope.by;
+  check(`export scopes ${t.table} by its own ${scopeCol} column`, cols.has(scopeCol), `columns: ${[...cols].join(", ")}`);
+  for (const o of t.order) check(`export orders ${t.table} by existing column ${o}`, cols.has(o));
+  if (t.scope.by === "parent") check(`${t.table} parent ${t.scope.parent} is exported first`, EXPORT_TABLES.findIndex((x) => x.table === t.scope.by) < 0 && EXPORT_TABLES.findIndex((x) => x.table === (t.scope as { parent: string }).parent) < EXPORT_TABLES.indexOf(t));
+}
+const exportRoute = readFileSync(join(root, "src/app/api/account/export-data/route.ts"), "utf8");
+check("export route builds from the export plan", exportRoute.includes("buildAccountExport("));
+check("export route reads no table directly", !/\.from\("[a-z_]+"\)/.test(exportRoute));
 
 check(
   "/privacy never says league data is not retained",
