@@ -6,16 +6,28 @@
  *    values stop the email instead of printing zeros.
  *   npx tsx evals/sealed-email.test.ts
  */
+import { execFileSync } from "node:child_process";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
-import { lineupChanges } from "../src/lib/email/sealed-read/build";
+import { loadLineupDesk } from "../src/lib/decisions/week-decisions";
+import { callTail, lineupChanges } from "../src/lib/email/sealed-read/build";
 import { fingerprint, openSealed, readSealedFile } from "../src/lib/email/sealed-read/seal";
-import { loadPlayoffWeekSnapshot, loadRegularSeasonSnapshot, type RealLeagueSnapshot } from "./fixtures/real-leagues/load";
+import { loadOr39Snapshot, loadPlayoffWeekSnapshot, loadRealLeagueSnapshot, loadRegularSeasonSnapshot, type RealLeagueSnapshot } from "./fixtures/real-leagues/load";
 
 let failed = 0;
 const check = (name: string, ok: boolean, detail = "") => {
   console.log(`${ok ? "PASS" : "FAIL"} ${name}${ok ? "" : ` ${detail}`}`);
   if (!ok) failed++;
 };
+
+const SITE_WEEKS: Array<[string, () => RealLeagueSnapshot]> = [["Dec 12", loadRegularSeasonSnapshot], ["Dec 15", loadPlayoffWeekSnapshot], ["Dec 19", loadOr39Snapshot], ["the live capture", () => loadRealLeagueSnapshot("izzydabomb", { allowStale: true })]];
+
+/** Child process: the lineup rows /home shows for one snapshot. */
+async function printSite(name: string) {
+  const snap = SITE_WEEKS.find(([n]) => n === name)![1]();
+  installSnapshotFetch(snap, { sleeperWeeks: true });
+  const desk = await loadLineupDesk({ username: "izzydabomb", season: snap.nfl_state.season, week: snap.nfl_state.week, logTag: "eval", now: new Date(snap.captured_at) });
+  console.log(`SITE ${JSON.stringify([...(desk?.rows ?? []), ...(desk?.settledRows ?? [])].map(({ leagueName, verdict }) => ({ leagueName, verdict })))}`);
+}
 
 async function main() {
   const bytes = readSealedFile();
@@ -60,12 +72,26 @@ async function main() {
   check("no weekly projections, no email", !blind.ok && blind.reason === "projections_missing");
   check("never names a player to drop", ![playoffs, regular].some((r) => r.ok && /\bdrop(ping)?\b/i.test(r.text)));
   const two = lineupChanges("Make 2 changes: start Bigsby for Charbonnet (out) by Thu 7:15 PM CT. Then replace Tate (out) with free agent Devaughn Vele, dropping Tyjae Spears, by Sun 12:00 PM CT. If Warren is ruled out Sun 10:30 AM CT, start Raridon.");
-  check("a drop is left to the reader", two?.text === "Bigsby for Charbonnet (out) by Thu 7:15 PM CT. Replace Tate (out) with free agent Devaughn Vele by Sun 12:00 PM CT, if you have a roster spot to spare.", two?.text);
+  check("a drop is left to the reader", two?.text === "Bigsby for Charbonnet (out) by Thu 7:15 PM CT. Replace Tate (out) with free agent Devaughn Vele by Sun 12:00 PM CT, if you have a roster spot to spare. If Warren is ruled out Sun 10:30 AM CT, start Raridon.", two?.text);
+  const tail = callTail(" If Warren is ruled out Sun 10:30 AM CT, pick up free agent A. Raridon (NYG TE), dropping Marvin Harrison Jr. (no projected points in his next 2 weeks), and start A. Raridon. Auto-subs are on here, so Sleeper can swap in a bench player if he is ruled inactive.");
+  check("nor in a backup", tail === "If Warren is ruled out Sun 10:30 AM CT, pick up free agent A. Raridon (NYG TE), if you have a roster spot to spare, and start A. Raridon. Auto-subs are on here.", tail);
+
+  // The email and the site give one call: every backup, check, auto-sub note and blind spot on the site's own row is in the email.
+  for (const [name, snap] of SITE_WEEKS) {
+    const got = await read(snap());
+    // The site's rows come from a fresh process: its player and schedule caches hold one week at a time.
+    const out = execFileSync(process.execPath, [...process.execArgv, __filename, name], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+    const rows = JSON.parse(out.slice(out.lastIndexOf("SITE ") + 5)) as Array<{ leagueName: string; verdict: string }>;
+    const must = rows.flatMap((r) => (r.verdict.match(/If [^:]+? is ruled out [^.]+?, start [^.]+\.|Check .+? after inactives[^.]*\.|Auto-subs are on|Blind spot: .+?does not weigh that\./g) ?? []).map((x) => ({ league: r.leagueName, x })));
+    const lost = got.ok ? must.filter(({ league, x }) => !(got.model.cards.find((c) => c.leagueName === league)?.week?.text ?? got.model.oneSeason.find((o) => o.name === league)?.text ?? "").includes(x)) : must;
+    check(`${name}: no backup, check, auto-sub note or blind spot is cut (${must.length} on the site)`, got.ok && must.length > 0 && lost.length === 0, JSON.stringify(lost));
+    check(`${name}: a consolation game is never "does not count"`, got.ok && !/does not count/.test(got.text));
+  }
   const contender = regular.ok ? regular.text.split("\n\n").find((x) => x.startsWith("The Final Countdown")) ?? "" : "";
   check("the 11-2 contender is told to win first too", /Win the title first\. Then sell/.test(contender), contender);
 }
 
-main()
+(process.argv[2] ? printSite(process.argv[2]).then(() => process.exit(0)) : main())
   .then(() => {
     console.log(failed ? `${failed} failed` : "sealed email: all checks pass");
     process.exit(failed ? 1 : 0);

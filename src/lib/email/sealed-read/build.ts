@@ -61,6 +61,21 @@ export function shortMove(l: DeskLeague, scout: LeagueScout | null, read: Welcom
 }
 
 /**
+ * What the site's call says after the moves: backups with their own deadline ("If X is ruled out ..., start Y."), checks,
+ * the auto-sub setting (OR10) and what the engine cannot see (OR39). Kept whole, because a backup can be due before the
+ * move. Cut: the matchup notes, and a close call with no blind spot, where the site itself changes nothing.
+ */
+export function callTail(rest: string): string {
+  let t = rest.replace(/ ?Best matchup: .*$/, "").replace(/ ?Tough matchup: .*$/, "");
+  if (!/Blind spot: /.test(t)) t = t.replace(/ ?Close call at .*$/, "");
+  t = t
+    .replace(/, dropping [^,(]+?(?: \([^)]*\))?(?=,? and start |, by |\.(?: (?:If|Check|Auto|Close|Blind|\d)|$))/g, ", if you have a roster spot to spare")
+    .replace(/Auto-subs are on here, so Sleeper can swap in a bench player if he is ruled inactive\./, "Auto-subs are on here.")
+    .trim();
+  return /\bdropping\b/.test(t) ? "The full call is on your league page." : t;
+}
+
+/**
  * The site's own lineup call ("Make 2 changes: start A for B (out) by Thu 7:15 PM CT. Then ..."), as a short list.
  * It never names a player to drop: that is a call on a whole dynasty roster, and one lineup line cannot make it.
  */
@@ -76,18 +91,37 @@ export function lineupChanges(verdict: string): { count: string; text: string } 
   // One deadline shared by several moves in a row is said once, after the last of them.
   const due = (x: string | undefined) => / by [A-Z][a-z]{2} [\d:]+ [AP]M CT$/.exec(x ?? "")?.[0] ?? null;
   const parts = moves.map((x, i) => (due(x) && due(x) === due(moves[i + 1]) ? `${x.slice(0, -due(x)!.length)}, ` : `${x}. `));
-  return { count: m[1], text: parts.join("").trim() };
+  return { count: m[1], text: `${parts.join("").trim()} ${callTail(verdict.slice(m[0].length))}`.trim() };
+}
+
+/** A call with no move to make: the check with its backup, or that the lineup stands (with any blind spot on it). */
+function standingCall(c: WeekCall | undefined, l: DeskLeague | undefined): string {
+  if (c?.verb === "Check") return callTail(c.verdict);
+  if (!c && l?.playoff?.status.kind === "consolation") return "Consolation game. No lineup change to make.";
+  const blind = c ? /(?:Close call at .*)?Blind spot: .*$/.exec(c.verdict)?.[0] : null;
+  return `${shortCall(c, l)}${blind ? `. ${blind}` : ""}`;
+}
+
+/** Whether this week's game can still move your own next 1st (OR38): never "it does not count". */
+function pickStakes(l: DeskLeague): string {
+  const own = l.plan?.ownNextFirst;
+  if (!own || own.holder) return "";
+  return l.plan?.slotBasis === "max_points" ? ` The result does not move your ${own.season} 1st, which is set by max points.` : ` The result may still move your ${own.season} 1st.`;
 }
 
 /** This week in one line: the changes by name, or that there is nothing to set. */
 export function weekLine(l: DeskLeague, call: WeekCall | undefined, read: Pick<WelcomeRead, "weekNote">): TeamReadCard["week"] {
   const kind = l.playoff?.status.kind;
   if (kind === "eliminated" || kind === "bye") return read.weekNote ? { label: "This week", text: read.weekNote } : null;
-  if (!call || call.verb === "Set") return kind === "consolation" ? { label: "This week", text: "consolation game, it does not count." } : null;
+  if (!call || call.verb === "Set") {
+    const blind = call && /Blind spot: /.test(call.verdict) ? standingCall(call, l) : null;
+    if (kind === "consolation") return { label: "This week", text: `consolation game. ${blind ?? "No lineup change to make."}${pickStakes(l)}` };
+    return blind ? { label: "This week", text: blind } : null;
+  }
   const aside = kind === "consolation" ? " (consolation game)" : "";
   const make = lineupChanges(call.verdict);
   if (make) return { label: `This week · ${make.count}${aside}`, text: make.text };
-  return { label: `This week · ${call.verb === "Fix" ? "change" : "check"}${aside}`, text: shortCall(call, l) };
+  return { label: `This week · ${call.verb === "Fix" ? "change" : "check"}${aside}`, text: standingCall(call, l) };
 }
 
 function firstsStrip(l: DeskLeague, read: WelcomeRead): TeamReadCard["firsts"] {
@@ -167,7 +201,7 @@ export async function buildTeamRead(a: TeamReadArgs): Promise<TeamReadResult> {
     oneSeason: (inSeason ? tiles : []).map((t) => {
       const l = leagues.find((x) => x.leagueId === t.leagueId);
       const c = calls.get(t.leagueId);
-      return { name: t.leagueName, standing: oneSeasonStanding(t, l), pill: c?.verb === "Fix" ? "Change" : c?.verb === "Check" ? "Check" : null, text: (c && lineupChanges(c.verdict)?.text) || shortCall(c, l) };
+      return { name: t.leagueName, standing: oneSeasonStanding(t, l), pill: c?.verb === "Fix" ? "Change" : c?.verb === "Check" ? "Check" : null, text: (c && lineupChanges(c.verdict)?.text) || standingCall(c, l) };
     }),
     unread: leagues.filter((l) => !ids.has(l.leagueId) && (dynasty(l.leagueId) || (inSeason && !tiles.some((t) => t.leagueId === l.leagueId)))).map((l) => l.leagueName.trim().replace(/\.+$/, "")),
     homeUrl: `${app}/home`,

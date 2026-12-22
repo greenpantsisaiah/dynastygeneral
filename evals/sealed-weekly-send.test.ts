@@ -111,6 +111,8 @@ async function main() {
   emails[OWNER] = OWNER_PREVIEW_EMAIL;
   const { GET } = await import("../src/app/api/cron/weekly-brief/route");
   const approve = await import("../src/app/api/email/approve/route");
+  const approvals = await import("../src/app/api/ops/email-approvals/route");
+  const { ownerFaults } = await import("../src/lib/ops/owner-alert");
   const { sealedVersion } = await import("../src/lib/email/sealed-read/seal");
   const cron = async (path = "") => {
     const before = sent.length;
@@ -135,6 +137,14 @@ async function main() {
   at = RealDate.parse("2026-12-22T13:00:00Z");
   const quietTue = await cron();
   check("Tuesday with no approval: answers 200 held, sends nothing", quietTue.status === 200 && quietTue.body.mode === "held" && quietTue.sent.length === 0, quietTue);
+
+  // The hourly owner alert (#1095) reads this status: a send on hold for approval is not a fault, even with no preview on record.
+  const notices = db.notifications;
+  db.notifications = notices.filter((r) => !/notice/.test(String(r.kind)));
+  const ops = (await (await approvals.GET()).json()) as { emails: Array<{ email: string; slot: string; held: boolean; alert: boolean }> };
+  db.notifications = notices;
+  const weekly = ops.emails?.find((e) => e.email === "weekly-brief");
+  check("a send held for approval raises no owner alert", !!weekly?.held && !ownerFaults({ nowMs: at, incidents: [], heartbeats: {}, emails: [weekly!], probes: [] }).length, ops);
 
   // An approval of any other version must not open this one.
   const other = { user_id: OWNER, league_id: "*", kind: `email_approved:weekly-brief:${sealedVersion().replace(/.$/, (c) => (c === "0" ? "1" : "0"))}`, status: "sent", sent_at: "2026-12-21T15:00:00Z" };
@@ -170,6 +180,17 @@ async function main() {
   const mon2 = await cron("/notice");
   const p2 = mon2.sent.find((m) => m.to === OWNER_PREVIEW_EMAIL);
   check("with projections down, nothing goes out and it is logged as an incident", !p2 && errors.some((e) => e.includes("[email:sealed-waiting]")), mon2.body);
+
+  // Projections are back but player values are not: the approved email still waits.
+  globalThis.Date = RealDate;
+  restore();
+  restore = installSnapshotFetch({ ...snap, nfl_state: { ...snap.nfl_state, week: 16 }, fantasycalc: Object.fromEntries(Object.keys(snap.fantasycalc).map((k) => [k, []])) }, { sleeperWeeks: true });
+  edge();
+  globalThis.Date = FakeDate as DateConstructor;
+  at = RealDate.parse("2026-12-29T13:00:00Z");
+  errors.length = 0;
+  const noValues = await cron();
+  check("approved, but player values are down: nobody is emailed, and it is logged", noValues.body.mode !== "held" && noValues.sent.length === 0 && errors.some((e) => e.includes("[email:sealed-waiting]")), { ...noValues, errors });
   Object.assign(console, quiet);
   console.log(failed ? `${failed} failed` : "sealed weekly send: all checks pass");
   process.exit(failed ? 1 : 0);
