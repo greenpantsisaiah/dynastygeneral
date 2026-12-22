@@ -13,7 +13,7 @@ import { esc } from "@/lib/email/trade-desk/render";
 import { CANT_PLAY, byLock, stakesWeight, ctWhen, isSameCtDay, slotLabel, swingSize, type LeagueLineup, type LineupPanel, type LineupPlayer, type CloseCall, INACTIVES_LEAD_MIN, type MatchupCall, type MoneyballSwap, SWAP_GAP_PTS, MIN_GAMES, type RoleHold, type FullRosterHold, type StrategistFix, nothingToSet, expectedPts, valuePair } from "./lineup";
 import { SCORED_WEEK_PTS, SCORED_WEEKS_FOR_ROLE, RECENT_WEEKS } from "@/lib/players/recent-production";
 import { rankPhrase, type DefenseRead } from "./matchup";
-import { blendInputs, pts1 } from "./expected-words";
+import { blendInputs, pts1, recentAside, recentClause } from "./expected-words";
 import { bareSurname, shortNamer } from "@/lib/players/short-name";
 import { countNoun, joinList } from "@/lib/voice/count-noun";
 import { decisionTotal } from "@/lib/decisions/home-headline";
@@ -94,10 +94,10 @@ export function earlyReason(f: StrategistFix, surname: Namer): string {
   // sentence below, which shows the chance he plays, so the line never reads against its own call.
   const rawAgrees = !!st.ppg && !!r.ppg && (c.start ? r.ppg.raw > st.ppg.raw : st.ppg.raw * c.playRate >= r.ppg.raw) && (ru?.raw == null || ru.raw <= r.ppg.raw);
   if (c.basis === "rate" && st.ppg && r.ppg && rawAgrees) {
-    const [a, b] = c.start ? [[R, r.ppg.raw], [S, st.ppg.raw]] as const : [[S, st.ppg.raw], [R, r.ppg.raw]] as const;
+    const [a, b] = c.start ? [[R, r.ppg.raw, r.ppg], [S, st.ppg.raw, st.ppg]] as const : [[S, st.ppg.raw, st.ppg], [R, r.ppg.raw, r.ppg]] as const;
     const third = ru && ru.raw != null ? `; ${surname(ru.name)} averages ${fmtAvg(ru.raw)}` : "";
     const clock = c.start && !third ? "and his news comes" : `and ${S}'s news comes`;
-    return `${a[0]} averages ${fmtAvg(a[1])} points a game; ${b[0]} averages ${fmtAvg(b[1])}${third}, ${clock} after ${R} kicks off.`;
+    return `${a[0]} averages ${fmtAvg(a[1])} points a game${recentAside(a[2])}; ${b[0]} averages ${fmtAvg(b[1])}${recentAside(b[2])}${third}, ${clock} after ${R} kicks off.`;
   }
   const tens = Math.max(1, Math.round(c.playRate * 10));
   if (c.thinFallbackGames != null && !c.start) {
@@ -352,7 +352,7 @@ function repClause(f: StrategistFix, asOf: Date): string {
   if (!r && f.freeAgent) return `Nobody healthy on that bench fits the slot. Pick up ${faName(f.freeAgent)}${f.freeAgent.drop ? "," : ""} and start ${him(f.freeAgent)} by ${ctWhen(f.freeAgent.kickoff, asOf)} CT, when his game kicks off.`;
   if (!r && f.faNone) return `Nobody healthy on that bench fits the slot, and ${noFaFact(f.faNone, { floor: true })}.`;
   if (!r) return `Nobody healthy on that bench fits the slot, so it takes a free agent${f.lock ? `, picked up and started by ${ctWhen(f.lock, asOf)} CT, before the next games lock` : ""}.`;
-  const rate = r.ppg && r.ppg.games >= 3 ? ` (${fmt1(r.ppg.raw)} points a game)` : "";
+  const rate = r.ppg && r.ppg.games >= 3 ? ` (${fmt1(r.ppg.raw)} points a game${recentClause(r.ppg)})` : "";
   const passed = f.faPassed ? ` ${PASSED(f.faPassed)}` : "";
   return `${r.name}${rate} is your best healthy fit on the bench, and he plays ${plays(r, asOf)}.${passed}`;
 }
@@ -619,7 +619,7 @@ export const defClause = (team: string, pos: string | null, d: DefenseRead) =>
 export function matchupMove(m: MatchupCall, l: LeagueLineup): string {
   const s = m.starter;
   const a = m.alt!;
-  return `In ${inLeague(l)}, start ${a.name} over ${s.name}${m.lock ? ` by ${ctWhen(m.lock, l.asOf)} CT` : ""}. ${s.name} faces ${defClause(s.kickoff!.opponent, s.pos, m.def)}. ${a.name} scores as much or more (${fmt1(a.ppg!.raw)} points a game to ${fmt1(s.ppg!.raw)}) and faces ${defClause(a.kickoff!.opponent, a.pos, m.altDef!)}.`;
+  return `In ${inLeague(l)}, start ${a.name} over ${s.name}${m.lock ? ` by ${ctWhen(m.lock, l.asOf)} CT` : ""}. ${s.name} faces ${defClause(s.kickoff!.opponent, s.pos, m.def)}. ${a.name} scores as much or more (${fmt1(a.ppg!.raw)} points a game${recentClause(a.ppg)} to ${fmt1(s.ppg!.raw)}${recentClause(s.ppg)}) and faces ${defClause(a.kickoff!.opponent, a.pos, m.altDef!)}.`;
 }
 
 /** Tough matchups with no better bench play, compact. */
@@ -908,7 +908,7 @@ export function blindSpotLine(pair: { bench: LineupPlayer; starter: LineupPlayer
 export function swapWhy(s: MoneyballSwap, _surname: Namer): string {
   const b = s.bench, st = s.starter;
   const reason = projectionSwapReason(s, b.name, st.name)
-    ?? `${b.name} averages ${fmt1(b.ppg!.raw)} points a game over ${b.ppg!.games} games to ${st.name}'s ${fmt1(st.ppg!.raw)}; after adjusting for sample size, it is ${inTen(s.p_higher)} that ${b.name}'s rate is the higher one.`;
+    ?? `${b.name} averages ${fmt1(b.ppg!.raw)} points a game over ${b.ppg!.games} games${recentAside(b.ppg)} to ${st.name}'s ${fmt1(st.ppg!.raw)}${recentAside(st.ppg)}; after adjusting for sample size, it is ${inTen(s.p_higher)} that ${b.name}'s rate is the higher one.`;
   const blind = blindSpotLine(s);
   return blind ? `${reason} ${blind}` : reason;
 }
@@ -1193,7 +1193,7 @@ function swapRowWhy(s: MoneyballSwap, surname: Namer): string {
 
 function rateWhy(bench: LineupPlayer, starter: LineupPlayer, surname: Namer): string {
   const a = ppgOf(bench), b = ppgOf(starter);
-  return a && b ? `${surname(bench.name)} averages ${fmt1(bench.ppg!.raw)} points a game; ${surname(starter.name)} averages ${fmt1(starter.ppg!.raw)}.` : `${bench.name} has the higher scoring rate this season.`;
+  return a && b ? `${surname(bench.name)} averages ${fmt1(bench.ppg!.raw)} points a game${recentAside(bench.ppg)}; ${surname(starter.name)} averages ${fmt1(starter.ppg!.raw)}${recentAside(starter.ppg)}.` : `${bench.name} has the higher scoring rate this season.`;
 }
 
 export function collectMoves(p: LineupPanel): Move[] {

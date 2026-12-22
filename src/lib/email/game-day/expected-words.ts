@@ -8,7 +8,7 @@
  * so the inputs a line names always produce the number it prints (design-qa on #858: "expects Mitchell to
  * score 8.6 ... reads Sleeper's projections (8.2 and 3.9)" while 8.6 also blended his 10.4 a game).
  */
-import { MIN_GAMES, type PpgRead } from "./lineup";
+import { MIN_GAMES, recentDiffers, type PpgRead } from "./lineup";
 import { countNoun } from "@/lib/voice/count-noun";
 
 /** One side of a comparison: the name as the line prints it, Sleeper's projection, his rate on this roster. */
@@ -20,7 +20,7 @@ export interface BlendSide {
    * actually blends, as "the engine's season rate" (never "averages": an average is only ever raw,
    * and 777. Cam Ward's raw 28.5 a game blends as 25.0).
    */
-  ppg: Pick<PpgRead, "games" | "shrunk"> | null;
+  ppg: (Pick<PpgRead, "games" | "shrunk"> & Partial<Pick<PpgRead, "raw" | "recent">>) | null;
   /** Not on this roster at all (a waiver add): he has no games for you by definition. */
   freeAgent?: boolean;
   /** Unrostered now but his rate comes from games he played for this roster earlier (a dropped player). */
@@ -39,6 +39,28 @@ export const pts1 = (n: number) => {
   return Number(t) === 0 ? "0" : t;
 };
 const fmt1 = pts1;
+
+/**
+ * A season rate that no longer describes his role never stands alone (#1022, OR39; Isaiah on Sam LaPorta, Dec 20:
+ * "Laporta keeps scoring almost nothing ... any reason Laporta would get 10"). When recentDiffers (lineup.ts), the
+ * printed rate carries his last RECENT_RATE_WEEKS weeks: "his season rate of 8.4 a game (5.4 over his last 8 games)".
+ */
+type RecentInput = Partial<Pick<PpgRead, "raw" | "recent">>;
+export function recentRateWords(ppg: RecentInput | null | undefined): string | null {
+  const r = ppg?.recent;
+  if (!ppg || !r || !recentDiffers(ppg)) return null;
+  return `${fmt1(r.raw)} over his last ${r.games === 1 ? "game" : countNoun(r.games, "game")}`;
+}
+/** " (8.4 over his last 4 games)" after a printed season rate, or "". */
+export const recentAside = (ppg: RecentInput | null | undefined) => {
+  const w = recentRateWords(ppg);
+  return w ? ` (${w})` : "";
+};
+/** ", 8.4 over his last 4 games" inside a parenthesis that already holds the rate, or "". */
+export const recentClause = (ppg: RecentInput | null | undefined) => {
+  const w = recentRateWords(ppg);
+  return w ? `, ${w}` : "";
+};
 /** True when expectedPts blends his season rate (the same test expectedPts applies). */
 export const blendsRate = (s: { ppg: Pick<PpgRead, "games"> | null }) => !!s.ppg && s.ppg.games >= MIN_GAMES;
 /**
@@ -52,7 +74,7 @@ const aloneWhy = (s: BlendSide) =>
 /** Where a dropped player's rate came from: " (3 games on your roster earlier this season)". */
 const wasYoursNote = (s: BlendSide) => (s.wasYours && s.ppg ? ` (${countNoun(s.ppg.games, "game")} on your roster earlier this season)` : "");
 /** "Young 19.1 and 17.4": his projection, then his season rate. */
-const blendedSide = (s: BlendSide) => `${s.name}${wasYoursNote(s)} ${fmt1(s.proj)} and ${fmt1(s.ppg!.shrunk)}`;
+const blendedSide = (s: BlendSide) => `${s.name}${wasYoursNote(s)} ${fmt1(s.proj)} and ${fmt1(s.ppg!.shrunk)}${recentAside(s.ppg)}`;
 
 /**
  * Every number sits beside its player's name, in the order the caller passes the sides (the order the
@@ -67,7 +89,7 @@ export function blendInputs(a: BlendSide, b: BlendSide): string {
   if (ra && rb) return `It blends each player's Sleeper projection with his season rate: ${blendedSide(a)}, ${blendedSide(b)}.`;
   if (ra || rb) {
     const r = ra ? a : b, u = ra ? b : a;
-    return `It blends Sleeper's ${fmt1(r.proj)} for ${r.name}${wasYoursNote(r)} with his season rate of ${fmt1(r.ppg!.shrunk)} a game; ${aloneWhy(u)}, so his ${fmt1(u.proj)} is Sleeper's alone.`;
+    return `It blends Sleeper's ${fmt1(r.proj)} for ${r.name}${wasYoursNote(r)} with his season rate of ${fmt1(r.ppg!.shrunk)} a game${recentAside(r.ppg)}; ${aloneWhy(u)}, so his ${fmt1(u.proj)} is Sleeper's alone.`;
   }
   const both = `both are Sleeper's projections (${a.name} ${fmt1(a.proj)}, ${b.name} ${fmt1(b.proj)})`;
   if (!unrostered(a) && !unrostered(b)) return `Neither has ${MIN_GAMES} games for you, so ${both}.`;

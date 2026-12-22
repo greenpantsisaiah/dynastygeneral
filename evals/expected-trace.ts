@@ -13,7 +13,9 @@ const close = (a: number, b: number) => Math.abs(a - b) <= 0.1 + 1e-9;
  * `expected` maps each name to the expected points the line printed; `sleeper(name)` is Sleeper's real
  * projection (rounded to one decimal) or NaN when unknown. Returns ok plus why it failed.
  */
-export function traceInputs(sentence: string, expected: Map<string, number>, sleeper: (name: string) => number): { ok: boolean; why: string } {
+export function traceInputs(raw: string, expected: Map<string, number>, sleeper: (name: string) => number): { ok: boolean; why: string } {
+  // His recent rate (#1022) prints beside a season rate for context and is no input to the blend.
+  const sentence = withoutRecentRate(raw);
   const projOk = (name: string, p: number) => { const r = sleeper(name); return Number.isNaN(r) || close(r, p); };
   // A number printed as "Sleeper's alone" is the expected number itself: it must print as the same string.
   const same = (name: string, shown: string) => expected.has(name) && expected.get(name)!.toFixed(1) === shown;
@@ -40,6 +42,9 @@ export function traceInputs(sentence: string, expected: Map<string, number>, sle
   }
   return { ok: false, why: `no inputs sentence: ${sentence}` };
 }
+
+/** Drops the recent-rate aside ("(5.4 over his last 8 games)" or ", 5.4 over his last 8 games") a season rate can carry (#1022). */
+export const withoutRecentRate = (s: string) => s.replace(/(?: \(|, )[\d.]+ over his last (?:\d+ games|game)\)?/g, "");
 
 /**
  * A line that prints a player's raw "averages N" and a season rate must say what separates them

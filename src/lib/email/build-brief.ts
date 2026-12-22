@@ -35,7 +35,7 @@ import { isBuildPlan } from "@/lib/strategy/posture/plan";
 import { managerLabel } from "@/lib/coach/league-identity";
 import type { TradeItem } from "@/lib/decisions/items";
 import { callReceipt, checkedTradeCall, gradeGameDayCalls, lineupLookBack, scoresFinal, type GameDayCallRow } from "@/lib/email/trade-desk/look-back";
-import { seasonPpg, shrinkPpg } from "@/lib/email/game-day/lineup";
+import { rosterRate, seasonPpg, shrinkPpg } from "@/lib/email/game-day/lineup";
 import type { DeskLookBack } from "@/lib/email/trade-desk/model";
 import { resolvePlayers } from "@/lib/players/cache";
 import { getHardStarterReqs } from "@/lib/engine/roster-fit";
@@ -276,10 +276,7 @@ export async function buildBriefLeagues(args: {
             projectedOf,
             // This season's rate on this roster for the week ahead: the lineup panel's read, so a claim's
             // expected points equal the lineup row's for the same player (OR39, #860).
-            ppgOf: (id, pos) => {
-              const g = seasonPpg(matchupsByWeek as Parameters<typeof seasonPpg>[0], me.roster_id, id, resultsWeek + 1);
-              return shrinkPpg(pos, g.games, g.raw);
-            },
+            ppgOf: (id, pos) => rosterRate(matchupsByWeek as Parameters<typeof rosterRate>[0], me.roster_id, id, resultsWeek + 1, pos),
             onHold: (h) => holds.push(h),
             lineupIds: me.starter_player_ids ?? [],
             thisWeekCounts,
