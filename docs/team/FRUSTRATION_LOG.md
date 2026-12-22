@@ -88,3 +88,4 @@ Every coded frustration, one row each, oldest first. History only: this file doe
 | 81 | Dec 15 to 18 | (an Ads Manager step asked of him that could not work) | A3 | Coordinator and chief of staff | 2 | Asked before checking the platform could do it |
 | 82 | Dec 19 | Do I look at 4, 9, and 10? Others? None? (welcome previews) | K2 | Coordinator and chief of staff | 1 | A review ask with no single yes/no |
 | 83 | Dec 21 | the product has been such an abysmal disaster, with my complete lack of faith in you keeping true to the product's purpose (#1032) | P2 | Coordinator and chief of staff | 3, replay case owed | The team shipped 161 changes a week without holding the purpose card; outreach stopped |
+| 84 | Dec 21 | I don't know what the trade advisor's scheduled task is, nor have I ever heard of the 20-minute grading project I need to do | K1 | Coordinator and chief of staff | 2 | Asks carried for 3 briefs (#498) in team terms; never checked that he had seen them |

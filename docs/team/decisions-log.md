@@ -4,6 +4,7 @@ Isaiah's decisions, newest first, with where he made them. Agents read this befo
 
 | Date | Decision | Where | Recorded by |
 |---|---|---|---|
+| 2026-12-21 | Off his list: blind grading (#498, closed; seat scores stay draft) and the trade advisor routine (stays off). He had never heard of either | In session, answering brief #1026 | Chief of staff, 2026-12-21 brief |
 | 2026-12-21 | No creator outreach until he rearchitects the product: "I don't want to send any [pitches] to anyone while the product has been such an abysmal disaster ... I'm going to have to rearchitect now and figure it out before I want to do any outreach." Closes #826, #404 to #407 | In session with the chief of staff, answering brief #1026 decision 3; owner feedback #1032 | Chief of staff, 2026-12-21 brief |
 | 2026-12-21 | Switch the offseason Meta ads (offseason-1) off. Closes #825 | In session, brief #1026 decision 2 | Chief of staff, 2026-12-21 brief |
 | 2026-12-21 | Yes: email links open a signup's own read signed out, and count the visit (#996) | In session, brief #1026 decision 1 | Chief of staff, 2026-12-21 brief |
@@ -58,4 +59,4 @@ No human comment on brief #515 or any decision issue on GitHub this week; every 
 
 ## Open decisions awaiting Isaiah (as of brief 2026-12-21)
 
-No human comment on brief #712 or any decision issue on GitHub this week (every greenpantsisaiah comment since Dec 14 carries an agent footer). Decisions above were made in project threads or on cards and quoted by the work that acted on them. Closed as answered: #702 (the $700 cap). Asked in the brief and answered the same evening: #996 yes, #825 switch off, #826 no outreach until he rearchitects. Waiting, no default: #973 (`GH_WATCH_TOKEN` in Vercel), #498 (blind grades), #768 (merge PR #763), the trade advisor routine (off since Dec 8). Routed away from him: #949 and #835 migrations (reviewer checks them against the Dec 3 auto-apply approval). See `docs/team/briefs/2026-12-21.md`.
+No human comment on brief #712 or any decision issue on GitHub this week (every greenpantsisaiah comment since Dec 14 carries an agent footer). Decisions above were made in project threads or on cards and quoted by the work that acted on them. Closed as answered: #702 (the $700 cap). Asked in the brief and answered the same evening: #996 yes, #825 switch off, #826 no outreach until he rearchitects. Waiting, no default: #973 (`GH_WATCH_TOKEN` in Vercel), #768 (merge PR #763). Removed from his list: #498 and the trade advisor routine. Routed away from him: #949 and #835 migrations (reviewer checks them against the Dec 3 auto-apply approval). See `docs/team/briefs/2026-12-21.md`.
