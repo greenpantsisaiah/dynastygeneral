@@ -16,6 +16,7 @@ import { buildWelcomeReads, PLAN_COLOR, tradesInSeason, type WelcomeRead } from 
 import { oneSeasonStanding, shortCall, weekCalls, welcomeTiles, type WeekCall } from "@/lib/email/welcome-brief";
 import { joinList } from "@/lib/voice/count-noun";
 import { ordinal } from "@/lib/email/trade-desk/render";
+import { fetchWeekProjections } from "@/lib/players/recent-production";
 import { slotLabel } from "@/lib/players/future-picks";
 import { renderTeamRead, type TeamReadCard, type TeamReadModel } from "./render";
 
@@ -59,18 +60,33 @@ export function shortMove(l: DeskLeague, scout: LeagueScout | null, read: Welcom
   return { when, text: `Hold ${isBuildPlan(plan.category) || plan.category === "balanced" ? "the core" : "your veterans"}${alive ? " and win the title first" : ""}: ${keep}.` };
 }
 
+/**
+ * The site's own lineup call ("Make 2 changes: start A for B (out) by Thu 7:15 PM CT. Then ..."), as a short list.
+ * It never names a player to drop: that is a call on a whole dynasty roster, and one lineup line cannot make it.
+ */
+export function lineupChanges(verdict: string): { count: string; text: string } | null {
+  // Read up to each deadline, not to the first full stop: "Chris Rodriguez Jr. for ..." has one in the name.
+  const m = /^Make (\d+ changes?): (.+? CT)\.(?: Then (.+? CT)\.)?/.exec(verdict);
+  if (!m) return null;
+  const moves = [m[2], m[3]]
+    .filter(Boolean)
+    .flatMap((x) => x.split(/(?<= CT)(?:,| and) (?=start |put |set |replace |add )/i))
+    .map((x) => x.replace(/^start /, "").replace(/^./, (c) => c.toUpperCase()))
+    .map((x) => (/, dropping /.test(x) ? `${x.replace(/, dropping .+?,?(?= by [A-Z][a-z]{2} )/, "")}, if you have a roster spot to spare` : x));
+  // One deadline shared by several moves in a row is said once, after the last of them.
+  const due = (x: string | undefined) => / by [A-Z][a-z]{2} [\d:]+ [AP]M CT$/.exec(x ?? "")?.[0] ?? null;
+  const parts = moves.map((x, i) => (due(x) && due(x) === due(moves[i + 1]) ? `${x.slice(0, -due(x)!.length)}, ` : `${x}. `));
+  return { count: m[1], text: parts.join("").trim() };
+}
+
 /** This week in one line: the changes by name, or that there is nothing to set. */
 export function weekLine(l: DeskLeague, call: WeekCall | undefined, read: Pick<WelcomeRead, "weekNote">): TeamReadCard["week"] {
   const kind = l.playoff?.status.kind;
   if (kind === "eliminated" || kind === "bye") return read.weekNote ? { label: "This week", text: read.weekNote } : null;
   if (!call || call.verb === "Set") return kind === "consolation" ? { label: "This week", text: "consolation game, it does not count." } : null;
   const aside = kind === "consolation" ? " (consolation game)" : "";
-  // Read up to each deadline, not to the first full stop: "Chris Rodriguez Jr. for ..." has one in the name.
-  const make = /^Make (\d+ changes?): (.+? CT)\.(?: Then (.+? CT)\.)?/.exec(call.verdict);
-  if (make) {
-    const moves = [make[2], make[3]].filter(Boolean).flatMap((x) => x.split(/(?<= CT)(?:,| and) (?=start |put |set )/i)).map((x) => x.replace(/^start /, "").replace(/^./, (c) => c.toUpperCase()));
-    return { label: `This week · ${make[1]}${aside}`, text: `${moves.join(". ")}.` };
-  }
+  const make = lineupChanges(call.verdict);
+  if (make) return { label: `This week · ${make.count}${aside}`, text: make.text };
   return { label: `This week · ${call.verb === "Fix" ? "change" : "check"}${aside}`, text: shortCall(call, l) };
 }
 
@@ -103,6 +119,8 @@ export async function buildTeamRead(a: TeamReadArgs): Promise<TeamReadResult> {
   const nfl = await getNflState();
   if (!nfl || !nfl.week) return { ok: false, reason: "nfl_state_unavailable" };
   const tag = "team-read";
+  // Without this week's projections the lineup engine still answers, but not with the calls the site shows. Wait for the next run.
+  if (nfl.season_type === "regular" && (await fetchWeekProjections(nfl.season, nfl.week, 1)).size === 0) return { ok: false, reason: "projections_missing" };
   const [{ leagues }, desk] = await Promise.all([
     buildBriefLeagues({ username: a.username, season: nfl.season, nflWeek: nfl.week, seasonType: nfl.season_type, logTag: tag, now: a.now, withCharacter: true }),
     nfl.season_type === "regular" ? loadLineupDesk({ username: a.username, season: nfl.season, week: nfl.week, logTag: tag, now: a.now }) : Promise.resolve(null),
@@ -149,7 +167,7 @@ export async function buildTeamRead(a: TeamReadArgs): Promise<TeamReadResult> {
     oneSeason: (inSeason ? tiles : []).map((t) => {
       const l = leagues.find((x) => x.leagueId === t.leagueId);
       const c = calls.get(t.leagueId);
-      return { name: t.leagueName, standing: oneSeasonStanding(t, l), pill: c?.verb === "Fix" ? "Change" : c?.verb === "Check" ? "Check" : null, text: shortCall(c, l) };
+      return { name: t.leagueName, standing: oneSeasonStanding(t, l), pill: c?.verb === "Fix" ? "Change" : c?.verb === "Check" ? "Check" : null, text: (c && lineupChanges(c.verdict)?.text) || shortCall(c, l) };
     }),
     unread: leagues.filter((l) => !ids.has(l.leagueId) && (dynasty(l.leagueId) || (inSeason && !tiles.some((t) => t.leagueId === l.leagueId)))).map((l) => l.leagueName.trim().replace(/\.+$/, "")),
     homeUrl: `${app}/home`,

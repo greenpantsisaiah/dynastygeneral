@@ -7,6 +7,7 @@
  *   npx tsx evals/sealed-email.test.ts
  */
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
+import { lineupChanges } from "../src/lib/email/sealed-read/build";
 import { fingerprint, openSealed, readSealedFile } from "../src/lib/email/sealed-read/seal";
 import { loadPlayoffWeekSnapshot, loadRegularSeasonSnapshot, type RealLeagueSnapshot } from "./fixtures/real-leagues/load";
 
@@ -28,8 +29,8 @@ async function main() {
   check("the approved copy opens", opened.ok);
   if (!opened.ok) process.exit(1);
 
-  const read = async (s: RealLeagueSnapshot) => {
-    const restore = installSnapshotFetch(s);
+  const read = async (s: RealLeagueSnapshot, sleeperWeeks = true) => {
+    const restore = installSnapshotFetch(s, { sleeperWeeks });
     try {
       // A fresh copy per read: player values are cached inside one.
       const copy = openSealed(bytes, version);
@@ -55,6 +56,11 @@ async function main() {
   for (const k of Object.keys(empty.fantasycalc)) empty.fantasycalc[k] = [];
   const none = await read(empty);
   check("no player values, no email", !none.ok && none.reason === "player_values_missing");
+  const blind = await read(loadPlayoffWeekSnapshot(), false);
+  check("no weekly projections, no email", !blind.ok && blind.reason === "projections_missing");
+  check("never names a player to drop", ![playoffs, regular].some((r) => r.ok && /\bdrop(ping)?\b/i.test(r.text)));
+  const two = lineupChanges("Make 2 changes: start Bigsby for Charbonnet (out) by Thu 7:15 PM CT. Then replace Tate (out) with free agent Devaughn Vele, dropping Tyjae Spears, by Sun 12:00 PM CT. If Warren is ruled out Sun 10:30 AM CT, start Raridon.");
+  check("a drop is left to the reader", two?.text === "Bigsby for Charbonnet (out) by Thu 7:15 PM CT. Replace Tate (out) with free agent Devaughn Vele by Sun 12:00 PM CT, if you have a roster spot to spare.", two?.text);
   const contender = regular.ok ? regular.text.split("\n\n").find((x) => x.startsWith("The Final Countdown")) ?? "" : "";
   check("the 11-2 contender is told to win first too", /Win the title first\. Then sell/.test(contender), contender);
 }
