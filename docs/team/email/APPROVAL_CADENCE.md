@@ -1,6 +1,12 @@
 # Email sending: auto-send unless Isaiah holds it
 
-**On hold (the freeze, 2026-12-22).** The emails in `HELD_UNTIL_APPROVED` (`src/lib/email/holds.ts`) do the opposite: silence means nothing sends, previews stop, and only a Send now tap sends. Signups wait for their welcome and are not dropped. The rest of this page applies to an email only after it comes off that list.
+**The weekly email is sealed (Isaiah, 2026-12-22).** Emails in `HELD_UNTIL_APPROVED` (`src/lib/email/holds.ts`) do the opposite of this page: silence means nothing sends. Today that is the Tuesday email.
+
+- It is one frozen file, `sealed/team-read.cjs`, that imports nothing from `src/`. Its fingerprint is its version. `scripts/sealed/build.mjs` makes a new one from `src/lib/email/sealed-read/`; that is a new version and starts unapproved.
+- It sends only while a row `email_approved:weekly-brief:{version}` exists. Only the Approve button in Isaiah's own preview writes it (`/api/email/approve`). Never insert it by hand.
+- An approved version keeps sending each Tuesday, with a preview and Hold the day before, as below.
+- If player values or projections are missing, it does not send; the next hourly run tries again (`[email:sealed-waiting]`).
+- A seal keeps good fixes out too. To fix a wrong number: change the source, reseal, show Isaiah old and new side by side.
 
 Decided by Isaiah on 2026-12-01. This replaces the env-var approvals from issue #281: Isaiah never sets a Vercel variable for an email again. It applies to every guarded email: the weekly brief, game day and welcome.
 

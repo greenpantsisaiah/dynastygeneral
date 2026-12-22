@@ -113,7 +113,8 @@ async function main() {
 
   console.log("\n3. The fingerprint follows the render code, not the data");
   const files = fp.renderFiles(root, fp.RENDER_ENTRIES["weekly-brief"]);
-  for (const f of ["src/lib/email/weekly-brief.ts", "src/lib/email/build-brief.ts", "src/lib/email/trade-desk/render.ts", "src/lib/email/trade-desk/plans.ts", "src/lib/strategy/verdict/load.ts"]) check(`brief closure includes ${f}`, files.includes(f));
+  // The weekly email renders from one sealed file, so the engine is out of its route on purpose.
+  check("weekly closure opens the sealed file, never the old brief", files.includes("src/lib/email/sealed-read/seal.ts") && !files.includes("src/lib/email/weekly-brief.ts"));
   check("brief closure leaves out the landing page and Coach's route", !files.some((f) => f.startsWith("src/components/landing/") || f.startsWith("src/app/api/coach/")));
   const gd = fp.renderFiles(root, fp.RENDER_ENTRIES["game-day"]);
   check("game-day closure includes its email and lineup files", gd.includes("src/lib/email/game-day/email.ts") && gd.includes("src/lib/email/game-day/lineup.ts"));
@@ -141,6 +142,8 @@ async function main() {
   const cfg = fs.readFileSync(path.join(root, "next.config.ts"), "utf8");
   check("next.config.ts stamps both fingerprints and the commit at build", /EMAIL_RENDER_FP_WEEKLY_BRIEF/.test(cfg) && /EMAIL_RENDER_FP_GAME_DAY/.test(cfg) && /EMAIL_RENDER_SHA:\s*process\.env\.VERCEL_GIT_COMMIT_SHA/.test(cfg) && /render-fingerprint\.cjs/.test(cfg));
   for (const [email, rel] of Object.entries(fp.RENDER_ENTRIES)) {
+    // A sealed email cannot drift between preview and send: its version is the file.
+    if (email === "weekly-brief") continue;
     const src = fs.readFileSync(path.join(root, rel), "utf8");
     check(`${email}: the notice stores the stamp after a sent preview`, new RegExp(`if \\(notice && !sendErr && !dry\\) await recordRenderStamp\\(admin, userId, "${email}", slot\\)`).test(src));
     check(`${email}: the broadcast checks drift and reports it`, new RegExp(`checkRenderDrift\\(admin, "${email}", slot\\)`).test(src) && /render_drift: renderDrift/.test(src));

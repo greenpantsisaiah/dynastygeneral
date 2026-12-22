@@ -10,13 +10,14 @@
  *      error tag, the shared note.
  *   2. The pre-send check the hourly incident watch reads expects no Game
  *      Day notice outside the regular season (no "[email:notice-missing]"
- *      alert every offseason Saturday), and looks for the offseason brief's
- *      notice under the offseason version.
+ *      alert every offseason Saturday), and looks for the weekly email's
+ *      notice under the sealed version.
  *   3. Send now names the stand-down instead of "refused (unknown)".
  *
  *   npx tsx --tsconfig tsconfig.json evals/game-day-stand-down.test.ts
  */
 
+import { sealedVersion } from "../src/lib/email/sealed-read/seal";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
@@ -36,8 +37,7 @@ async function main() {
   const season = await import("../src/lib/email/game-day/season");
   const { approvalSlots } = await import("../src/lib/email/approval-slots");
   const { emailSendStatus } = await import("../src/lib/email/send-guard");
-  const { OFFSEASON_BRIEF_TEMPLATE_VERSION } = await import("../src/lib/email/offseason-brief");
-  const { WEEKLY_BRIEF_TEMPLATE_VERSION } = await import("../src/lib/email/weekly-brief");
+    const { WEEKLY_BRIEF_TEMPLATE_VERSION } = await import("../src/lib/email/weekly-brief");
   const { GAME_DAY_TEMPLATE_VERSION } = await import("../src/lib/email/game-day/email");
 
   console.log("1. When Game Day runs");
@@ -85,11 +85,11 @@ async function main() {
     const s = status(nfl);
     const gd = s.rows.find((r) => r.email === "game-day")!;
     check(`${nfl.season_type}: no Game Day alert with no notice (not due)`, !gd.alert && gd.next_send === null && s.gameDayOff, JSON.stringify(gd));
-    check(`${nfl.season_type}: the brief's notice is looked for under the offseason version`, s.slots.find((x) => x.email === "weekly-brief")!.version === OFFSEASON_BRIEF_TEMPLATE_VERSION);
+    check(`${nfl.season_type}: the weekly email's notice is looked for under the sealed version`, s.slots.find((x) => x.email === "weekly-brief")!.version === sealedVersion());
   }
   const reg = status({ season_type: "regular", week: 16 });
   check("regular season: a missing Game Day notice still alerts", reg.rows.find((r) => r.email === "game-day")!.alert && !reg.gameDayOff);
-  check("regular season: the brief's version is the weekly brief's", reg.slots.find((x) => x.email === "weekly-brief")!.version === WEEKLY_BRIEF_TEMPLATE_VERSION);
+  check("regular season: the weekly email's version is the sealed file's", reg.slots.find((x) => x.email === "weekly-brief")!.version === sealedVersion());
   const unread = status(null);
   check("NFL state unreadable: keeps the in-season check (alerts)", unread.rows.find((r) => r.email === "game-day")!.alert && unread.slots.find((x) => x.email === "game-day")!.version === GAME_DAY_TEMPLATE_VERSION);
   const approvals = read("src/app/api/ops/email-approvals/route.ts");

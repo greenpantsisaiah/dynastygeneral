@@ -148,7 +148,7 @@ async function main() {
   const gd = readFileSync("src/app/api/cron/game-day/route.ts", "utf8");
   const wb = readFileSync("src/app/api/cron/weekly-brief/route.ts", "utf8");
   check("game day: the hold branch records the held row", /result\.lint_blocked\+\+[\s\S]{0,600}recordHeld\(admin, userId, sendKind, verdict\.block\)/.test(gd));
-  check("weekly brief: the hold branch records the held row", /\[cron:weekly-brief:lint\][\s\S]{0,300}recordHeld\(admin, userId, sendKind, verdict\.block\)/.test(wb));
+  check("weekly brief: the hold branch records the held row", /\[cron:weekly-brief:lint\][\s\S]{0,300}recordHeld\(admin, userId, sendKind, faults\)/.test(wb));
   check("both crons return held_without_send from the ledger", gd.includes("loadHeldWithoutSend(admin, weekPrefix)") && wb.includes("loadHeldWithoutSend(admin, `${weekKind}_`)"));
   const dry = readFileSync("src/app/api/ops/email-dry-run/route.ts", "utf8");
   check("practice run accepts the game-day email", dry.includes('"game-day"') && /runGameDay/.test(dry));

@@ -113,7 +113,7 @@ async function main() {
   const view = readFileSync(join(process.cwd(), "src/lib/email/send-now-result.ts"), "utf8");
   check("a blocked send lists what the content check flagged", /sendNowResultView\(result\)/.test(page) && /lint_reasons/.test(view) && /What the content check flagged/.test(view));
   for (const f of ["src/app/api/cron/weekly-brief/route.ts", "src/app/api/cron/game-day/route.ts"]) {
-    check(`${f.split("/")[4]}: counts each content-check failure`, /result\.lint_reasons\[r\] = \(result\.lint_reasons\[r\] \?\? 0\) \+ 1/.test(readFileSync(join(process.cwd(), f), "utf8")));
+    check(`${f.split("/")[4]}: counts each content-check failure`, /result\.lint_reasons\[(r|f)\] = \(result\.lint_reasons\[\1\] \?\? 0\) \+ 1/.test(readFileSync(join(process.cwd(), f), "utf8")));
   }
   console.log(`\n${passed} passed, ${failed} failed`);
   if (failed > 0) process.exit(1);

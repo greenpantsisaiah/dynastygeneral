@@ -36,6 +36,7 @@
     "test:email-audience": "tsx --tsconfig tsconfig.json evals/email-audience.test.ts",
     "test:email-approval-hold": "tsx --tsconfig tsconfig.json evals/email-approval-hold.test.ts",
     "test:sealed-email": "tsx --tsconfig tsconfig.json evals/sealed-email.test.ts",
+    "test:sealed-weekly-send": "tsx --tsconfig tsconfig.json evals/sealed-weekly-send.test.ts",
     "test:send-claim": "tsx --tsconfig tsconfig.json evals/send-claim.test.ts",
     "test:lint-policy": "tsx --tsconfig tsconfig.json evals/lint-policy.test.ts",
     "test:integrity": "tsx --tsconfig tsconfig.json evals/integrity.test.ts",

@@ -333,6 +333,8 @@ export const PILLARS: Pillar[] = [
       "src/lib/email/offseason-brief.ts",
       "src/lib/email/trade-desk/**",
       "src/app/api/cron/weekly-brief/**",
+      "src/lib/email/sealed-read/**",
+      "sealed/**",
     ],
     failure_modes: [
       "Says something the app or Coach contradicts.",
@@ -347,6 +349,13 @@ export const PILLARS: Pillar[] = [
         passes_when: "The league is named, never counted; it gets a season plan (plan name, where it stands in the title race, its strongest and thinnest room, one move or one hold) and the league page prints the same plan; no age map for a one-season reader; the content lint is clean.",
         status: "live",
         test: "evals/season-plan.test.ts",
+      },
+      {
+        id: "weekly-sealed-approval",
+        story: "A new version of the Tuesday email is deployed. Isaiah gets the preview Monday; every other account waits.",
+        passes_when: "Nobody else gets anything until he taps Approve on that exact version; after it, each reader gets it once a week, an opted-out one never; any other version, or missing player data, sends nothing.",
+        status: "live",
+        test: "evals/sealed-weekly-send.test.ts",
       },
       {
         id: "brief-every-league",

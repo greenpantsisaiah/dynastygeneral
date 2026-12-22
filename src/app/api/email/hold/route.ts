@@ -51,18 +51,18 @@ function describe(s: SendSlot): string {
     : `the ${EMAIL_LABEL[s.email]}, version ${s.version}, set for ${sendLabel(s.slot, hour)}`;
 }
 
-const WAITING = (s: SendSlot) => page("This email is on hold", p(`Nobody gets ${esc(describe(s))} until you approve a version. There is nothing to do here.`));
+const WAITING = (s: SendSlot) => page("This email is on hold", p(`Nobody gets ${esc(describe(s))} until you approve this version. There is nothing to do here.`));
 const INVALID = () => page("This link does not work", p("The Hold link is incomplete or was changed. Use the button in the latest preview email."), 400);
 
 export async function GET(request: Request): Promise<Response> {
   const parsed = parse(new URL(request.url));
   if (!parsed) return INVALID();
-  if (needsApproval(parsed.slot.email)) return WAITING(parsed.slot);
   const gate = await readSendGate(getAdminClient(), parsed.slot).catch((err) => {
     console.error("[email:hold:read]", err instanceof Error ? err.message : err);
     return null;
   });
   if (!gate) return page("Could not read this send", p("The database did not answer. Try again in a minute."), 503);
+  if (needsApproval(parsed.slot.email) && !gate.approved) return WAITING(parsed.slot);
   if (gate.held) return page("This send is held", p(`Nobody gets ${esc(describe(parsed.slot))}.`) + btn("Release the hold", "release", false));
   return page("Hold this send?", p(`Holding stops ${esc(describe(parsed.slot))}. Users get nothing until a new version goes out or you release the hold.`) + btn("Hold this send", "hold", true));
 }
@@ -70,7 +70,6 @@ export async function GET(request: Request): Promise<Response> {
 export async function POST(request: Request): Promise<Response> {
   const parsed = parse(new URL(request.url));
   if (!parsed) return INVALID();
-  if (needsApproval(parsed.slot.email)) return WAITING(parsed.slot);
   const form = await request.formData().catch(() => null);
   const action = form?.get("action");
   if (action !== "hold" && action !== "release") return INVALID();

@@ -1,0 +1,10 @@
+# Design note: the sealed weekly email
+
+- **Pillar and purpose.** `weekly-brief`: bring each manager back every Tuesday with a read of their teams. Serves `win-the-decision`.
+- **The user problem.** Isaiah, 2026-12-22: emails he approved kept being replaced by different ones. The welcome layout he approved on Dec 18 was reworded on Dec 21 with no yes from him. He froze the product and approved one build: that email, sent weekly, where only the numbers change unless he says yes.
+- **Outside evidence (OR37).** None used. This changes how a version reaches users, not how managers are treated.
+- **Designed from the purpose.** An approved email should be a thing, not a promise about code. So the email's engine and layout are bundled into one file, `sealed/team-read.cjs`, that imports nothing from `src/`. Its fingerprint is its version. The route sends it only while the owner's own approval of that version is on record. Kept: the audience, opt-outs, claims, preview, Hold and Send now. Replaced: the brief and offseason brief as what the Tuesday cron sends.
+- **One source of truth.** The sealed copy is built from the same canonicals the app uses (`planSells`, `buildWelcomeReads`, `loadLineupDesk`). The copy is frozen, so if those change later the site and the email can disagree until a new version is approved. That is the cost of a seal.
+- **Failure modes.** No player values, no projections: nobody gets that email until the data is back. A league with no read is named. No dynasty team: lineup calls only. No Sleeper name, or nothing to say after the season: no email. A drop is never named.
+- **What breaks at scale.** Each read takes several Sleeper calls; the route keeps its time budget and the next hourly run finishes the list. Many leagues: as many teams as fit under Gmail's cut-off are broken down.
+- **How we will know it works.** `weekly-sealed-approval` (the real route, faked database and Resend) and `evals/sealed-email.test.ts`. In production: `[email:sealed-refused]`, `[email:sealed-waiting]` and `[cron:weekly-brief:skipped]` open incidents.
