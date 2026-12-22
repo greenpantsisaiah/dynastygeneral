@@ -15,7 +15,7 @@
  *      (market mode, no dynasty rubric); dynasty and keeper leagues keep the
  *      dynasty set and the rubric
  *   3. every one-season team identity ranks the lineup on that market, and
- *      Imaginary Football no longer reads "QB, 0 startable QBs" as its room to address
+ *      Imaginary Football reads "0 startable QBs" only when that market says none is
  *
  *   npx tsx --tsconfig tsconfig.json evals/redraft-value-set.test.ts
  */
@@ -116,8 +116,15 @@ async function main() {
     if (name === "Imaginary Football") {
       // Incident #965's exact case: on dynasty values this read "QB 8/10: 0 startable QBs of 2 rostered" and
       // "Lineup rank 7/10" for the 1 seed whose QB beats every free agent.
-      check('Imaginary Football: the panel never prints "0 startable QBs"', !/\b0 startable QBs\b/.test(line), line);
-      check("Imaginary Football: QB is not the room to address", weak?.position !== "QB", line);
+      // Counted here from the raw this-season market in the capture: his QBs among the league's top 10 rostered
+      // QBs (10 teams, 1 QB each). On Dec 19 that was at least one. Once both sit outside it, 0 is the true count.
+      const market = fc["redraft:1:0.5"] as Array<{ player: { sleeperId?: string | null; position: string }; value: number }>;
+      const qbValue = new Map(market.filter((x) => x.player.position === "QB").map((x) => [String(x.player.sleeperId), x.value]));
+      const held = (entry.rosters as Array<{ owner_id: string; players?: string[] }>).flatMap((r) => (r.players ?? []).filter((id) => qbValue.has(id)).map((id) => ({ mine: r.owner_id === userId, v: qbValue.get(id)! })));
+      const mine = held.sort((a, b) => b.v - a.v).slice(0, entry.rosters.length).filter((x) => x.mine).length;
+      check(`Imaginary Football: startable QBs match this season's market (${mine} of the top ${entry.rosters.length})`, ctx.snapshot.rosters.find((r) => r.is_me)?.startable_counts?.QB === mine, line);
+      check('Imaginary Football: "0 startable QBs" prints only when that market says so', mine === 0 || !/\b0 startable QBs\b/.test(line), line);
+      check("Imaginary Football: QB is the room to address only when no QB of his is startable", mine === 0 || weak?.position !== "QB", line);
     }
   }
   globalThis.fetch = replay;

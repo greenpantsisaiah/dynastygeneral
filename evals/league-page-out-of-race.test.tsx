@@ -24,7 +24,32 @@ function check(name: string, ok: boolean, detail?: unknown) {
   console.log(`  ${ok ? "✓" : "✗"} ${name}${detail !== undefined && !ok ? ` (${typeof detail === "string" ? detail : JSON.stringify(detail)})` : ""}`);
 }
 
-type Entry = { r?: number; t1?: number | null; t2?: number | null };
+type From = { w?: number; l?: number } | null;
+type Entry = { m?: number; r?: number; t1?: number | null; t2?: number | null; t1_from?: From; t2_from?: From };
+type Row = { roster_id: number; points?: number };
+
+/**
+ * This week's opponents for a roster in one raw bracket. Sleeper posts the next round late (#1029), so a
+ * blank slot is read by hand from the game that feeds it: that game's two teams, ordered by the capture's
+ * own scores for the week it was played. Worked out here, not by our bracket code.
+ */
+function opponentsIn(bracket: Entry[], me: number, round: number, rowsOf: (round: number) => Row[]): number[] {
+  const slot = (g: Entry, t: "t1" | "t2"): number | null => {
+    if (g[t] != null) return g[t]!;
+    const from = t === "t1" ? g.t1_from : g.t2_from;
+    const src = bracket.find((x) => x.m === (from?.w ?? from?.l));
+    if (!from || !src || src.t1 == null || src.t2 == null) return null;
+    const pts = (id: number) => rowsOf(src.r!).find((x) => x.roster_id === id)?.points ?? 0;
+    const [a, b] = [pts(src.t1), pts(src.t2)];
+    if (a === b) return null;
+    return (from.w != null) === a > b ? src.t1 : src.t2;
+  };
+  return bracket
+    .filter((g) => g.r === round)
+    .map((g) => [slot(g, "t1"), slot(g, "t2")])
+    .flatMap(([a, b]) => (a === me ? [b] : b === me ? [a] : []))
+    .filter((x): x is number => x != null);
+}
 
 async function main() {
   const log = console.log;
@@ -86,11 +111,12 @@ async function main() {
       check(`${name}: the strip links the plan card`, html.includes('href="#plan"'));
       if (kind === "consolation") {
         consolation++;
-        // Opponent from the raw Sleeper bracket in the capture (winners or losers, this round).
+        // Opponent from the raw Sleeper bracket and scores in the capture (winners or losers, this round).
         const me = entry.rosters.find((r) => r.owner_id === snap.user.user_id || (r.co_owners ?? []).includes(snap.user.user_id))!;
         const raw = entry as unknown as { winners_bracket?: Entry[]; losers_bracket?: Entry[] };
-        const games = [...(raw.winners_bracket ?? []), ...(raw.losers_bracket ?? [])].filter((g) => g.t1 === me.roster_id || g.t2 === me.roster_id);
-        const oppIds = games.map((g) => (g.t1 === me.roster_id ? g.t2 : g.t1)).filter((x): x is number => x != null);
+        const start = Number((entry.league.settings as Record<string, unknown>).playoff_week_start);
+        const rowsOf = (round: number) => (entry.matchups[String(start + round - 1)] ?? []) as unknown as Row[];
+        const oppIds = [raw.winners_bracket, raw.losers_bracket].flatMap((b) => opponentsIn(b ?? [], me.roster_id, ns.week - start + 1, rowsOf));
         // Every name Sleeper has for those rosters' owners (team name, handle).
         const users = (entry as unknown as { users?: Array<{ user_id: string; display_name?: string; metadata?: { team_name?: string } }> }).users ?? [];
         const oppNames = oppIds
@@ -100,7 +126,7 @@ async function main() {
           .filter((x): x is string => !!x && x.trim().length > 0);
         // Sleeper names a consolation opponent only once it fills the round; until then the line names nobody.
         if (/ vs /.test(p.line)) named++;
-        check(`${name}: the opponent is one Sleeper's bracket names`, !/ vs /.test(p.line) || oppNames.some((o) => text.includes(o.trim())), { text, oppNames });
+        check(`${name}: the opponent is the one Sleeper's bracket and scores give`, !/ vs /.test(p.line) || oppNames.some((o) => text.includes(o.trim())), { text, oppNames });
       }
     }
     console.log(`  (${outTeams} teams out of the title race, ${consolation} in a consolation game, ${bestBallOut} best ball)`);

@@ -23,9 +23,9 @@ function check(name: string, ok: boolean, detail?: unknown) {
 }
 
 const DAY: Record<string, number> = { Thu: 0, Fri: 1, Sat: 2, Sun: 3, Mon: 4, Tue: 5, Wed: 6 };
-/** Minutes from Thursday midnight CT for every "by <Day> h:mm AM|PM CT" in a string, in order. */
+/** Minutes from Thursday midnight CT for every move's "by <Day> h:mm AM|PM CT" in a string, in order. "If X is ruled out by Sun 10:30 AM CT" is when to look, not a move, and the verdict prints it after the moves. */
 function clocks(t: string): number[] {
-  return [...t.matchAll(/by (Thu|Fri|Sat|Sun|Mon|Tue|Wed) (\d{1,2}):(\d{2}) (AM|PM) CT/g)].map((m) => {
+  return [...t.matchAll(/(?<!ruled out )by (Thu|Fri|Sat|Sun|Mon|Tue|Wed) (\d{1,2}):(\d{2}) (AM|PM) CT/g)].map((m) => {
     const h = (Number(m[2]) % 12) + (m[4] === "PM" ? 12 : 0);
     return DAY[m[1]] * 1440 + h * 60 + Number(m[3]);
   });

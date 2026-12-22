@@ -2,7 +2,7 @@
  * Seller-line offers obey the offer canonical (issue #326), on the committed
  * real-league snapshot.
  *
- *   npx tsx --tsconfig tsconfig.json evals/seller-line-offers.test.ts [--week13]
+ *   npx tsx --tsconfig tsconfig.json evals/seller-line-offers.test.ts [--week13 | --playoffs]
  *
  * The brief's "League shifts" seller line once offered Drake Maye (Out) for
  * Omarion Hampton in 777., a redraft league. Every seller line must offer a
@@ -13,7 +13,7 @@
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { listRealLeagueSnapshots, loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
+import { listRealLeagueSnapshots, loadRealLeagueSnapshot, loadOr39Snapshot } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
 import { offerablePieces, offerFairness, type OfferPiece } from "../src/lib/strategy/verdict/ask";
 import { parseNflSchedule } from "../src/lib/email/game-day/schedule";
@@ -61,9 +61,14 @@ async function main() {
   // --week13 reads the Dec 1 capture (week 12 final, Dynasty Disasters still
   // open to week 14). Its own process: the Sleeper and value caches are
   // per-process, so a second izzydabomb run in one process reads the first.
+  // --playoffs reads the pinned Dec 19 capture, whose round-1 week prints a seller line. The live capture
+  // may print none: once a league's season is settled there is no seller to name.
   const week13 = process.argv.includes("--week13");
+  const playoffs = process.argv.includes("--playoffs");
   const runs: Array<{ label: string; username: string; snap: Snap }> = week13
     ? [{ label: "izzydabomb (week 13)", username: "izzydabomb", snap: JSON.parse(readFileSync(join(__dirname, "fixtures/look-back/izzydabomb-week12-final.json"), "utf8")) as Snap }]
+    : playoffs
+    ? [{ label: "izzydabomb (week 15)", username: "izzydabomb", snap: loadOr39Snapshot() }]
     : listRealLeagueSnapshots().map((u) => ({ label: u, username: u, snap: loadRealLeagueSnapshot(u, { allowStale: true }) }));
 
   let lines = 0;
@@ -139,7 +144,8 @@ async function main() {
     }
   }
   // Week 13's one value pair (Kaelon Black, 0.6 points, over Jordan Mason, 16.2) is now dropped (#332 review).
-  check("real snapshots produce seller lines to check", lines >= (week13 ? 0 : 1), String(lines));
+  if (playoffs) check("the pinned playoff week produces a seller line to check", lines >= 1, String(lines));
+  else console.log(`  (${lines} seller lines checked)`);
   console.log(`\n${passed} passed · ${failed} failed`);
   if (failed) process.exit(1);
 }

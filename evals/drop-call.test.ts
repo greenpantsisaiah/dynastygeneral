@@ -18,7 +18,7 @@
  *   npx tsx --tsconfig tsconfig.json evals/drop-call.test.ts
  */
 import { readFileSync } from "node:fs";
-import { compareDrops, dropCandidates, dropRoleOf } from "../src/lib/roster/roster-room";
+import { compareDrops, dropCandidates, dropRoleOf, recentScoredPhrase, wontScoreLine } from "../src/lib/roster/roster-room";
 import { dropVoices } from "../src/lib/roster/drop-voices";
 import { waiverClaims, type WaiverPlayerFact } from "../src/lib/email/trade-desk/waivers";
 import { claimAsk, claimDrop, claimTitle, holdAsk } from "../src/lib/email/trade-desk/render";
@@ -86,6 +86,9 @@ const c = claims.find((x) => x.add.id === RICHARDSON);
 check("the claim adds Richardson", !!c);
 check("the brief drops Watson, not McMillan", c?.drop?.id === WATSON, c?.drop?.name);
 check("the card says why in plain words", !!c && /Deshaun Watson is healthy, scored in 1 of his last 4 weeks: he has lost his job/.test(claimDrop(c)), c ? claimDrop(c) : "");
+check("several known weeks: a count of weeks", recentScoredPhrase({ known: 4, scored: 1 }) === "scored in 1 of his last 4 weeks");
+check("one known week is never \"of his last 1 weeks\"", recentScoredPhrase({ known: 1, scored: 1 }) === "scored in his 1 recent week on record" && recentScoredPhrase({ known: 1, scored: 0 }) === "did not score in his 1 recent week on record");
+check("the brief's reason reads the same phrase", wontScoreLine({ recent: { known: 1, scored: 0 } }) === "healthy, did not score in his 1 recent week on record", wontScoreLine({ recent: { known: 1, scored: 0 } }));
 check("the card names the analysts' split in one line", !!c?.dropVoices && /Moneyballer would cut Jalen McMillan instead of Deshaun Watson\./.test(claimDrop(c!)), c?.dropVoices?.summary);
 check("title reads 'Add Anthony Richardson Sr., drop Deshaun Watson.'", !!c && claimTitle(c) === "Add Anthony Richardson Sr., drop Deshaun Watson.");
 check("the Coach prefill is the brief's exact call, short enough for a phone", !!c && claimAsk(c) === "The brief says add Anthony Richardson Sr., drop Deshaun Watson in Europa. Is that the right drop?" && claimAsk(c).length < 120, c ? claimAsk(c) : "");
