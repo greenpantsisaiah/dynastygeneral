@@ -509,6 +509,36 @@ const JOURNEYS = [
     },
   },
   {
+    id: "checkout-closed",
+    pillar: "billing",
+    signedIn: true,
+    story: "Nothing is for sale (Isaiah, 2026-12-22: turn off checkout, make it all free for now). A signed-in user who still reaches checkout is refused for every plan.",
+    async run(page, width) {
+      const problems = [];
+      await signIn(page);
+      await open(page, "/account", { waitUntil: "networkidle", timeout: 90_000 });
+      if (new URL(page.url()).pathname !== "/account") problems.push(`signed-in /account ended on ${new URL(page.url()).pathname}`);
+      const body = await page.locator("body").innerText();
+      const offer = body.match(/\$\d+[^\n]*|start (the|your)[^\n]*trial|day pass/i);
+      if (offer) problems.push(`/account still offers something for sale: "${offer[0]}"`);
+      for (const plan of ["pro_monthly", "pro_annual", "day_pass"]) {
+        // From the page, so it carries the signed-in cookies a real buyer's tap would.
+        const r = await page.evaluate(async (p) => {
+          const res = await fetch("/api/checkout", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ plan: p }),
+            redirect: "manual",
+          });
+          return { status: res.status, type: res.type, text: res.type === "opaqueredirect" ? "" : (await res.text()).slice(0, 200) };
+        }, plan);
+        console.log(`    checkout-closed ${width} ${plan}: ${r.status} ${r.type} ${r.text}`);
+        if (r.status !== 403 || !/nothing is on sale/i.test(r.text)) problems.push(`checkout did not refuse ${plan}: ${r.status} ${r.type} ${r.text}`);
+      }
+      return problems;
+    },
+  },
+  {
     id: "signed-in-skips-homepage",
     pillar: "signup-onboarding",
     signedIn: true,

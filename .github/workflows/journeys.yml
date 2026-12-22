@@ -32,6 +32,9 @@ on:
       leagues:
         description: "Comma-separated league ids (default: the fixture's two for izzydabomb, else the username's first two leagues)"
         required: false
+      ids:
+        description: "Comma-separated journey ids to walk (default: all)"
+        required: false
       shots_dir:
         description: "If set, commit screenshots to docs/team/screens/<shots_dir>/ on this branch (cloud sessions cannot download artifacts)"
         required: false
@@ -106,6 +109,7 @@ jobs:
           JOURNEY_USERNAME: ${{ inputs.username || 'izzydabomb' }}
           # Empty: the journey picks the username's own leagues (incident #433).
           JOURNEY_LEAGUES: ${{ inputs.leagues }}
+          JOURNEY_IDS: ${{ inputs.ids }}
           VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
           # Paid model calls (Coach through production's Anthropic key) only on
           # the nightly run and a manual dispatch, never on a deployment: about
