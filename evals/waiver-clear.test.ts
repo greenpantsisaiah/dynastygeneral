@@ -45,9 +45,11 @@ async function main() {
   check("dropped inside the clear period: still a claim after the run", held.addNow === false, String(held.addNow));
   check("the chip says when he clears", claimActionChip(held) === "On waivers until Fri Dec 25: claim him", claimActionChip(held) ?? "");
   const late = { ...held, addKickoff: { at: "2026-12-24T23:15:00Z", label: "Thu 5:15 PM CT" } };
-  check("clears after his game: only a stash keeps him, and the chip says so with a verb", claimActionChip(late) === "On waivers until Fri Dec 25, after his game: claim him as a stash", claimActionChip(late) ?? "");
+  const lateStash = { ...late, add: { ...late.add, stash: true } };
+  check("clears after his game: a rising player is claimed as a stash, and the chip says so with a verb", claimActionChip(lateStash) === "On waivers until Fri Dec 25, after his game: claim him as a stash", claimActionChip(lateStash) ?? "");
+  check("clears after his game: a veteran is claimed for bench depth, never as a stash (#983)", claimActionChip(late) === "On waivers until Fri Dec 25, after his game: claim him for bench depth", claimActionChip(late) ?? "");
   check("FAAB keeps the clear day (never only 'Bid: your call')", claimActionChip({ ...held, faab: true }) === "On waivers until Fri Dec 25: bid on him", claimActionChip({ ...held, faab: true }) ?? "");
-  check("FAAB late stash: bid verb with the clear day", claimActionChip({ ...late, faab: true }) === "On waivers until Fri Dec 25, after his game: bid on him as a stash", claimActionChip({ ...late, faab: true }) ?? "");
+  check("FAAB late stash: bid verb with the clear day", claimActionChip({ ...lateStash, faab: true }) === "On waivers until Fri Dec 25, after his game: bid on him as a stash", claimActionChip({ ...lateStash, faab: true }) ?? "");
   check("once he has cleared, the claim is an add again", claimTiming({ ...base, onWaiversUntil: { at: "2026-12-24T13:00:00Z", label: "Thu Dec 24" } }, afterRun).addNow === true);
 
   console.log("\n3. The brief on the real-league snapshot");
