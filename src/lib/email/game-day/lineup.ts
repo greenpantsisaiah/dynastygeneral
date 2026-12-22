@@ -129,18 +129,18 @@ export interface PpgRead {
 }
 
 /**
- * The window a season rate is checked against (#1022): the last 8 NFL weeks, half a regular season. Measured on the
- * Dec 19 capture (124 rated players on Isaiah's rosters, gap 3): 4 weeks flagged 45 players and missed his case
- * (LaPorta, Imaginary Football: 7.1 over 4 weeks against an 8.4 season rate, because of one 12.4 week); 8 weeks
- * flags 27 and catches it (5.3 against 8.4, the September games he questioned). A judgment, routed to the stats steward.
+ * The window a season rate is checked against (#1022): the last 8 NFL weeks, half a regular season. 4 weeks flags
+ * half again as many players (34% vs 22% at their gaps) and missed Isaiah's case (LaPorta, Imaginary Football: 7.1
+ * over 4 weeks against 8.1, one 12.4 week); 8 weeks shows the 5.4 he questioned. See RECENT_RATE_GAP for the evidence.
  */
 export const RECENT_RATE_WEEKS = 8;
 
 /**
  * How far his recent rate must sit from his season average, in points a game, before a printed season rate carries
- * it (#1022). The stats steward's starting guess was 3; on the Dec 19 capture 3 misses Isaiah's own case (LaPorta in
- * Imaginary Football, 8.1 season average against 5.4 over 8 weeks), so 2.5. A judgment, not a measured cutoff:
- * evals/season-rate-recent.test.ts prints how many snapshot players cross it at 2, 2.5, 3 and 4.
+ * it (#1022). A display threshold, not a signal. Stats steward, Dec 22 (1,549 player-roster pairs, all 8 leagues):
+ * 8 weeks at 2.5 flags 22% of players (4 weeks at 3 flags 34%). A split-season check found the recent rate predicts
+ * the next 4 weeks worse than the season rate at every setting (error 5.1 vs 4.0 points a game; same direction 43%),
+ * so copy states the number only, never a trend or a role change, and the pick never reads it (#467, #914).
  * Measured on the raw average (his role), so a rate the sample-size shrink moved is never flagged as a role change.
  */
 export const RECENT_RATE_GAP = 2.5;
