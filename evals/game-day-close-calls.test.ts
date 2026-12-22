@@ -60,6 +60,13 @@ async function main() {
     const aheadLine = P.closeCallShort(ahead, fakeLeague);
     check("a tagged bench player ahead on the counted number reads 'ahead 60% of the time, your call'", /Questionable: 10\.2 if he plays, 7\.1 counting a 7 in 10 chance he plays, Barkley ahead 60% of the time, your call\.$/.test(aheadLine), aheadLine);
   }
+  // The numbers follow the names: starter first, then bench (#1089: "Addison starts, Meyers on your bench, a coin
+  // flip (10.0 to 9.7 points expected)" gave Addison, the 9.7, Meyers's 10.0).
+  if (calls[0]) {
+    const flip = { ...calls[0], bench: { ...calls[0].bench, injury: null }, playRate: 1, benchExp: 10, benchCounted: 10, starterExp: 9.7, p_higher: 0.5 };
+    const flipLine = P.closeCallShort(flip, fakeLeague);
+    check("a coin flip lists the starter's number first, in the order it names them", /Cameron starts, Barkley on your bench, a coin flip \(9\.7 to 10\.0 points expected\)/.test(flipLine), flipLine);
+  }
   // A 2-point healthy edge is a move (the swap path), never a close call.
   const big = L.closeCallsFor({ starters: [{ slot: "FLEX", p: cameron }], bench: [pl("x", "Big Edge", "WR", 10.5)], fits: fitsFlex });
   check(`an edge of ${L.SWAP_GAP_PTS}+ points is a move, not a close call`, big.length === 0);
@@ -100,6 +107,10 @@ async function main() {
           const short = P.closeCallShort(c, l);
           const counted = (Math.round(c.benchCounted * 10) / 10).toFixed(1);
           check(`${who}: the /home line prints the counted ${counted} and never calls a player behind on it "ahead"`, short.includes(` ${counted} counting a `) && (c.benchCounted >= c.starterExp || !/ ahead /.test(short)), short);
+        }
+        if (c.playRate === 1 && P.isCoinFlip(c)) {
+          const n = P.closeCallShort(c, l).match(/a coin flip \((\d+\.\d) to (\d+\.\d) points/);
+          check(`${who}: the /home coin flip pairs each number with its player`, n?.[1] === c.starterExp.toFixed(1) && n?.[2] === c.benchExp.toFixed(1), n?.[0]);
         }
         const why = P.closeCallWhy(c, l);
         const pcts = [...why.matchAll(/(\d+)%/g)].map((m) => `${m[1]}%`);

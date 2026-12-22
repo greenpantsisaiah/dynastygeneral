@@ -198,7 +198,7 @@ export const slotName = (slot: string) => slotLabel(slot);
 export function closeCallShort(c: CloseCall, l: LeagueLineup, nm: (n: string) => string = namerFor(l)): string {
   const slot = slotLabel(c.slot);
   const S = nm(c.starter.name), B = nm(c.bench.name);
-  if (isCoinFlip(c) && c.playRate === 1) return `Close call at ${slot}: ${S} starts, ${B} on your bench, a coin flip (${fmt1(c.benchExp)} to ${fmt1(c.starterExp)} points expected), either is fine.`;
+  if (isCoinFlip(c) && c.playRate === 1) return `Close call at ${slot}: ${S} starts, ${B} on your bench, a coin flip (${fmt1(c.starterExp)} to ${fmt1(c.benchExp)} points expected), either is fine.`;
   if (c.playRate < 1) {
     // A tagged bench player: print the number the engine compared (benchCounted), and the same verdict as
     // closeCallReason. "Ahead 10.2 if he plays to 5.5 (60%)" read the 60% as his play chance and hid the 7.1 the
