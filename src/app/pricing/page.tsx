@@ -35,8 +35,7 @@ export const revalidate = 300;
 
 export default async function PricingPage() {
   // Founder Pro shows only once checkout is live (flag founder_pro_offer).
-  // Until then the paid plan reads "Coming", so the page never offers a
-  // plan nobody can buy. Static page: an override takes effect on the
+  // While it is closed the page names no paid plan at all. Static page: an override takes effect on the
   // next build.
   const founderPro = founderProOpen();
   const soldOut = founderPro ? await founderProSoldOut() : false;
@@ -108,13 +107,6 @@ export default async function PricingPage() {
                   ))}
                 </ul>
               </div>
-
-                <div className="mt-6 flex items-baseline justify-between gap-4 rounded-lg border border-border-soft px-6 py-4">
-                  <span className="text-sm text-foreground">Paid plan</span>
-                  <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-muted-2">
-                    Coming
-                  </span>
-                </div>
               </>
             )}
 

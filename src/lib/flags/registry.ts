@@ -92,13 +92,14 @@ export const FLAGS = {
   },
   founder_pro_offer: {
     description:
-      "/pricing shows the Founder Pro offer ($10 a month or $90 a year, first 100 accounts, price locked; Isaiah decision card 2026-12-02) in place of 'Paid plan: Coming'. Turn on (rollout 100, or FLAG_OVERRIDES=founder_pro_offer=on plus a redeploy) the day Founder Pro checkout is live, never before: the page must not offer a plan nobody can buy. Claim rows C-028 / C-029 must be approved first (evals/marketing-claims.test.ts enforces it).",
+      "/pricing shows the Founder Pro offer ($10 a month or $90 a year, first 100 accounts, price locked; Isaiah decision card 2026-12-02) while on; while off nothing is for sale and every surface prints PRICE_LINES.beta (C-013). Turn on (rollout 100, or FLAG_OVERRIDES=founder_pro_offer=on plus a redeploy) the day Founder Pro checkout is live, never before: the page must not offer a plan nobody can buy. Claim rows C-028 / C-029 must be approved first (evals/marketing-claims.test.ts enforces it).",
     owner: "marketing lead",
     created: "2026-12-03",
+    // Off since 2026-12-22 (Isaiah: "turn off checkout, make it all free for now"). Stays off until Sleeper gives written permission for commercial use of its data and Isaiah says to reopen.
     // Kept in #266 as the checkout kill switch (FLAG_OVERRIDES=founder_pro_offer=off closes the offer without a deploy). Review each season.
     expires: "2027-09-30",
     variants: ["off", "on"],
-    rollout: [100],
+    rollout: [0],
   },
   landing_season_lead: {
     description:

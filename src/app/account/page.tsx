@@ -164,9 +164,7 @@ export default async function AccountPage({
                     Beta is open ·
                   </span>{" "}
                   You already have full access to Coach, Briefings and
-                  Contender Outlook. The Pro upgrade adds cross-device sync
-                  (chat history + War Room) and supports hosting + AI engine
-                  costs.
+                  Contender Outlook. Nothing is for sale right now.
                 </p>
               )}
 

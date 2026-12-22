@@ -70,6 +70,12 @@ async function startCheckout(req: Request, plan: unknown, isJson: boolean) {
     return refuse("error", "invalid plan", 400);
   }
 
+  // Nothing is for sale while the offer is closed: every plan, the Day Pass
+  // included, stops here, before Stripe is touched.
+  if (!founderProOpen()) {
+    return refuse("closed", "Nothing is on sale right now. No charge was made.", 403);
+  }
+
   let stripe: ReturnType<typeof getStripe>;
   try {
     stripe = getStripe();
@@ -87,9 +93,6 @@ async function startCheckout(req: Request, plan: unknown, isJson: boolean) {
     // A second subscription would double-bill; the /pricing buttons are
     // on a static page that cannot hide them from a Pro user.
     if (user.tier === "pro") return refuse("already", "You already have Founder Pro.", 409);
-    if (!founderProOpen()) {
-      return refuse("closed", "Founder Pro is not on sale yet.", 403);
-    }
     try {
       // Resolve (or create) the price by lookup key, so the charge is the
       // decided amount whatever the env price id says.
