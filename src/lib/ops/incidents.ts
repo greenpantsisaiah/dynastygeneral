@@ -251,6 +251,30 @@ export async function markCronOk(name: string, nowMs = Date.now()): Promise<void
   }
 }
 
+/**
+ * Take a key once until it expires: true for the first caller, false while it
+ * is taken, null when the store is unavailable. The owner alert uses it so one
+ * outage is one email across serverless instances.
+ */
+export async function claimOnce(key: string, ttlSeconds: number): Promise<boolean | null> {
+  const r = redis();
+  if (!r) return null;
+  try {
+    return (await r.set(key, Date.now(), { nx: true, ex: ttlSeconds })) === "OK";
+  } catch {
+    return null;
+  }
+}
+
+/** Give a claim back, so a failed send can try again next hour. */
+export async function releaseClaim(key: string): Promise<void> {
+  try {
+    await redis()?.del(key);
+  } catch {
+    /* fail open: the claim expires on its own */
+  }
+}
+
 export async function readCronHeartbeats(names: readonly string[]): Promise<Record<string, number | null> | null> {
   const r = redis();
   if (!r) return null;

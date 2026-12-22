@@ -122,3 +122,26 @@ function renderText(args: OpsAlertArgs, env: string, nowMs: number): string {
   }
   return lines.join("\n");
 }
+
+/**
+ * Plain email to the owner alone (the first alert recipient). Returns whether
+ * the mail provider accepted it. Used by src/lib/ops/owner-alert.ts, which
+ * does its own repeat limits.
+ */
+export async function sendOwnerEmail(mail: { subject: string; text: string }): Promise<boolean> {
+  const apiKey = process.env.RESEND_API_KEY;
+  const to = recipients()[0];
+  if (!apiKey || !to) {
+    console.error("[owner-alert:config]", apiKey ? "no OPS_ALERT_TO or ADMIN_EMAILS recipient" : "RESEND_API_KEY missing");
+    return false;
+  }
+  try {
+    const { Resend } = await import("resend");
+    const { error } = await new Resend(apiKey).emails.send({ from: process.env.EMAIL_FROM ?? "alerts@dynastygeneral.app", to, ...mail });
+    if (error) console.error("[owner-alert:send]", error.message ?? "unknown");
+    return !error;
+  } catch (err) {
+    console.error("[owner-alert:send]", err instanceof Error ? `${err.message}\n${err.stack}` : err);
+    return false;
+  }
+}
