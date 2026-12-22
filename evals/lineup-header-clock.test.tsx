@@ -70,7 +70,7 @@ async function main() {
   const landingMod = await import("../src/lib/email/game-day/landing");
   const panelMod = await import("../src/lib/email/game-day/panel");
 
-  const seen = { lockedHoles: 0, startedGames: 0, scores: 0, changes: 0, lost: 0, won: 0, stuck: 0, shut: 0, late: 0, held: 0, names: new Set<string>() };
+  const seen = { lockedHoles: 0, startedGames: 0, scores: 0, changes: 0, lost: 0, won: 0, stuck: 0, shut: 0, late: 0, held: 0, earlyCall: 0, names: new Set<string>() };
 
   for (const [when, iso, sunday] of CLOCKS) {
     const now = new Date(iso);
@@ -145,6 +145,12 @@ async function main() {
         check(`${when} · ${seat}: the email prints a status on every swap for a starter who can't play, and never calls a held Out lineup set`, statusLint.length === 0, statusLint.join(" | "));
         const homeLint = panelMod.lintLineupStatus(`${inputs.lineups?.headline ?? ""} ${panelMod.heroSubLine(panel)} ${home}`, panel.leagues);
         check(`${when} · ${seat}: /home prints the same statuses and never calls a held Out lineup set`, homeLint.length === 0, homeLint.join(" | "));
+        // A game-time early call (Questionable starter, fallback kicks off first) reads "over" on every surface, never
+        // "(out)" (design-qa on #1071: Dynasty Disasters printed "for DeMario Douglas (out)" beside "over" in the email).
+        for (const l of panel.leagues) for (const f of l.fixes.filter((x) => x.kind === "game_time" && x.startFallback && x.replacement && x.starter)) {
+          seen.earlyCall++;
+          check(`${when} · ${seat} · ${l.leagueName.trim()}: the early call for ${f.starter!.name} reads "over" on /home and in the email`, panelMod.lineupMoves(l).some((m) => m.includes(` over ${f.starter!.name}`) || m.includes(` over ${panelMod.namerFor(l)(f.starter!.name)}`)) && !new RegExp(`${f.starter!.name.split(" ").pop()} \\((out|bye)\\)`).test(`${home} ${email.text}`), panelMod.lineupMoves(l));
+        }
         if (panel.leagues.some((l) => (l.fullHolds ?? []).some((x) => x.kind !== "bye"))) {
           seen.held++;
           check(`${when} · ${seat}: the move count never counts a held Out lineup as set`, !/All \d+ lineups are set|Your lineup is set/.test(panelMod.moveCountLine(panel)), panelMod.moveCountLine(panel));
@@ -272,7 +278,7 @@ async function main() {
 
   // Not vacuous: the council's three players, a live score and a fixable lineup were all on screen.
   check("Barkley and Tate in 12 Man. and Ferguson in 777. were scanned as Out", ["Saquon Barkley in 12 Man.", "Carnell Tate in 12 Man.", "Jake Ferguson in 777."].every((x) => seen.names.has(x)), [...seen.names]);
-  check("locked holes, started games, live scores and open fixes were all seen", seen.lockedHoles >= 3 && seen.startedGames >= 10 && seen.scores >= 2 && seen.changes >= 2 && seen.lost >= 2 && seen.won >= 1 && seen.stuck >= 3 && seen.shut >= 4 && seen.late >= 1 && seen.held >= 1, { ...seen, names: seen.names.size });
+  check("locked holes, started games, live scores and open fixes were all seen", seen.lockedHoles >= 3 && seen.startedGames >= 10 && seen.scores >= 2 && seen.changes >= 2 && seen.lost >= 2 && seen.won >= 1 && seen.stuck >= 3 && seen.shut >= 4 && seen.late >= 1 && seen.held >= 1 && seen.earlyCall >= 1, { ...seen, names: seen.names.size });
   console.log(`${passed} passed, ${failed} failed`);
   if (failed) process.exit(1);
 }

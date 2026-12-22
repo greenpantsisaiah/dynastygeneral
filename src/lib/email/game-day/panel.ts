@@ -368,6 +368,16 @@ function repClause(f: StrategistFix, asOf: Date): string {
  */
 export const cantPlayTag = (f: Pick<StrategistFix, "kind">): string => (f.kind === "bye" ? "bye" : "out");
 
+/**
+ * THE "start X for/over Y" phrase for a fix with a bench replacement, shared by the /home row (`lineupMoves`) and the
+ * email (`collectMoves`). "for Y (out)" only when Sleeper rules him out or he is on bye; a game-time call (he is
+ * Questionable, his fallback kicks off first) keeps "over" with no status, the email's word (design-qa on #1071).
+ */
+export function swapPhrase(f: StrategistFix, nm: (n: string) => string): string {
+  const r = f.replacement!;
+  return f.kind === "cant_play" || f.kind === "bye" ? `start ${nm(r.name)} for ${nm(f.starter!.name)} (${cantPlayTag(f)})` : `start ${nm(r.name)} over ${nm(f.starter!.name)}`;
+}
+
 function outWhy(f: StrategistFix, noFa: boolean, nm: Namer): string {
   const who = noFa || f.freeAgent?.drop ? nm(f.starter!.name) : "he";
   return f.kind === "bye" ? `${who} is on bye` : `${who} can't play`;
@@ -505,9 +515,11 @@ export function lintLineupStatus(text: string, leagues: LeagueLineup[]): string[
   for (const l of leagues) {
     const nm = namerFor(l);
     for (const f of l.fixes) {
-      if ((f.kind !== "cant_play" && f.kind !== "bye") || !f.starter) continue;
+      if (!f.starter) continue;
+      const cant = f.kind === "cant_play" || f.kind === "bye";
       for (const name of new Set([f.starter.name, nm(f.starter.name)])) {
-        if (new RegExp(`\\bstart [^.;,]+ for ${re(name)}(?! \\()`).test(text)) out.push(`"start ... for ${name}" in ${l.leagueName.trim()} prints no status, but he cannot play (#1044)`);
+        if (cant && new RegExp(`\\bstart [^.;,]+ for ${re(name)}(?! \\()`).test(text)) out.push(`"start ... for ${name}" in ${l.leagueName.trim()} prints no status, but he cannot play (#1044)`);
+        if (!cant && new RegExp(`${re(name)} \\((out|bye)\\)`).test(text)) out.push(`"${name} (out)" in ${l.leagueName.trim()}, but Sleeper has not ruled him out (#1044)`);
       }
     }
   }
@@ -643,7 +655,7 @@ export function lineupMoves(l: LeagueLineup, opts: { nm?: (n: string) => string;
     // A /home row keeps a short reason on a free-agent move ("(bye)", "(out)"); the card and box say the long one.
     const noFa = !f.freeAgent && !!f.faNone;
     if (f.kind === "empty") push(at, kind, r ? `put ${nm(r.name)} in the empty ${slotLabel(f.slot)} slot${by}` : `fill the empty ${slotLabel(f.slot)}${faTail(f, by, !!opts.tightFa)}${opts.row || noFa ? "" : ` (${benchWhy(f, nm)})`}`);
-    else if (r) push(at, kind, `start ${nm(r.name)} for ${nm(f.starter!.name)} (${cantPlayTag(f)})${by}`);
+    else if (r) push(at, kind, `${swapPhrase(f, nm)}${by}`);
     else if (opts.row) push(at, kind, `replace ${nm(f.starter!.name)} (${cantPlayTag(f)})${faTail(f, by, !!opts.tightFa)}`);
     else push(at, kind, `replace ${nm(f.starter!.name)}${faTail(f, by, !!opts.tightFa)} (${outWhy(f, noFa, nm)}${noFa ? "" : `; ${benchWhy(f, nm)}`})`);
   }
@@ -1197,11 +1209,11 @@ export function collectMoves(p: LineupPanel): Move[] {
       const r = f.replacement;
       add(l, f.lock?.getTime() ?? Infinity, 0, "strategist", fixWhy(f, namerFor(l)), (nm, tight, bare) => f.kind === "empty"
         ? r ? `put ${nm(r.name)} in your empty ${slotLabel(f.slot)}${where(bare, f.lock)}` : `fill the empty ${slotLabel(f.slot)}${bare ? "" : ` in ${l.leagueName}`}${faTail(f, bare ? "" : by(f.lock), tight)}${tight || bare || (!f.freeAgent && f.faNone) ? "" : ` (${benchWhy(f, nm)})`}`
-        : r ? `start ${nm(r.name)} for ${nm(f.starter!.name)} (${cantPlayTag(f)})${where(bare, f.lock)}` : `replace ${nm(f.starter!.name)}${bare ? "" : ` in ${l.leagueName}`}${faTail(f, bare ? "" : by(f.lock), tight)}${tight || bare ? "" : ` (${outWhy(f, !f.freeAgent && !!f.faNone, nm)}${!f.freeAgent && f.faNone ? "" : `; ${benchWhy(f, nm)}`})`}`);
+        : r ? `${swapPhrase(f, nm)}${where(bare, f.lock)}` : `replace ${nm(f.starter!.name)}${bare ? "" : ` in ${l.leagueName}`}${faTail(f, bare ? "" : by(f.lock), tight)}${tight || bare ? "" : ` (${outWhy(f, !f.freeAgent && !!f.faNone, nm)}${!f.freeAgent && f.faNone ? "" : `; ${benchWhy(f, nm)}`})`}`);
     }
     for (const f of l.fixes) {
       const r = f.replacement;
-      if (f.startFallback && r) add(l, r.kickoff!.at.getTime(), 1, "strategist", fallbackWhy(f, namerFor(l)), (nm, _t, bare) => `start ${nm(r.name)} over ${nm(f.starter!.name)}${where(bare, r.kickoff!.at)}`);
+      if (f.startFallback && r) add(l, r.kickoff!.at.getTime(), 1, "strategist", fallbackWhy(f, namerFor(l)), (nm, _t, bare) => `${swapPhrase(f, nm)}${where(bare, r.kickoff!.at)}`);
     }
     for (const s of l.swaps) add(l, s.lock.getTime(), 2, "moneyball", swapRowWhy(s, namerFor(l)), (nm, _t, bare) => `start ${nm(s.bench.name)} over ${nm(s.starter.name)}${where(bare, s.lock)}`);
     for (const m of calls(l)) if (m.alt) add(l, m.lock?.getTime() ?? Infinity, 2, "moneyball", `${m.starter.name} faces the defense allowing ${rankPhrase(m.def)} points to his position; ${m.alt.name} has a softer matchup and scores at least as much a game.`, (nm, tight, bare) => `start ${nm(m.alt!.name)} over ${nm(m.starter.name)}${where(bare, m.lock)}${tight || bare ? "" : " (better matchup)"}`);
