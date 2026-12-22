@@ -28,7 +28,7 @@ import type { LeagueWeek } from "./league-week";
 import type { PlayoffResult, PlayoffStatus } from "@/lib/sleeper/playoff-status";
 import { tradeByAt, tradeBy, type TradeBy } from "./deadline";
 import type { CallReceipt, CheckedCall, LineupLookBack } from "./look-back";
-import { claimTiming, openClaims, rankedOutLine, topClaims, type ClaimHold, type WaiverClaim } from "./waivers";
+import { claimRank, claimTiming, openClaims, topClaims, type ClaimHold, type WaiverClaim } from "./waivers";
 import { printedPct } from "@/lib/strategy/verdict/format-odds";
 import { nextGameDayLabel } from "@/lib/email/brief-schedule";
 import type { PlanRead } from "@/lib/strategy/posture/plan-read";
@@ -264,6 +264,11 @@ export interface TradeDeskModel {
   tradeByPassed?: Record<string, string>;
   /** "Worth claiming": the email's waiver pickups across leagues (empty slots first, waivers.ts topClaims). */
   claims?: WaiverClaim[];
+  /**
+   * The claims the email's cap (topClaims) had no room for. The cap is a layout limit, never a decision: each one
+   * still shows as a claim on /home, its league page and its plan, and the email says how many are in the app (#989).
+   */
+  appClaims?: WaiverClaim[];
   /** Leagues where a stash claim was checked and withdrawn: "No claim in Europa: ... Keep Jalen McMillan." (OR16) */
   claimHolds?: ClaimHold[];
   /** "Dec 6": the next game-day email, for the look-back's empty state. Null without a send time. */
@@ -321,11 +326,11 @@ export function buildTradeDeskModel(args: {
     );
     return { ...l, week: { ...l.week, shifts } };
   });
-  const ranked = topClaims(rankableClaims(args.leagues));
-  const rankedOut = rankedOutHolds(args.leagues, ranked);
   // A bid only while this week's waiver run is still ahead; after it, an add now before his
   // kickoff; once his game has kicked off the claim is gone (#796).
-  const claims = openClaims(ranked.map((c) => claimTiming(c, args.now)));
+  const allClaims = openClaims(rankableClaims(args.leagues).map((c) => claimTiming(c, args.now)));
+  const claims = topClaims(allClaims);
+  const appClaims = allClaims.filter((c) => !claims.includes(c)).sort((a, b) => claimRank(b) - claimRank(a) || b.gain - a.gain);
   const recsByLeague: Record<string, number> = {};
   for (const c of cards) recsByLeague[c.leagueId] = (recsByLeague[c.leagueId] ?? 0) + 1;
 
@@ -359,7 +364,8 @@ export function buildTradeDeskModel(args: {
     sims: DEFAULT_SIMS,
     cards,
     claims,
-    claimHolds: [...args.leagues.flatMap((l) => l.waiverHolds ?? []), ...rankedOut],
+    appClaims,
+    claimHolds: args.leagues.flatMap((l) => l.waiverHolds ?? []),
     leagues,
     recsByLeague,
     record,
@@ -368,7 +374,7 @@ export function buildTradeDeskModel(args: {
     tradeByPassed,
     nextGameDay: args.now ? nextGameDayLabel(args.now) : null,
     builds: buildBuildsSection(leagues),
-    plans: buildPlansSection({ leagues, cards, seasonStartDate: args.seasonStartDate, aheadWeek: args.resultsWeek + 1, now: args.now ?? null, claims, rankedOut }),
+    plans: buildPlansSection({ leagues, cards, seasonStartDate: args.seasonStartDate, aheadWeek: args.resultsWeek + 1, now: args.now ?? null, claims: allClaims }),
   };
 }
 
@@ -439,24 +445,6 @@ export const STANCE_LABEL: Record<Stance, string> = {
   lean_push: "Lean keep",
   push: "Keep going",
 };
-
-/**
- * A league whose only claims the cross-league cap (topClaims) left out still says what waivers hold (OR16):
- * its best claim, named, with why it is not this week's call. The brief's claim holds, the season plan card
- * and the league page all read this one list (design-qa round 2 on #739: the plan card said "no fix on
- * waivers" for Imaginary Football while the engine had Baker Mayfield for its QB room).
- */
-export function rankedOutHolds(leagues: RankLeague[], claims = topClaims(rankableClaims(leagues))): ClaimHold[] {
-  if (!claims.length) return [];
-  const withClaim = new Set(claims.map((c) => c.leagueId));
-  return leagues.flatMap((l) => {
-    const raw = withClaim.has(l.leagueId) ? undefined : (l.waivers ?? [])[0];
-    const best = raw ? { ...raw, inTitleRace: inTitleRace(l) } : undefined;
-    return best
-      ? [{ leagueId: best.leagueId, leagueName: best.leagueName, position: best.position, add: best.add, keep: best.drop ? { id: best.drop.id, name: best.drop.name } : null, kind: "checked" as const, line: rankedOutLine(best, claims) }]
-      : [];
-  });
-}
 
 type RankLeague = Pick<DeskLeague, "leagueId" | "waivers" | "playoff" | "verdict">;
 

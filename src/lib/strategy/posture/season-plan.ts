@@ -153,7 +153,7 @@ function thinRoom(build: Pick<TeamBuild, "rooms"> | null | undefined) {
  * read (the thinnest room, whether waivers fix it, the game ahead) and never
  * joined them. Every clause here is one of those facts.
  */
-function readLine(l: SeasonLeague, name: SeasonPlanName, claim: WaiverClaim | null, hold: ClaimHold | null, rankedOut: ClaimHold | null, clock: GameClock | null): string {
+function readLine(l: SeasonLeague, name: SeasonPlanName, claim: WaiverClaim | null, hold: ClaimHold | null, clock: GameClock | null): string {
   if (name === "Champion") return "Nothing on this roster carries to next season's draft.";
   if (name === "Out of the race") return endSentence(`Still to play: your ${gameLeft(l)}`);
   if (name === "Season over") return "Nothing on this roster carries over; next season starts at the draft.";
@@ -179,9 +179,6 @@ function readLine(l: SeasonLeague, name: SeasonPlanName, claim: WaiverClaim | nu
     room = thin && claim.position === thin.pos
       ? `This week's add goes straight to your thinnest room, ${thin.pos}.`
       : thin && claim.position ? `This week's add is for ${claim.position}; ${thin.pos} stays your thinnest room.` : "This week's add is the one roster change worth making.";
-  } else if (rankedOut) {
-    // The hold below names the add and why it waits; the read says what that means, without naming him twice.
-    room = `${thin && thin.pos === rankedOut.position ? `Your thinnest room, ${rankedOut.position},` : `Your ${rankedOut.position} room`} has a waiver upgrade the brief holds back this week, ${so} ${lever}.`;
   } else if (hold?.kind === "checked") {
     // The checked line says what waivers hold (often a free agent just under the 2-point projection edge),
     // so the read claims only what that check proves: no claim clears the bar. Never "no free agent would
@@ -308,22 +305,21 @@ function moveLine(l: SeasonLeague, name: SeasonPlanName, claim: WaiverClaim | nu
 }
 
 /**
- * The plan card for one one-season league. `claim` is this league's claim in
- * the email (topClaims) and `hold` its checked-waivers line, so the plan, the
+ * The plan card for one one-season league. `claim` is this league's own
+ * claim (in the email or not, #989) and `hold` its checked-waivers line, so the plan, the
  * claim card and /home name the same move.
  */
-export function buildSeasonPlan(l: SeasonLeague, opts: { claim?: WaiverClaim | null; hold?: ClaimHold | null; /** This league's best claim when the cross-league cap left it out (rankedOutHolds): named as the hold. */ rankedOut?: ClaimHold | null; /** The email: generic sentences name the league, so two leagues never print one sentence twice. */ named?: boolean; /** The page already renders `hold` as its own card (HoldCard), so the move names the call without repeating the paragraph. */ holdShown?: boolean; /** The clock: once this week's game-day email has gone, the move no longer points to it. */ now?: Date | null; /** This league's game (`gameClockFor`): once it starts, nothing says "before kickoff" (#979). */ clock?: GameClock | null } = {}): SeasonPlanCard {
+export function buildSeasonPlan(l: SeasonLeague, opts: { claim?: WaiverClaim | null; hold?: ClaimHold | null; /** The email: generic sentences name the league, so two leagues never print one sentence twice. */ named?: boolean; /** The page already renders `hold` as its own card (HoldCard), so the move names the call without repeating the paragraph. */ holdShown?: boolean; /** The clock: once this week's game-day email has gone, the move no longer points to it. */ now?: Date | null; /** This league's game (`gameClockFor`): once it starts, nothing says "before kickoff" (#979). */ clock?: GameClock | null } = {}): SeasonPlanCard {
   const named = opts.named ?? false;
   const name = planName(l);
   return {
     name,
-    means: readLine(l, name, opts.claim ?? null, opts.hold ?? null, opts.claim ? null : (opts.rankedOut ?? null), opts.clock ?? null),
+    means: readLine(l, name, opts.claim ?? null, opts.hold ?? null, opts.clock ?? null),
     lead: leadLine(l, name),
     standing: standingLine(l, named),
     path: playoffPath(l.playoff, { numbers: false })?.line ?? null,
     rooms: isFinished(name) ? null : roomsLine(l.builds?.find((b) => b.isMe)),
-    // A claim the cross-league cap left out is this league's hold: it names the add and why it waits.
-    move: moveLine(l, name, opts.claim ?? null, opts.rankedOut ?? opts.hold ?? null, named, !!opts.holdShown && !opts.rankedOut, opts.now ?? null, opts.clock ?? null),
+    move: moveLine(l, name, opts.claim ?? null, opts.hold ?? null, named, !!opts.holdShown, opts.now ?? null, opts.clock ?? null),
   };
 }
 

@@ -144,7 +144,7 @@ export function pinEmailedClaims(args: {
   model: TradeDeskModel;
   emailed: EmailedClaims | null;
 }): TradeDeskModel {
-  if (!args.emailed || !args.emailed.claims.length) return args.model;
+  if (!args.emailed || !args.emailed.claims.length) return withAppClaims(args.model, null);
   const byId = new Map(args.model.leagues.map((l) => [l.leagueId, l]));
   const open = args.emailed.claims.filter((c) => claimStillOpen(c, byId.get(c.leagueId)));
   // An emailed claim the engine has since checked and withdrawn (a stash whose
@@ -192,7 +192,20 @@ export function pinEmailedClaims(args: {
       kind: "checked",
     });
   }
-  return { ...args.model, claims, claimHolds: outHolds };
+  return withAppClaims({ ...args.model, claims, claimHolds: outHolds }, args.emailed);
+}
+
+/**
+ * The app has room for every claim: each league with no claim shown gets its own, the ones the email's cap left
+ * out included (#989: "No claim in Finders Keepers ... less than the 12-point gain in 12 Man." was the cap
+ * speaking as the engine). A league the email named a claim in keeps the email's: once that one closes, nothing
+ * takes its place until the next brief.
+ */
+function withAppClaims(model: TradeDeskModel, emailed: EmailedClaims | null): TradeDeskModel {
+  const named = new Set((emailed?.claims ?? []).map((c) => c.leagueId));
+  const live = emailed ? model.leagues.flatMap((l) => l.waivers ?? []) : (model.appClaims ?? []);
+  const app = live.filter((c) => !named.has(c.leagueId)).map((c) => ({ ...c, appOnly: true as const }));
+  return { ...model, claims: [...(model.claims ?? []), ...app], appClaims: [] };
 }
 
 /**

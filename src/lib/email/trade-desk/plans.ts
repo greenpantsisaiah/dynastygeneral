@@ -154,10 +154,8 @@ export function buildPlansSection(args: {
   aheadWeek: number;
   /** Send time: the hold line names the next brief, or says trades lock first. */
   now?: Date | null;
-  /** The email's claims (topClaims), so a plan names its league's add instead of "nothing to do" (OR16). */
+  /** Every league's open claims, past the email's cap too, so a plan names its league's add instead of "nothing to do" (OR16, #989). */
   claims?: WaiverClaim[];
-  /** Claims the cross-league cap left out (rankedOutHolds), so a season plan names its league's add instead of "no claim". */
-  rankedOut?: ClaimHold[];
 }): PlansSection | null {
   const planLeagues = args.leagues.filter(isPlanLeague);
   const seasonLeagues = args.leagues.filter((l) => isOneSeasonKind(l.kind));
@@ -169,7 +167,6 @@ export function buildPlansSection(args: {
     card: buildSeasonPlan(l, {
       claim: args.claims?.find((c) => c.leagueId === l.leagueId) ?? null,
       hold: seasonPlanHold(l),
-      rankedOut: args.rankedOut?.find((h) => h.leagueId === l.leagueId) ?? null,
       named: true,
       now: args.now ?? null,
     }),
