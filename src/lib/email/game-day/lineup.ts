@@ -538,6 +538,9 @@ export interface LeagueLineup {
   asOf: Date;
 }
 
+/** Sleeper's playoff_round_type: 0 one week a round, 1 a two-week final, 2 two weeks a round. */
+const weekDecidesRound = (roundType: number, final: boolean) => roundType === 0 || (roundType === 1 && !final);
+
 export interface LineupPanel {
   week: number;
   leagues: LeagueLineup[];
@@ -1477,7 +1480,7 @@ export function buildLeagueLineup(args: {
 
   const kicks = (ids: Array<string | null | undefined> | undefined) => (ids ?? []).filter((id): id is string => !isEmpty(id)).map((id) => read(id)?.kickoff?.at ?? null);
 
-  const clock = leagueGameClock({ mine: kicks(starters), theirs: kicks(oppRow?.starters as Array<string | null> | undefined), points: { mine: row?.points, theirs: oppRow?.points }, now: args.now });
+  const clock = leagueGameClock({ mine: kicks(starters), theirs: kicks(oppRow?.starters as Array<string | null> | undefined), points: { mine: row?.points, theirs: oppRow?.points }, now: args.now, decides: inPlayoffs && weekDecidesRound(Number((settings as Record<string, unknown>).playoff_round_type ?? 0), args.playoff?.final === true) });
   if (game) game = { ...game, clock };
 
   return {

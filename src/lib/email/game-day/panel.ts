@@ -19,6 +19,7 @@ import { countNoun, joinList } from "@/lib/voice/count-noun";
 import { decisionTotal } from "@/lib/decisions/home-headline";
 import { LIVE_PLAYOFF_TIER, playoffGameLeads, rankLead, type LeadKey } from "@/lib/decisions/lead-stakes";
 import { hasStarted, type GameClock } from "@/lib/decisions/game-clock";
+import { decidedLine } from "@/lib/decisions/settled-game";
 
 const C = { card: "#FFFFFF", ink: "#15181D", ink2: "#46505E", mute: "#8A919C", rule: "#E6E0D4", goldBg: "#FFF3DB", gold: "#F2A93B" };
 const SANS = "-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif";
@@ -935,16 +936,26 @@ export function playoffGamblerRead(leagues: LeagueLineup[]): VoiceRead {
   const source = "Playoff games from each league's Sleeper bracket.";
   const withGame = (pred: (g: NonNullable<NonNullable<LeagueLineup["game"]>["playoff"]>) => boolean) =>
     leagues.filter((l) => l.game?.playoff && pred(l.game.playoff)).map((l) => l.leagueName);
-  const finals = withGame((p) => p.kind === "alive" && p.final);
-  const elim = withGame((p) => p.kind === "alive" && !p.final);
+  // A game already played, or a lineup already locked, is not one to set for (#979).
+  const over = leagues.flatMap((l) => {
+    const p = l.game?.playoff;
+    const line = p?.kind === "alive" && l.clock ? decidedLine({ round: p.round, final: p.final, opponent: null }, l.clock) : null;
+    return line ? [{ name: l.leagueName, line: `${l.leagueName.trim()}: ${line.charAt(0).toLowerCase()}${line.slice(1)}` }] : [];
+  });
+  const open = (n: string) => !over.some((o) => o.name === n);
+  const finals = withGame((p) => p.kind === "alive" && p.final).filter(open);
+  const elim = withGame((p) => p.kind === "alive" && !p.final).filter(open);
+  const canSet = leagues.some((l) => [...finals, ...elim].includes(l.leagueName) && !l.allKickedOff);
   const placement = withGame((p) => p.kind === "consolation");
   if (finals.length || elim.length) {
     const lines: string[] = [];
     if (finals.length) lines.push(`Title ${finals.length === 1 ? "game" : "games"} in ${leaguesLabel(finals)}: win and you are the champion.`);
     if (elim.length) lines.push(`${finals.length ? "Elimination" : "Playoff"} ${elim.length === 1 ? "game" : "games"} in ${leaguesLabel(elim)}: lose and that season is over.`);
-    lines.push("Every point counts, so set each lineup for points.");
+    lines.push(canSet ? "Every point counts, so set each lineup for points." : "Every starter has kicked off, so those lineups are locked.");
+    lines.push(...over.map((o) => o.line));
     return { title: finals.length ? "Title game" : "Win or go home", lines: [lines.join(" ")], source };
   }
+  if (over.length) return { title: over.length === 1 ? "Playoff game played" : "Playoff games played", lines: [over.map((o) => o.line).join(" ")], source: "Scores and playoff games from each league in Sleeper." };
   if (placement.length) {
     return {
       title: "No title on the line",

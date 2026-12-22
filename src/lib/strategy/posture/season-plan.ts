@@ -146,7 +146,8 @@ function thinRoom(build: Pick<TeamBuild, "rooms"> | null | undefined) {
 function readLine(l: SeasonLeague, name: SeasonPlanName, claim: WaiverClaim | null, hold: ClaimHold | null, rankedOut: ClaimHold | null, clock: GameClock | null): string {
   if (name === "Champion") return "Nothing on this roster carries to next season's draft.";
   if (name === "Season over") return "Nothing on this roster carries over; next season starts at the draft.";
-  const opp = l.playoff?.opponent ?? null;
+  // A game already won is not the next one to play.
+  const opp = l.playoff?.decided ? null : (l.playoff?.opponent ?? null);
   const race =
     name === "Title game" ? (opp ? `One game for the title, against ${opp}.` : "One game left, for the title.")
     : l.playoff && l.playoff.status.kind === "bye" ? "The bye gives you this week to fix a room before your next game."
@@ -220,6 +221,7 @@ function fieldLine(f: TitleField | null | undefined, inBracket: boolean): string
 function standingLine(l: SeasonLeague, named: boolean): string | null {
   const path = playoffPath(l.playoff, { numbers: false });
   if (path) return [path.line, fieldLine(l.titleField, true)].filter(Boolean).join(" ");
+  if (l.playoff?.decided) return l.playoff.decided;
   if (l.playoff) {
     const st = l.playoff.status.kind;
     if (st === "champion") return "League champion.";

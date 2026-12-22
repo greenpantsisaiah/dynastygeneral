@@ -36,6 +36,7 @@ export function playoffPath(p: DeskPlayoff | null | undefined, opts: { numbers?:
   if (!p) return null;
   const st = p.status;
   if (st.kind !== "alive" && st.kind !== "bye") return null;
+  if (p.decided) return { seed: p.seed != null ? `Seed ${p.seed}` : null, bye: false, game: `won round ${st.round}`, gamePct: null, titlePct: null, line: p.decided };
   const odds = p.odds && p.odds.alive ? p.odds : null;
   const seed = p.seed != null ? `Seed ${p.seed}` : null;
   let game: string;

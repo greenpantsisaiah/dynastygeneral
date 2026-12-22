@@ -65,6 +65,8 @@ export interface LeagueCharacter {
      * the team has no game this week (out, champion).
      */
     game: { line: string; win_pct: number | null } | null;
+    /** Set once this week's game is played (`settleLeague`): the chance it carried before, for the tile order only. */
+    decided?: { title_pct: number | null };
   } | null;
 }
 
@@ -416,7 +418,7 @@ export function teamTile(leagueId: string, leagueName: string, c: LeagueCharacte
     move: null,
     playoff: me ? pct(me.playoff_pct) : null,
     inBracket: !me && !!c.bracket,
-    game: !me && c.bracket?.game ? gameLine(c.bracket.game, c.bracket.kind === "bye" ? null : clock) : null,
+    game: !me && c.bracket?.game ? gameLine(c.bracket.game, c.bracket.kind === "bye" || c.bracket.decided ? null : clock) : null,
     title: me ? pct(me.title_pct) : bracketTitle != null ? pct(bracketTitle) : null,
     best: c.strongest,
     thinnest: c.weakest,
@@ -437,7 +439,7 @@ export function teamTile(leagueId: string, leagueName: string, c: LeagueCharacte
             race: titleRace(me.title_pct, r.title_pct),
           }
         : null,
-    order: me?.title_pct ?? bracketTitle ?? -1,
+    order: me?.title_pct ?? bracketTitle ?? c.bracket?.decided?.title_pct ?? -1,
   };
 }
 

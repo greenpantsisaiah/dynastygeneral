@@ -36,6 +36,11 @@ const CLOCKS: Array<[string, string, boolean]> = [
 ];
 /** What the council saw on Sunday: these three Out, their games kicked off. */
 const OUT = { "4866": "Saquon Barkley", "13279": "Carnell Tate", "8110": "Jake Ferguson" } as Record<string, string>;
+/** Imaginary Football as Sleeper scored it on Monday (QA, 6:16 PM CT capture), and a 777. win, set by hand from Monday on. */
+const PLAYED: Array<{ league: string; user: string; mine: number; theirs: number }> = [
+  { league: "Imaginary Football", user: "izzydabomb", mine: 111.7, theirs: 134.2 },
+  { league: "777.", user: "izzydabomb", mine: 150.4, theirs: 120.5 },
+];
 const CANT = new Set(["Out", "IR", "PUP", "Sus", "NA"]);
 
 async function main() {
@@ -58,7 +63,7 @@ async function main() {
   const { resolvePlayers } = await import("../src/lib/players/cache");
   const panelMod = await import("../src/lib/email/game-day/panel");
 
-  const seen = { lockedHoles: 0, startedGames: 0, scores: 0, changes: 0, names: new Set<string>() };
+  const seen = { lockedHoles: 0, startedGames: 0, scores: 0, changes: 0, lost: 0, won: 0, names: new Set<string>() };
 
   for (const [when, iso, sunday] of CLOCKS) {
     const now = new Date(iso);
@@ -66,6 +71,14 @@ async function main() {
       const snap = loadOr39Snapshot();
       const ns = snap.nfl_state as { season: string; week: number; season_type: string; season_start_date?: string };
       if (uid) (snap as { user: unknown }).user = { user_id: uid, username: seat, display_name: seat };
+      if (iso >= "2026-12-21T12") for (const g of PLAYED.filter((x) => x.user === seat)) {
+        const e = snap.leagues.find((x) => x.league.name.trim() === g.league)!;
+        const rows = (e.matchups as unknown as Record<string, Array<{ roster_id: number; matchup_id: number | null; points: number }>>)[String(ns.week)];
+        const me = (e.rosters as unknown as Array<{ roster_id: number; owner_id: string | null }>).find((r) => r.owner_id === snap.user.user_id)!.roster_id;
+        const opp = (e.winners_bracket as unknown as Array<{ r: number; t1: number; t2: number }>).find((b) => b.r === 1 && (b.t1 === me || b.t2 === me))!;
+        rows.find((r) => r.roster_id === me)!.points = g.mine;
+        rows.find((r) => r.roster_id === (opp.t1 === me ? opp.t2 : opp.t1))!.points = g.theirs;
+      }
       const restore = installSnapshotFetch(snap, { sleeperWeeks: true });
       // No saved emails in a replay: answer the profile lookup at once instead of three timed retries.
       const replay = globalThis.fetch;
@@ -98,8 +111,9 @@ async function main() {
           const row = [...(inputs.lineups?.rows ?? []), ...(inputs.lineups?.settledRows ?? [])].find((r) => r.leagueId === l.leagueId);
           const clock = clockOf(l.leagueId);
           const strip = text(renderToStaticMarkup(<SeasonStrip week={ns.week} standing={null} totalTeams={12} verdict={l.verdict ?? null} playoff={l.playoff ?? null} clock={clock} planHref="#plan" />));
+          let planStanding = "";
           const plan = isOneSeasonKind(l.kind)
-            ? (() => { const c = buildSeasonPlan(l, { hold: seasonPlanHold(l), now, clock }); return `${c.means} ${c.move.text}`; })()
+            ? (() => { const c = buildSeasonPlan(l, { hold: seasonPlanHold(l), now, clock }); planStanding = c.standing ?? ""; return `${c.means} ${c.move.text}`; })()
             : l.plan ? planCardFor(l, l.plan, ns.season_start_date ?? null, null, false, { now, clock }).move.text : "";
           const tile = tiles.find((t) => t.leagueId === l.leagueId);
           const card = row ? text(renderToStaticMarkup(<LineupRowCard row={row} week={ns.week} href="/" />)) : "";
@@ -114,6 +128,25 @@ async function main() {
           const alive = l.playoff?.status.kind === "alive";
 
           if (alive && !started) waiting++;
+          // A played playoff game: every surface carries the outcome, none still calls the team alive with a pregame chance.
+          const g = PLAYED.find((x) => x.league === name && x.user === seat);
+          const over = !!g && (when === "Tue 7 AM" || (when === "Mon 2 PM" && name === "Imaginary Football"));
+          if (g && over) {
+            const lost = g.mine < g.theirs;
+            const gambler = (inputs.lineups?.reads ?? []).filter((r) => r.voice === "gambler").flatMap((r) => r.lines).join(" ");
+            const tileText = `${tile?.note} ${tile?.game} ${tile?.title?.label ?? ""}`;
+            const result = new RegExp(`you ${lost ? "lost" : "won"} round 1.*${g.mine.toFixed(1)} to ${g.theirs.toFixed(1)}`, "i");
+            check(`${at}: the tile names the outcome`, result.test(tileText), tileText);
+            check(`${at}: the plan card names the outcome`, result.test(planStanding), planStanding);
+            check(`${at}: the Gambler names the outcome`, result.test(gambler) && !(when === "Tue 7 AM" && /set each lineup/.test(gambler)), gambler);
+            for (const [s, t] of [["tile", tileText], ["strip", strip], ["plan card", `${planStanding} ${plan}`]] as const) {
+              check(`${at}: ${s} drops "win and you advance" and every chance once the game is played`, !/win and you advance|\d+%|title chance below|teams still alive/i.test(t), t);
+              if (lost) check(`${at}: ${s} never calls a beaten team alive`, !/still in the title race|win or go home/i.test(t), t);
+            }
+            const tableRow = composed.items.find((x) => x.kind === "week_row" && x.league_id === l.leagueId) as { title_pct?: number | null } | undefined;
+            check(`${at}: the week table carries no title chance`, !!tableRow && tableRow.title_pct == null, tableRow);
+            if (lost) seen.lost++; else seen.won++;
+          }
           if (started) {
             seen.startedGames++;
             for (const [s, t] of [["season strip", strip], ["plan card", plan], ["/home tile", tile?.game ?? ""]] as const) {
@@ -164,7 +197,7 @@ async function main() {
 
   // Not vacuous: the council's three players, a live score and a fixable lineup were all on screen.
   check("Barkley and Tate in 12 Man. and Ferguson in 777. were scanned as Out", ["Saquon Barkley in 12 Man.", "Carnell Tate in 12 Man.", "Jake Ferguson in 777."].every((x) => seen.names.has(x)), [...seen.names]);
-  check("locked holes, started games, live scores and open fixes were all seen", seen.lockedHoles >= 3 && seen.startedGames >= 10 && seen.scores >= 2 && seen.changes >= 2, { ...seen, names: seen.names.size });
+  check("locked holes, started games, live scores and open fixes were all seen", seen.lockedHoles >= 3 && seen.startedGames >= 10 && seen.scores >= 2 && seen.changes >= 2 && seen.lost >= 2 && seen.won >= 1, { ...seen, names: seen.names.size });
   console.log(`${passed} passed, ${failed} failed`);
   if (failed) process.exit(1);
 }

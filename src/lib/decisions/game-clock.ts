@@ -18,6 +18,8 @@ export interface GameClock {
   state: "pregame" | "live" | "locked" | "final";
   /** Sleeper's points for this week's game, once it has any. */
   score: { mine: number; theirs: number } | null;
+  /** This week's score alone decides a playoff game: false in a round played over two weeks. */
+  decides?: boolean;
 }
 
 export const PREGAME: GameClock = { state: "pregame", score: null };
@@ -28,6 +30,7 @@ export function leagueGameClock(args: {
   theirs: ReadonlyArray<Date | null>;
   points?: { mine?: number | null; theirs?: number | null } | null;
   now: Date;
+  decides?: boolean;
 }): GameClock {
   const t = args.now.getTime();
   const at = (ds: ReadonlyArray<Date | null>) => ds.flatMap((d) => (d ? [d.getTime()] : []));
@@ -37,7 +40,7 @@ export function leagueGameClock(args: {
   const state = all.every((k) => k + GAME_FINAL_HOURS * 3_600_000 <= t) ? "final" : mine.every((k) => k <= t) ? "locked" : "live";
   const a = args.points?.mine;
   const b = args.points?.theirs;
-  return { state, score: typeof a === "number" && typeof b === "number" && a + b > 0 ? { mine: a, theirs: b } : null };
+  return { state, score: typeof a === "number" && typeof b === "number" && a + b > 0 ? { mine: a, theirs: b } : null, decides: args.decides ?? false };
 }
 
 /** The clock for a league the lineup panel did not read: in progress once a game of the Sunday-to-Monday slate has kicked off. */
@@ -68,6 +71,12 @@ export function gameClockFor(
 }
 
 export const hasStarted = (c: GameClock | null | undefined): boolean => !!c && c.state !== "pregame";
+
+/** True when you won this played playoff game, false when you lost, null while it is open, tied or runs a second week. */
+export function decidedGame(c: GameClock | null | undefined): boolean | null {
+  if (!c || c.state !== "final" || !c.decides || !c.score || c.score.mine === c.score.theirs) return null;
+  return c.score.mine > c.score.theirs;
+}
 
 const pts = (n: number) => n.toFixed(1);
 
