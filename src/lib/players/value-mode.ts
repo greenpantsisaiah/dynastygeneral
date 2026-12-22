@@ -28,6 +28,7 @@ import {
   resolvePlayerValues,
   type PickTier,
   type PlayerValue,
+  type ValueSet,
 } from "@/lib/players/values";
 import { resolveEnrichedPlayers } from "@/lib/players/enriched-player";
 import {
@@ -49,6 +50,17 @@ export type ValueMode = "market" | "rubric";
 // "market": the seam returns `v.value` byte-identically (the shadow path
 // is still wired and tested).
 export const VALUE_MODE: ValueMode = "rubric";
+
+/**
+ * The scoring mode for a league's value set. The rubric is a career read (age
+ * curves, multi-year role signals blended with the dynasty market prior), so
+ * it answers a dynasty question. A redraft or best ball league prices on the
+ * this-season market directly ("market"): the number is FantasyCalc's redraft
+ * value, byte-identical, with no dynasty rubric on top (incident #965).
+ */
+export function valueModeFor(set: ValueSet): ValueMode {
+  return set === "redraft" ? "market" : VALUE_MODE;
+}
 
 /**
  * Select the scoring value for one player through the seam. The market
@@ -90,6 +102,8 @@ export async function scoringValueByIds(args: {
   isPpr: boolean;
   isHalfPpr: boolean;
   isTePremium?: boolean;
+  /** The league's market (`valueSetFor`); defaults to dynasty. */
+  valueSet?: ValueSet;
 }): Promise<{
   valueById: Record<string, number>;
   valueMap: Map<string, PlayerValue>;
@@ -109,7 +123,18 @@ export async function scoringValueByIds(args: {
       isPpr: args.isPpr,
       isHalfPpr: args.isHalfPpr,
       isTePremium: args.isTePremium,
+      valueSet: args.valueSet,
     }));
+
+  // A this-season league reads the redraft market directly: no rubric pass.
+  const mode = valueModeFor(args.valueSet ?? "dynasty");
+  if (mode === "market") {
+    for (const id of ids) {
+      const v = valueMap.get(id);
+      if (v) valueById[id] = v.value;
+    }
+    return { valueById, valueMap, evaluationById, priorDrivenById };
+  }
 
   // Resolve rubric inputs only for the requested ids (a supplied valueMap
   // may be a superset; do not over-resolve the whole pool). Best-effort: an
@@ -222,6 +247,38 @@ export async function scoredFuturePickValues(args: {
     isHalfPpr: args.isHalfPpr,
   });
   return alignPicksToScoring({ ...market, scoredById: args.scoredById });
+}
+
+/**
+ * The sell list's floor for one league: its cheapest tradable pick on the
+ * league's scoring scale. Null in redraft and when picks are unpriced (logged
+ * under `[<tag>:pick-floor]`). The brief's plan and the league scout both read
+ * it, so their sell lists are cut at the same price (#988, #995).
+ */
+export async function leaguePickFloor(args: {
+  snap: {
+    league_type: string;
+    format: string;
+    scoring: readonly string[] | string;
+    season: string;
+    rounds: number;
+  };
+  leagueId: string;
+  scoredById: Record<string, number>;
+  logTag: string;
+}): Promise<number | null> {
+  const { snap } = args;
+  if (snap.league_type === "redraft") return null;
+  const values = await scoredFuturePickValues({
+    isSuperflex: snap.format === "superflex" || snap.format === "2qb",
+    isPpr: snap.scoring.includes("PPR"),
+    isHalfPpr: snap.scoring.includes("half-PPR"),
+    scoredById: args.scoredById,
+  }).catch((err) => {
+    console.error(`[${args.logTag}:pick-floor]`, args.leagueId, err instanceof Error ? err.message : err);
+    return new Map<string, number>();
+  });
+  return cheapestFuturePick(values, snap.season, snap.rounds)?.value ?? null;
 }
 
 export interface FuturePickPrice {

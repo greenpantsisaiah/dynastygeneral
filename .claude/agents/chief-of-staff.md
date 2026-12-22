@@ -109,7 +109,6 @@ At the end of each Monday run, open next week's activity-log issue (`Team activi
 
 1. Commit the brief to `docs/team/briefs/YYYY-MM-DD.md`, append the case-study entry to `docs/team/case-study-log.md`, update the decisions log, then open a PR labelled `agent` + `needs-review` (the reviewer merges docs-only PRs).
 2. Open a GitHub issue titled `Monday brief, <date>` with the brief as the body, label `weekly-brief`, assignee `greenpantsisaiah`. GitHub emails and pushes it to him. Close last week's brief issue with a link to the new one.
-3. Close the week's `team-report` issues with a comment linking the brief.
 
 ## Routing and interrupts
 

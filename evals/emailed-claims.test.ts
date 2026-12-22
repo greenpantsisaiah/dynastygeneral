@@ -1,7 +1,8 @@
 /**
- * The email's "Worth claiming" cards on /home, on the committed real-league
- * snapshot (Isaiah, 2026-12-01: the email named Dulcich and Shedeur Sanders,
- * /home later named Sam Roush and Anthony Richardson Sr.).
+ * The email's "Worth claiming" cards on /home (Isaiah, 2026-12-01: the email
+ * named Dulcich and Shedeur Sanders, /home later named Sam Roush and Anthony
+ * Richardson Sr.). Reads the pinned Dec 19 capture: the case needs a week with
+ * claims, and a fresh capture can have none (#1009).
  *
  *   npx tsx --tsconfig tsconfig.json evals/emailed-claims.test.ts
  *
@@ -11,7 +12,7 @@
  * rostered, and fall back to the live claims after the next brief.
  */
 
-import { loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
+import { loadOr39Snapshot } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
 
 let passed = 0;
@@ -37,7 +38,7 @@ async function main() {
   type ClaimItem = import("../src/lib/decisions/items").ClaimItem;
 
   const username = "izzydabomb";
-  const snap = loadRealLeagueSnapshot(username);
+  const snap = loadOr39Snapshot();
   installSnapshotFetch(snap);
   const ns = snap.nfl_state as { season: string; week: number; season_type: string; season_start_date?: string };
   const now = new Date(snap.captured_at);

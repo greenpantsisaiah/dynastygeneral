@@ -304,7 +304,7 @@ const SUPERFLEX_SLOT_VARIANTS = new Set([
   "Q_FLEX",
 ]);
 
-function detectFormat(league: SleeperLeague): LeagueFormat {
+export function detectFormat(league: SleeperLeague): LeagueFormat {
   const positions = league.roster_positions ?? [];
   if (positions.some((p) => SUPERFLEX_SLOT_VARIANTS.has(p.toUpperCase()))) {
     return "superflex";
@@ -479,7 +479,7 @@ function parseLeagueSettings(league: SleeperLeague): LeagueSettings {
   };
 }
 
-function detectScoring(league: SleeperLeague): LeagueScoring[] {
+export function detectScoring(league: SleeperLeague): LeagueScoring[] {
   const out: LeagueScoring[] = [];
   const s = league.scoring_settings ?? {};
   const rec = typeof s.rec === "number" ? s.rec : 0;

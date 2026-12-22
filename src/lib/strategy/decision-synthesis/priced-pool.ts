@@ -29,7 +29,7 @@
  * Both surfaces now call this; they cannot diverge on pricing again.
  */
 import { getAvailableForRequest } from "@/lib/strategy/player-suggestions/enrich";
-import { resolvePlayerValues } from "@/lib/players/values";
+import { resolvePlayerValues, valueSetFor } from "@/lib/players/values";
 import { rerankByConsensus } from "@/lib/players/rerank";
 import { annotateStartableDepth } from "@/lib/engine/roster-fit";
 import { resolvePlayers } from "@/lib/players/cache";
@@ -41,7 +41,7 @@ import {
 } from "@/lib/engine/evaluation/wiring";
 import type { LeagueSnapshot } from "../league-state/snapshot";
 import type { AvailablePlayer } from "@/lib/players/available";
-import type { PlayerValue } from "@/lib/players/values";
+import type { PlayerValue, ValueSet } from "@/lib/players/values";
 import type { EvaluationOutput } from "@/lib/engine/evaluation/types";
 
 // The value seam lives in the light `players/value-mode` module so low-level
@@ -52,11 +52,12 @@ export {
   VALUE_MODE,
   scoringValueFor,
   scoringValueByIds,
+  valueModeFor,
   type ValueMode,
 } from "@/lib/players/value-mode";
 import {
-  VALUE_MODE,
   scoringValueFor,
+  valueModeFor,
   type ValueMode,
 } from "@/lib/players/value-mode";
 
@@ -73,8 +74,10 @@ export interface PricedPool {
   evaluationById: Record<string, EvaluationOutput>;
   /** id -> isRubricPriorDriven(out): true when the read leans on the market prior. */
   priorDrivenById: Record<string, boolean>;
-  /** Which value the pool scored on (audit trail; "market" in shadow). */
+  /** Which value the pool scored on (audit trail; "market" for a this-season league). */
   valueMode: ValueMode;
+  /** Which market the pool priced on (`valueSetFor`): dynasty, or this-season for redraft and best ball. */
+  valueSet: ValueSet;
 }
 
 /**
@@ -101,6 +104,10 @@ export async function buildPricedPool(
   const ktcOverallRanksById: Record<string, number> = {};
   const evaluationById: Record<string, EvaluationOutput> = {};
   const priorDrivenById: Record<string, boolean> = {};
+  // One market per league (incident #965): a redraft or best ball roster is
+  // priced on this season's market, never on dynasty values.
+  const valueSet = valueSetFor(snap);
+  const valueMode = valueModeFor(valueSet);
 
   try {
     const valueIds: string[] = [];
@@ -120,6 +127,7 @@ export async function buildPricedPool(
       isPpr: snap.scoring.includes("PPR"),
       isHalfPpr: snap.scoring.includes("half-PPR"),
       isTePremium: snap.scoring.includes("TE-premium"),
+      valueSet,
     });
 
     // Resolve the rubric inputs (signals + team_signals + meta) for the same
@@ -129,7 +137,7 @@ export async function buildPricedPool(
     // (VALUE_MODE === "market") the number is byte-identical to v.value, so
     // rerank / startable depth / synthesize are unchanged; the rubric output
     // rides alongside for the honesty badge and the eventual flip.
-    const enriched = await resolveEnrichedPlayers({
+    const enriched = valueMode === "market" ? new Map<string, never>() : await resolveEnrichedPlayers({
       playerIds: valueIds,
       valueMap,
     }).catch((err) => {
@@ -156,7 +164,7 @@ export async function buildPricedPool(
             years_exp: e.years_exp,
           })
         : null;
-      playerValuesById[id] = scoringValueFor(v, out, VALUE_MODE);
+      playerValuesById[id] = scoringValueFor(v, out, valueMode);
       if (out) {
         evaluationById[id] = out;
         priorDrivenById[id] = isRubricPriorDriven(out);
@@ -205,6 +213,7 @@ export async function buildPricedPool(
     ktcOverallRanksById,
     evaluationById,
     priorDrivenById,
-    valueMode: VALUE_MODE,
+    valueMode,
+    valueSet,
   };
 }

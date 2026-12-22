@@ -38,7 +38,8 @@ import { type PlansEntry, type PlansSection, type SeasonEntry } from "./plans";
 import { BUILDS_KICKER } from "./builds";
 import { signedMapQuery } from "@/lib/strategy/build/map-image";
 import { planName } from "@/lib/strategy/posture/plan";
-import { acrossLeagues, countNoun } from "@/lib/voice/count-noun";
+import { acrossLeagues, countNoun, joinList } from "@/lib/voice/count-noun";
+import { LIVE_PLAYOFF_TIER, playoffGameLeads, rankLead, stakesTier } from "@/lib/decisions/lead-stakes";
 
 /** A league page link that identifies the reader's roster even when signed out. */
 export function leagueHref(appUrl: string, m: TradeDeskModel, leagueId: string, sub = ""): string {
@@ -483,6 +484,23 @@ const METHOD = (m: TradeDeskModel) => {
   ].filter(Boolean).join(" ");
 };
 
+/** A brief league's stakes tier this week (lead-stakes.ts, #977). */
+function deskStakes(m: TradeDeskModel, leagueId: string): number {
+  const st = m.leagues.find((l) => l.leagueId === leagueId)?.playoff?.status;
+  return stakesTier(st ? { kind: st.kind, final: st.final } : null);
+}
+/** Leagues playing a winners-bracket game this week, title game first. */
+function liveDeskLeagues(m: TradeDeskModel): DeskLeague[] {
+  return m.leagues.filter((l) => deskStakes(m, l.leagueId) >= LIVE_PLAYOFF_TIER).sort((a, b) => deskStakes(m, b.leagueId) - deskStakes(m, a.leagueId));
+}
+/** "Week 15 playoffs: round 1 in Imaginary Football and 777. (and 2 claims worth making)". */
+function livePlayoffSubject(m: TradeDeskModel, live: DeskLeague[], claims: number): string {
+  const sts = live.map((l) => l.playoff!.status);
+  const game = sts.every((s) => s.final) ? (live.length === 1 ? "the title game" : "title games") : sts.every((s) => s.round === sts[0].round && !s.final) ? `round ${sts[0].round}` : "playoff games";
+  const names = joinList(live.map((l) => l.leagueName.trim()), { max: 2 });
+  return `Week ${m.aheadWeek} playoffs: ${game} in ${names}${claims ? ` (and ${plural(claims, "claim")} worth making)` : ""}`;
+}
+
 export function deskSubject(m: TradeDeskModel): string {
   const c = m.cards[0];
   if (m.leagues.length === 0) return "Connect your Sleeper leagues for next Tuesday's brief";
@@ -493,8 +511,15 @@ export function deskSubject(m: TradeDeskModel): string {
       const alive = po.filter((l) => l.playoff!.status.kind === "alive").length;
       return m.leagues.length === 1 ? `Week ${m.aheadWeek} playoffs ${acrossLeagues([m.leagues[0].leagueName])}` : `Week ${m.aheadWeek} playoffs: alive in ${alive} of your ${plural(m.leagues.length, "league")}`;
     }
-    if (m.leagues.some((l) => l.playoff?.result)) return `Week ${m.resultsWeek} is in: ${m.record.wins}-${m.record.losses} in your playoff games`;
-    const cl = m.claims?.[0];
+    // The lead ranking shared with /home (#977): a claim in a league with less at stake never leads over a live playoff game.
+    const claims = rankLead(m.claims ?? [], (x) => ({ tier: deskStakes(m, x.leagueId), form: "move" }));
+    const cl = claims[0];
+    const live = liveDeskLeagues(m);
+    if (live.length && playoffGameLeads(cl ? { tier: deskStakes(m, cl.leagueId), form: "move" } : null, m.leagues.map((l) => deskStakes(m, l.leagueId)))) return livePlayoffSubject(m, live, claims.length);
+    // No live game this week: last week's playoff results lead, a consolation game never counted as a playoff game.
+    // (With one live and not leading, the top claim is in that league, and its subject is below.)
+    const played = live.length ? null : playoffRecordText(m, "your ");
+    if (played) return `Week ${m.resultsWeek} is in: ${played}`;
     if (cl) return `${plural((m.claims ?? []).length, "claim")} worth making: add ${cl.add.name} in ${cl.leagueName.trim()}`;
     return `Week ${m.resultsWeek} is in: ${m.record.wins}-${m.record.losses} ${acrossLeagues(m.leagues.map((l) => l.leagueName))}`;
   }
@@ -571,13 +596,25 @@ function playoffRank(l: DeskLeague): number {
   if (!st) return 9;
   return st.kind === "alive" && st.final ? -1 : PLAYOFF_ORDER[st.kind] ?? 9;
 }
+const recordText = (r: { wins: number; losses: number; ties: number }) => `${r.wins}-${r.losses}${r.ties ? `-${r.ties}` : ""}`;
+/**
+ * "1-1 in playoff games and 0-4 in consolation games": last week's bracket results,
+ * the title path counted apart from placement and consolation games. Null when none was played.
+ */
+export function playoffRecordText(m: TradeDeskModel, whose = ""): string | null {
+  const tally = (race: boolean) => {
+    const rs = m.leagues.flatMap((l) => (l.playoff?.result && l.playoff.result.race === race ? [l.playoff.result] : []));
+    const n = (won: boolean | null) => rs.filter((r) => r.won === won).length;
+    return rs.length ? `${recordText({ wins: n(true), losses: n(false), ties: n(null) })} in ${whose}${race ? "playoff" : "consolation"} ${rs.length === 1 ? "game" : "games"}` : null;
+  };
+  return [tally(true), tally(false)].filter(Boolean).join(" and ") || null;
+}
 /** Playoff summary for the week table headline: results, then who is still alive. */
 export function playoffHeadline(m: TradeDeskModel): string | null {
   const ps = m.leagues.filter((l) => l.playoff);
   if (!ps.length) return null;
-  const played = ps.filter((l) => l.playoff!.result);
-  const r = m.record;
-  const rec = played.length ? `${r.wins}-${r.losses}${r.ties ? `-${r.ties}` : ""} in playoff games last week. ` : "";
+  const played = playoffRecordText(m);
+  const rec = played ? `${played} last week. ` : "";
   const count = (k: string) => ps.filter((l) => kindOf(l) === k).length;
   const alive = count("alive");
   const bye = count("bye");

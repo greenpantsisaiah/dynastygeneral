@@ -75,7 +75,7 @@ async function main() {
   // Spann-Ford sits on the bench in the lineup thomas798354 set (Darren Waller, Out, holds the TE spot and
   // Game Day replaces Waller), so the drop line words the spot by Sleeper's projection (reviewer on #812).
   check("Spann-Ford is not a set starter in this snapshot", !!te?.drop && !starters777.has(te.drop.id), [...starters777]);
-  check("the drop line names him as a bench player Okonkwo passes by the engine's expected points", /Brevyn Spann-Ford \(1 value point\) is your lowest-value bench player, and Chig Okonkwo passes him at TE by the engine's expected points, so cutting him costs this week's lineup nothing\./.test(te?.dropWhy ?? ""), te?.dropWhy);
+  check("the drop line names him as a bench player Okonkwo passes by the engine's expected points", /Brevyn Spann-Ford \(2 value points\) is your lowest-value bench player, and Chig Okonkwo passes him at TE by the engine's expected points, so cutting him costs this week's lineup nothing\./.test(te?.dropWhy ?? ""), te?.dropWhy);
   check('the drop line parses in one read: "passes him", no "ahead of by", no league name mid-sentence', /passes him/.test(te?.dropWhy ?? "") && !/ahead of by/.test(te?.dropWhy ?? "") && !/777\. bench/.test(te?.dropWhy ?? ""), te?.dropWhy);
   check('the drop line never says "in your lineup" for a player who is not a set starter', !(te?.drop && !starters777.has(te.drop.id) && /in your lineup/.test(te?.dropWhy ?? "")), te?.dropWhy);
   console.log(`    claim: ${te?.reason} Drop: ${te?.drop?.name ?? "none"} (${te?.drop?.value ?? "-"}). ${te?.dropWhy ?? ""}`);

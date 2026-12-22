@@ -117,6 +117,11 @@ export type DailyFunnelInput = {
    */
   emailClicks?: ProductEventRead[] | null;
   /**
+   * `product_events` coach_turn rows over the span (every account), the
+   * cross-check on chat_history. null = unreadable; omitted = not loaded.
+   */
+  coachTurns?: ProductEventRead[] | null;
+  /**
    * First moment funnel visits, form steps, campaigns and message-test arms
    * count (default FUNNEL_CLEAN_SINCE, issue #639). Tests pass 0.
    */
@@ -143,7 +148,20 @@ export type DayStats = {
   paid_monthly: number | null;
   paid_yearly: number | null;
   active: number | null;
+  /** Coach questions from real accounts (the number the report leads with). */
   coach_questions: number;
+  /**
+   * Coach questions from team, test and agent accounts (Isaiah, Minhaj,
+   * reviewers). Printed beside the real count so "0" never reads as
+   * "Coach saved nothing" when the founder asked questions himself.
+   */
+  coach_questions_team: number;
+  /**
+   * Coach turns the route logged as `product_events` coach_turn (every
+   * account). Compared with the chat_history rows above: more turns than
+   * saved questions means chat history is dropping turns. null = not loaded.
+   */
+  coach_turns_logged: number | null;
   sent: Record<EmailType, number>;
 };
 
@@ -227,6 +245,29 @@ const asType = (kind: string): EmailType | null => {
   const k = emailKindOf(kind);
   return k === "weekly_brief" || k === "game_day" || k === "welcome" ? k : null;
 };
+/**
+ * The Coach count for one day: real accounts first, then the team's own
+ * questions beside it, so the founder's questions are visibly excluded on
+ * purpose rather than missing (Isaiah, 2026-12-21: "I know I asked the coach
+ * questions").
+ */
+export function coachLine(d: Pick<DayStats, "coach_questions" | "coach_questions_team">): string {
+  const real = `${countNoun(d.coach_questions, "Coach question")} from real accounts`;
+  return d.coach_questions_team > 0 ? `${real} (${d.coach_questions_team} more from the team and test accounts, not counted)` : real;
+}
+
+/**
+ * When the Coach route logged more turns than chat_history saved, chat
+ * history is dropping questions and every Coach count reads low. null when
+ * the two agree or the turn log was not read.
+ */
+export function coachGapLine(d: Pick<DayStats, "coach_questions" | "coach_questions_team" | "coach_turns_logged">): string | null {
+  if (d.coach_turns_logged == null) return null;
+  const saved = d.coach_questions + d.coach_questions_team;
+  if (d.coach_turns_logged <= saved) return null;
+  return `**Coach count is low:** Coach answered ${d.coach_turns_logged} turns but chat history saved ${saved} questions, so some questions are missing from this count.`;
+}
+
 /** Label for visits that carry no utm_campaign tag. */
 export const NO_CAMPAIGN = "no campaign tag";
 /** Campaign rows printed in the morning report. */
@@ -305,6 +346,8 @@ export function buildDailyFunnel(input: DailyFunnelInput): DailyFunnel {
       paid_yearly: paidDay ? paidDay.yearly : null,
       active,
       coach_questions: input.coach.filter((m) => realIds.has(m.user_id) && inWin(Date.parse(m.created_at), w)).length,
+      coach_questions_team: input.coach.filter((m) => !realIds.has(m.user_id) && inWin(Date.parse(m.created_at), w)).length,
+      coach_turns_logged: input.coachTurns ? input.coachTurns.filter((e) => inWin(Date.parse(e.created_at), w)).length : null,
       sent,
     };
   });
@@ -639,10 +682,13 @@ export function renderDailyMarkdown(f: DailyFunnel, extra: { cohort?: string; sp
       : `${y.paid_new} new${y.paid_new ? ` (${y.paid_monthly} monthly, ${y.paid_yearly} yearly)` : ""}${y.checkouts_started != null ? ` from ${y.checkouts_started} checkouts opened` : ""}`;
   L.push(`- **Pro starts:** ${paidLine}. 7 days: ${n(sum(last7, (d) => d.paid_new))}.`);
   L.push(`- **Visits:** ${visitsLine(f, y, before, last7)}`);
-  if (y.active != null) L.push(`- **Used the app:** ${y.active} accounts${change(y.active, before?.active ?? null)}, ${y.coach_questions} Coach questions.`);
+  const coach = coachLine(y);
+  if (y.active != null) L.push(`- **Used the app:** ${y.active} accounts${change(y.active, before?.active ?? null)}, ${coach}.`);
+  else L.push(`- **Coach:** ${coach}${change(y.coach_questions, before?.coach_questions ?? null)}.`);
+  const gap = coachGapLine(y);
+  if (gap) L.push(`- ${gap}`);
   // FantasyCalc free-use limit (#583), built in fantasycalc-mau.ts.
   if (extra.mau) L.push(`- ${extra.mau}`);
-  else L.push(`- **Coach questions:** ${y.coach_questions}${change(y.coach_questions, before?.coach_questions ?? null)}.`);
   const heldTotal = EMAIL_TYPES.reduce((a, t) => a + (f.held_without_send?.[t] ?? 0), 0);
   L.push(
     `- **Held, still not sent:** ${heldTotal === 0 ? "nobody" : EMAIL_TYPES.filter((t) => f.held_without_send[t] > 0).map((t) => `${f.held_without_send[t]} ${t === "weekly_brief" ? EMAIL_LABEL[t] : EMAIL_LABEL[t].toLowerCase()}`).join(", ")}${heldTotal ? ". Names and reasons are in the email practice run and on the next Send now result; Send now reaches them once the check is fixed" : ""}.`,

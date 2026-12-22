@@ -287,12 +287,16 @@ export async function loadSignalTables(
 /**
  * Start the signal-table reads without waiting, so a caller that will
  * enrich later (the league context) has them in flight beside its Sleeper
- * reads. Errors are left for the later read to report.
+ * reads. Errors are left for the later read to report. Resolves when the
+ * reads settle, for a caller that times them; nobody has to await it.
  */
 export function prewarmSignalTables(
   readers: typeof SIGNAL_TABLE_READERS = SIGNAL_TABLE_READERS,
-): void {
-  loadSignalTables({}, readers).catch(() => {});
+): Promise<void> {
+  return loadSignalTables({}, readers).then(
+    () => {},
+    () => {},
+  );
 }
 
 /**

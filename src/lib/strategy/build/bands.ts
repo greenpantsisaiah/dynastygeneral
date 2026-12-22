@@ -97,7 +97,8 @@ export function unpackRooms(s: string): Array<{ pos: BuildPos; level: RoomLevel;
  */
 export const BUILD_ROSTERS_MEASURED = 92;
 export const BUILD_LEAGUES_MEASURED = 8;
-export const AGE_BAND_COUNT: Record<AgeBand, number> = { young: 31, prime: 32, veteran: 29 };
+// Recounted 2026-12-20 (#965): redraft and best ball rosters score on the market with no dynasty rubric.
+export const AGE_BAND_COUNT: Record<AgeBand, number> = { young: 29, prime: 34, veteran: 29 };
 export const STAR_BAND_COUNT: Record<StarBand, number> = { deep: 29, even: 33, stars: 30 };
 const sharePct = (x: number) => `${Math.round(x * 100)}%`;
 const measured = `the ${BUILD_ROSTERS_MEASURED} rosters we measured`;
@@ -158,7 +159,7 @@ function shownShare(share: number, band: StarBand): string {
   return `${share * 100}%`;
 }
 /**
- * One team's own build read, with its own two numbers: "Core age 25.9, in the middle 32 of the 92 rosters we
+ * One team's own build read, with its own two numbers: "Core age 25.9, in the middle 34 of the 92 rosters we
  * measured (over 25.3, up to 26.2)." and "The top 3 players hold 46% of the top 15's value (stars: over 43%)."
  * `age: false` drops the age sentence (redraft and best ball: nothing carries over, so age means nothing there).
  */
