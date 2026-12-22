@@ -89,8 +89,7 @@ async function main() {
     check(`${phase}: no "no plan to track" line`, !/no plan to track/.test(all.brief.text));
     // design-qa round 2 on #739: in the many-league brief the claim cap (topClaims) left Imaginary Football's
     // Baker Mayfield out, and its plan said "no fix on waivers". Every season card whose league has a claim
-    // names that add, as the move or the ranked-out hold, and the page (same inputs) says the same.
-    const { rankedOutHolds } = await import("../src/lib/email/trade-desk/model");
+    // names that add as its move (#989: the cap never turns it into a hold), and the page (same inputs) says the same.
     for (const l of oneSeason) {
       const best = l.waivers?.[0];
       if (!best) continue;
@@ -98,15 +97,8 @@ async function main() {
       const sec = all.brief.text.slice(at, all.brief.text.indexOf("#plan", at));
       check(`${phase} · all leagues · ${l.leagueName.trim()}: the season card names its league's claim (${best.add.name})`, at > 0 && sec.includes(best.add.name), sec);
       check(`${phase} · all leagues · ${l.leagueName.trim()}: no "no fix on waivers" when a claim exists`, !/no fix on waivers|no waiver claim named|No free agent would start|No waiver claim clears the bar/.test(sec), sec);
-      const claim = all.brief.claims.find((c) => c.leagueId === l.leagueId) ?? null;
-      const page = buildSeasonPlan(l, { claim, hold: seasonPlanHold(l), rankedOut: rankedOutHolds(all.leagues).find((h) => h.leagueId === l.leagueId) ?? null });
+      const page = buildSeasonPlan(l, { claim: best, hold: seasonPlanHold(l) });
       check(`${phase} · all leagues · ${l.leagueName.trim()}: the league page names the same add`, page.move.text.includes(best.add.name), page.move.text);
-    }
-    // design-qa round 3 on #739: "would gain 5 ... a claim of the same size first ... (4-point gain)".
-    for (const line of all.brief.text.split("\n").filter((x) => /same size first/.test(x))) {
-      const mine = /would gain (\d+) value points?/.exec(line)?.[1];
-      const theirs = /\((\d+)-point gain\)/.exec(line)?.[1];
-      check(`${phase}: "same size" only when the two gains print the same`, mine === theirs, line);
     }
     for (const l of oneSeason) {
       const at = all.brief.text.indexOf(`${l.leagueName} (${l.kind === "best_ball" ? "best ball" : "redraft"}): `);
@@ -202,7 +194,7 @@ async function main() {
     try {
       const { buildBriefLeagues, briefOwnerName } = await import("../src/lib/email/build-brief");
       const { composeWeeklyBrief } = await import("../src/lib/email/weekly-brief");
-      const { rankableClaims, rankedOutHolds } = await import("../src/lib/email/trade-desk/model");
+      const { rankableClaims } = await import("../src/lib/email/trade-desk/model");
       const { claimRank } = await import("../src/lib/email/trade-desk/waivers");
       const now = new Date("2026-12-15T15:00:00Z");
       const { leagues, resultsWeek } = await buildBriefLeagues({ username: "izzydabomb", season: ns.season, nflWeek: ns.week, seasonType: ns.season_type, logTag: "eval", now, lastCalls: [] });
@@ -227,9 +219,9 @@ async function main() {
         check(`${c.leagueName.trim()}: ${c.add.name} (${addP}) ranks as a lineup fix only because he projects above a starter`, starters.some((id) => (proj.get(id) ?? 0) < addP), JSON.stringify(starters.map((id) => [id, proj.get(id)])));
       }
       const imag = leagues.find((l) => l.leagueName.startsWith("Imaginary"))!;
-      const card = buildSeasonPlan(imag, { named: true, claim: brief.claims.find((c) => c.leagueId === imag.leagueId) ?? null, hold: seasonPlanHold(imag), rankedOut: rankedOutHolds(leagues).find((h) => h.leagueId === imag.leagueId) ?? null });
-      const seen = [brief.text, brief.html, card.means, card.move.text, ...(imag.waivers ?? []).map((c) => c.add.name), ...rankedOutHolds(leagues).map((h) => h.line)].join("\n");
-      check("Imaginary Football: Baker Mayfield appears nowhere (no claim, no ranked-out line, no plan read)", !/Baker Mayfield|Mayfield/.test(seen), seen.split("\n").find((x) => /Mayfield/.test(x)));
+      const card = buildSeasonPlan(imag, { named: true, claim: brief.claims.find((c) => c.leagueId === imag.leagueId) ?? null, hold: seasonPlanHold(imag) });
+      const seen = [brief.text, brief.html, card.means, card.move.text, ...(imag.waivers ?? []).map((c) => c.add.name)].join("\n");
+      check("Imaginary Football: Baker Mayfield appears nowhere (no claim, no plan read)", !/Baker Mayfield|Mayfield/.test(seen), seen.split("\n").find((x) => /Mayfield/.test(x)));
       // A plan read never says no free agent would start: the checked hold proves only that no claim clears
       // the 2-point projection edge (design-qa on #759: Geno Smith 20.1 sat 1.0 over Bryce Young's 19.1).
       check("Dec 15 brief: no plan read says no free agent would start", !/No free agent would start|nobody on waivers would start/i.test(brief.text), brief.text.split("\n").find((x) => /would start/i.test(x)));
@@ -241,7 +233,7 @@ async function main() {
       // and never named the tied team. One clause (titleRankClause) for both lines, any place.
       console.log("\nTied title chances (#773): one wording at any place, naming the tied team");
       const { titleRankClause, titleField } = await import("../src/lib/strategy/posture/season-plan");
-      const cards = leagues.map((l) => buildSeasonPlan(l, { named: true, claim: null, hold: seasonPlanHold(l), rankedOut: null }));
+      const cards = leagues.map((l) => buildSeasonPlan(l, { named: true, claim: null, hold: seasonPlanHold(l) }));
       const lines = [brief.text, ...cards.flatMap((c) => [c.lead, c.standing ?? ""])].join("\n");
       check("Dec 15 brief and every season card: never \"have the tied\"", !/have the tied/.test(lines), lines.split("\n").find((x) => /have the tied/.test(x)));
       const realF = imag.titleField!;
@@ -261,7 +253,7 @@ async function main() {
       const solo1 = titleField({ myTitlePct: 0.4, others: [{ label: fav.label, title_pct: 0.2 }, { label: "Other", title_pct: 0.05 }] });
       check("best alone: the runner-up \"has the next best\", never \"is next\"", titleRankClause(solo1) === `you have the best title chance; ${fav.label} has the next best`, titleRankClause(solo1));
       check("no season card or brief line says a rival \"is next\"", !/ is next\b/.test(lines), lines.split("\n").find((x) => / is next\b/.test(x)));
-      const tiedCard = buildSeasonPlan({ ...imag, titleField: tie2 }, { named: true, claim: null, hold: seasonPlanHold(imag), rankedOut: null });
+      const tiedCard = buildSeasonPlan({ ...imag, titleField: tie2 }, { named: true, claim: null, hold: seasonPlanHold(imag) });
       check("Imaginary Football with a tie at 2nd: the headline names the tie", /^You are tied with Shhhh777 for the 2nd-best title chance of the 4 teams still alive in Imaginary Football; .+ has the best\.$/.test(tiedCard.lead), tiedCard.lead);
       check("Imaginary Football with a tie at 2nd: the standing line names the tie", (tiedCard.standing ?? "").includes(`you are tied with Shhhh777 for the 2nd-best title chance; ${fav.label} has the best.`), tiedCard.standing ?? "");
     } finally {

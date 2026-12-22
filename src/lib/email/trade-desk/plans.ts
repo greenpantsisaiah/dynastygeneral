@@ -154,10 +154,8 @@ export function buildPlansSection(args: {
   aheadWeek: number;
   /** Send time: the hold line names the next brief, or says trades lock first. */
   now?: Date | null;
-  /** The email's claims (topClaims), so a plan names its league's add instead of "nothing to do" (OR16). */
+  /** Every league's open claims, past the email's cap too, so a plan names its league's add instead of "nothing to do" (OR16, #989). */
   claims?: WaiverClaim[];
-  /** Claims the cross-league cap left out (rankedOutHolds), so a season plan names its league's add instead of "no claim". */
-  rankedOut?: ClaimHold[];
 }): PlansSection | null {
   const planLeagues = args.leagues.filter(isPlanLeague);
   const seasonLeagues = args.leagues.filter((l) => isOneSeasonKind(l.kind));
@@ -169,7 +167,6 @@ export function buildPlansSection(args: {
     card: buildSeasonPlan(l, {
       claim: args.claims?.find((c) => c.leagueId === l.leagueId) ?? null,
       hold: seasonPlanHold(l),
-      rankedOut: args.rankedOut?.find((h) => h.leagueId === l.leagueId) ?? null,
       named: true,
       now: args.now ?? null,
     }),
@@ -233,6 +230,14 @@ export function buildPlansSection(args: {
   };
 }
 
+/** "2 title runs", "1 on the bubble": a count of season plans, read as a sentence. */
+export function seasonCount(name: SeasonPlanCard["name"], n: number): string {
+  if (name === "Bubble") return `${n} on the bubble`;
+  if (name === "Out of the race") return `${n} out of the race`;
+  if (name === "Season over") return `${countNoun(n, "season")} over`;
+  return countNoun(n, name.toLowerCase());
+}
+
 /** The headline when every plan is a one-season plan: the league and its plan when there is one, counts otherwise. */
 export function seasonsHeadline(seasons: SeasonEntry[]): string {
   if (seasons.length === 1) {
@@ -240,7 +245,7 @@ export function seasonsHeadline(seasons: SeasonEntry[]): string {
     return seasons[0].card.lead;
   }
   const names = [...new Set(seasons.map((s) => s.card.name))];
-  return `Your ${countNoun(seasons.length, "one-season league")}: ${list(names.map((n) => `${seasons.filter((s) => s.card.name === n).length} ${n.toLowerCase()}`))}.`;
+  return `Your ${countNoun(seasons.length, "one-season league")}: ${list(names.map((n) => seasonCount(n, seasons.filter((s) => s.card.name === n).length)))}.`;
 }
 
 export { planLine, ranksLine };
