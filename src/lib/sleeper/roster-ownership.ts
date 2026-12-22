@@ -27,6 +27,7 @@
  * read the same merged list, so the phantom players leaked into every
  * downstream surface at once.
  */
+import { joinList } from "@/lib/voice/count-noun";
 
 import type { DraftStatus } from "@/lib/sleeper/draft-state";
 
@@ -89,4 +90,28 @@ export function isUndraftedLeague(
   rosters: ReadonlyArray<{ players?: readonly unknown[] | null }>,
 ): boolean {
   return league.status === "pre_draft" && rosters.length > 0 && rosters.every((r) => !r.players?.length);
+}
+
+/** Why an undrafted league has nothing to read, said the same way on every surface ("777. has not drafted"). */
+export const NOT_DRAFTED = "has not drafted";
+
+/** "Never Drafted has not drafted." / "A, B and C have not drafted." */
+export function notDraftedLine(names: readonly string[]): string {
+  return `${joinList(names.map((n) => n.trim()))} ${names.length === 1 ? NOT_DRAFTED : "have not drafted"}.`;
+}
+
+/**
+ * What the brief, /home and the welcome lead with when no league of his has
+ * drafted: he has no team, so there is no week, trade or lineup to talk about.
+ * Null when any league has a team, or failed to load (that is not this).
+ */
+export function noTeamYet(leagues: ReadonlyArray<{ leagueName: string; undrafted?: true }>): { headline: string; sub: string; subject: string } | null {
+  if (!leagues.length || !leagues.every((l) => l.undrafted)) return null;
+  const n = leagues.length;
+  const names = leagues.map((l) => l.leagueName);
+  return {
+    headline: "No team to read yet",
+    sub: `${notDraftedLine(names)} Your first read lands on your home page once ${n === 1 ? "it drafts" : "one drafts"}.`,
+    subject: `No team to read yet: ${n === 1 ? `${names[0].trim()} ${NOT_DRAFTED}` : `your ${n} leagues have not drafted`}`,
+  };
 }

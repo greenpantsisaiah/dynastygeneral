@@ -5,13 +5,14 @@
  * ScoutEmailAsk). Cloud sessions cannot reach Sleeper, so this is how the
  * PR screenshots are made on real league data (docs/team/QUALITY_BAR.md).
  *
- * Usage: npx tsx scripts/render-league-scout.tsx <username> <outFile> --css=path --html-class="..." [--league=name-prefix] [--base=http://localhost:3100/] [--season-type=post --week=19]
+ * Usage: npx tsx scripts/render-league-scout.tsx <username> <outFile> --css=path --html-class="..." [--league=name-prefix] [--base=http://localhost:3100/] [--season-type=post --week=19] [--undrafted=alone|beside]
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 (globalThis as { React?: unknown }).React = React;
 import { loadRealLeagueSnapshot } from "../evals/fixtures/real-leagues/load";
+import { UNDRAFTED_ID, withUndrafted } from "../evals/fixtures/real-leagues/undrafted";
 import { installSnapshotFetch } from "./lib/snapshot-replay";
 
 async function main() {
@@ -21,7 +22,10 @@ async function main() {
   const htmlClass = arg("html-class") ?? "";
   const base = arg("base") ?? "";
   const leaguePick = arg("league");
-  const snap = loadRealLeagueSnapshot(username);
+  // --undrafted opens the league of #1059, alone or beside the real ones, through the real loader.
+  const undrafted = arg("undrafted");
+  const real = loadRealLeagueSnapshot(username);
+  const snap = undrafted ? withUndrafted(real, 1, 0, undrafted === "alone") : real;
   installSnapshotFetch(snap);
   const quiet = { warn: console.warn, error: console.error };
   console.warn = () => {};
@@ -58,10 +62,26 @@ async function main() {
   }
   const first = await loadLeagueScout(args);
   if (!first.ok) throw new Error(first.reason);
-  const pickId = leaguePick ? first.leagues.find((l) => l.name.startsWith(leaguePick))?.leagueId : first.picked;
+  const pickId = undrafted ? UNDRAFTED_ID : leaguePick ? first.leagues.find((l) => l.name.startsWith(leaguePick))?.leagueId : first.picked;
   const res = await loadLeagueScout({ ...args, leagueId: pickId });
   console.warn = quiet.warn;
   console.error = quiet.error;
+  const leagueNav = (r: Extract<typeof first, { ok: true }>) => (
+    <nav className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
+      {[...r.leagues].sort((a, b) => Number(b.leagueId === r.picked) - Number(a.leagueId === r.picked)).map((l) => (
+        <a key={l.leagueId} className={`inline-flex min-h-9 shrink-0 items-center whitespace-nowrap rounded-full border px-3 text-xs ${l.leagueId === r.picked ? "border-foreground bg-foreground text-background" : "border-border-strong text-muted"}`}>
+          {l.name}
+        </a>
+      ))}
+    </nav>
+  );
+  if (res.ok && res.undrafted) {
+    const { undraftedScoutCopy } = await import("../src/lib/landing/league-scout-copy");
+    const copy = undraftedScoutCopy(res.leagues.find((l) => l.leagueId === res.picked)!, res.leagues.length);
+    writeFileSync(outFile, wrap(<><Ticker label={copy.ticker} /><h1 className="text-2xl font-semibold leading-tight tracking-tight text-foreground sm:text-4xl">{copy.heading}</h1>{res.leagues.length > 1 && leagueNav(res)}<p className="text-base text-muted">{copy.line}</p></>));
+    console.log(`undrafted view: ${copy.heading} ${copy.line}`);
+    return;
+  }
   if (!res.ok || !res.scout) throw new Error("no scout");
   const s = res.scout;
   const me = s.teams.find((t) => t.isMe)!;
@@ -71,13 +91,7 @@ async function main() {
       <div className="mx-auto flex max-w-5xl flex-col gap-4 px-4 pt-6 pb-16 sm:px-6 sm:pt-12">
         <Ticker label={`Scouted · ${picked.teams} teams`} />
         <h1 className="text-2xl font-semibold leading-tight tracking-tight text-foreground sm:text-4xl">{picked.name}, scouted.</h1>
-        <nav className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
-          {[...res.leagues].sort((a, b) => Number(b.leagueId === res.picked) - Number(a.leagueId === res.picked)).map((l) => (
-            <a key={l.leagueId} className={`inline-flex min-h-9 shrink-0 items-center whitespace-nowrap rounded-full border px-3 text-xs ${l.leagueId === res.picked ? "border-foreground bg-foreground text-background" : "border-border-strong text-muted"}`}>
-              {l.name}
-            </a>
-          ))}
-        </nav>
+        {leagueNav(res)}
         <p className="text-sm text-muted">
           Your team first, then every opponent from most roster value to least. <a href="#start" className="font-semibold text-accent">Get this for all your leagues &darr;</a>
         </p>

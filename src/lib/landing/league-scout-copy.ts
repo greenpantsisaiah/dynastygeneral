@@ -8,6 +8,7 @@
  * evals/league-scout.test.tsx fails when a line and its row disagree.
  * Client-safe.
  */
+import { notDraftedLine } from "@/lib/sleeper/roster-ownership";
 
 export const SCOUT_HEADLINE = "Your league, scouted.";
 export const SCOUT_SUBHEAD =
@@ -75,3 +76,12 @@ export const SCOUTING_NOTE = "Reading every roster from Sleeper and ranking each
 
 /** A cold scout slower than this logs `[my-league:slow]` (issue #758). */
 export const SCOUT_SLOW_MS = 3000;
+
+/** The scout page for a league that has not drafted: no team to scout, and nothing failed (#1059). */
+export function undraftedScoutCopy(l: { name: string; teams: number }, leagues: number): { ticker: string; heading: string; line: string } {
+  return {
+    ticker: `Not drafted · ${l.teams} teams`,
+    heading: notDraftedLine([l.name]),
+    line: `There is no team to scout until the draft.${leagues > 1 ? " Pick another league above." : ""}`,
+  };
+}
