@@ -172,10 +172,11 @@ async function open(page, path, opts) {
  * A page still building after BUILD_TIMEOUT_MS is a real fault and is named.
  */
 const BUILD_TIMEOUT_MS = 60_000;
+// A navigation awaited only to "commit" has no HTML yet, so "nothing is busy" is not enough: the document must have finished streaming.
 async function built(page) {
   const t0 = Date.now();
   try {
-    await page.waitForFunction(() => !document.querySelector('[aria-busy="true"]'), null, { timeout: BUILD_TIMEOUT_MS });
+    await page.waitForFunction(() => document.readyState !== "loading" && !document.querySelector('[aria-busy="true"]'), null, { timeout: BUILD_TIMEOUT_MS });
   } catch {
     return `page still building after ${Math.round((Date.now() - t0) / 1000)} s`;
   }
