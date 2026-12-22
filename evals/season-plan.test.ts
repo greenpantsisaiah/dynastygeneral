@@ -26,7 +26,7 @@ import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 (globalThis as { React?: unknown }).React = React;
 import { readFileSync } from "node:fs";
-import { loadRealLeagueSnapshot, loadRegularSeasonSnapshot } from "./fixtures/real-leagues/load";
+import { loadPlayoffWeekSnapshot, loadRealLeagueSnapshot, loadRegularSeasonSnapshot } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
 import type { SleeperLeague } from "../src/lib/sleeper/schemas";
 
@@ -192,7 +192,8 @@ async function main() {
   // Young's 19.1, and #739's first claim order ranked that add as a title-race "lineup fix". A claim is
   // a lineup fix only when the add would start (claimRank reads startsThisWeek, #750's starts-check).
   {
-    const live = loadRealLeagueSnapshot("izzydabomb");
+    // The pinned Dec 15 capture: this names that week's players, and Imaginary Football lost its round-1 game on Dec 21.
+    const live = loadPlayoffWeekSnapshot();
     const ns = live.nfl_state as { season: string; week: number; season_type: string };
     const restore = installSnapshotFetch(live, { sleeperWeeks: true });
     const quiet = [console.error, console.warn];
@@ -211,7 +212,7 @@ async function main() {
         unsubscribeUrl: "https://dynastygeneral.app/api/email/unsubscribe?preview=1", mailingAddress: "1 Sample Street", sendDate: now, preview: true,
       });
       // Week-15 projections straight from the replayed Sleeper capture, not from our code.
-      const weeks = JSON.parse(readFileSync("evals/fixtures/real-leagues/sleeper-weeks-2026.json", "utf8")) as {
+      const weeks = JSON.parse(readFileSync(live.sleeper_weeks_file!, "utf8")) as {
         projections: Record<string, Array<{ player_id: string; stats?: Record<string, number> }>>;
       };
       const proj = new Map((weeks.projections[String(ns.week)] ?? []).map((e) => [e.player_id, e.stats?.pts_ppr ?? 0]));

@@ -72,7 +72,8 @@ async function main() {
     if (seat === "thomas798354") {
       const other = leagues.filter((l) => l.leagueName !== "777.");
       check("thomas798354: each league he has no roster in says so with its own roster count", other.length === 7 && other.every((l) => /^No read this week because none of the \d+ rosters here is yours on Sleeper\.$/.test(l.note ?? "")), other.map((l) => l.note).join(" | "));
-      check("thomas798354: 777. keeps its bracket line", /Playoffs, round 1/.test(leagues.find((l) => l.leagueName === "777.")?.note ?? ""));
+      const seven = leagues.find((l) => l.leagueName === "777.");
+      check("thomas798354: 777. keeps its bracket line", !!seven?.playoff?.line && seven.note === seven.playoff.line && /^(Playoffs, round \d|.*\bgame this week\b)/.test(seven.note), `${seven?.note} | ${seven?.playoff?.line}`);
     }
   }
   (snap as { user: typeof own }).user = own;

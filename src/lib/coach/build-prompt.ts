@@ -29,6 +29,7 @@ import {
   rosterRoom,
   type DropCandidate,
   type RosterRoom,
+  recentScoredPhrase,
   wontScoreLine,
 } from "@/lib/roster/roster-room";
 import { dropVoices, type DropVoices } from "@/lib/roster/drop-voices";
@@ -1984,7 +1985,7 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
             lost_job: c.lost_role,
             hurt_no_return: !!c.no_return,
             projected_points_a_week: c.projected && c.projected.of > 0 ? Math.round(c.projected.perWeek * 10) / 10 : null,
-            recent_games: c.recent ? `scored in ${c.recent.scored} of his last ${c.recent.known} weeks` : null,
+            recent_games: c.recent ? recentScoredPhrase(c.recent) : null,
             why_no_points: c.lost_role || c.no_return ? wontScoreLine(c) : null,
           })),
           // The three analysts' drop picks from drop_candidates (one
