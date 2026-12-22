@@ -97,7 +97,8 @@ check(`purpose card is ${card.length} chars (budget 3000)`, card.length <= 3_000
 console.log("ceilings (only go down)");
 const ROLE_TARGET = 4_000;
 const CEILINGS: Record<string, { ceiling: number; target: number }> = {
-  "CANONICAL_SOURCES.md": { ceiling: 209_010, target: 30_000 },
+  // Generated index; full entries live in docs/canonical/*.md (checked below).
+  "CANONICAL_SOURCES.md": { ceiling: 15_040, target: 15_040 },
   "INVARIANTS.md": { ceiling: 48_887, target: 15_000 },
   "REDESIGN_INTENTIONS.md": { ceiling: 62_380, target: 20_000 },
   "MODEL_LIVE_PLAN.md": { ceiling: 47_211, target: 20_000 },
@@ -149,6 +150,15 @@ for (const [file, { ceiling, target }] of Object.entries(CEILINGS)) {
     size <= ceiling,
     "cut or move content instead of growing this file; a lesson edits the rule that owns it",
   );
+}
+
+// Canonical domain files: each one is read whole when a task touches its
+// domain, so none may grow past 32K. Split a file rather than raise this.
+const DOMAIN_MAX = 32_000;
+const canonDir = join(ROOT, "docs/canonical");
+for (const f of readdirSync(canonDir).filter((f) => f.endsWith(".md"))) {
+  const size = read(join(canonDir, f)).length;
+  check(`docs/canonical/${f} is ${size} chars (max ${DOMAIN_MAX})`, size <= DOMAIN_MAX, "split the file by domain");
 }
 
 // Role files without a ceiling entry must stay within the 4K target.

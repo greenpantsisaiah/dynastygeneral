@@ -12,7 +12,7 @@ Read the file when the trigger applies, and only the part you need (grep its hea
 
 | Trigger | Read |
 | --- | --- |
-| Any helper that returns a number, label or boolean a user sees | `CANONICAL_SOURCES.md`, the section for that domain |
+| Any helper that returns a number, label or boolean a user sees | `CANONICAL_SOURCES.md` (15K index), then the one entry in `docs/canonical/<domain>.md` |
 | Fixing a bug, touching Sleeper data, the engine or Coach context | `INVARIANTS.md`, the part for what you touch |
 | Structural UI, layout or information architecture | `REDESIGN_INTENTIONS.md` |
 | Writing copy users or the public see | `BRAND_VOICE.md` |
