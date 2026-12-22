@@ -160,7 +160,7 @@ function readLine(l: SeasonLeague, name: SeasonPlanName, claim: WaiverClaim | nu
   const bye = l.playoff?.status.kind === "bye";
   // Once the game is on, only a starter who has not kicked off can still be set (#979).
   const started = hasStarted(clock);
-  const startedLever = canStillSet(clock) ? "the only lever left is a starter still to play" : clock?.state === "live" ? "no lineup change is left to make" : "the lineup is locked";
+  const startedLever = clock?.untouched ? "this week's lever is the lineup" : canStillSet(clock) ? "the only lever left is a starter still to play" : clock?.state === "live" ? "no lineup change is left to make" : "the lineup is locked";
   const so = started && !bye && l.kind !== "best_ball" ? "and" : "so";
   const lever = l.kind === "best_ball" ? "Sleeper starts your top scorers, so the only lever is adding one" : bye ? "the roster is the lever this week, not the lineup" : started ? startedLever : "this week's lever is the lineup";
   let room: string;
@@ -252,7 +252,7 @@ export function roomsLine(build: Pick<TeamBuild, "rooms"> | null | undefined): s
 function startedLine(clock: GameClock, against: string): string {
   const score = scoreWords(clock);
   const game = endSentence(`Your game${against} ${clock.state === "final" ? "is played" : "is in progress"}${score ? ` and ${score}` : ""}`);
-  return clock.state === "live" ? `${game} ${canStillSet(clock) ? "Check any starter still to play." : "No lineup change is left to make."}` : clock.state === "locked" ? `${game} Every starter has kicked off, so the lineup is locked.` : game;
+  return clock.state === "live" ? `${game} ${clock.untouched ? "Your whole lineup is still open." : canStillSet(clock) ? "Check any starter still to play." : "No lineup change is left to make."}` : clock.state === "locked" ? `${game} Every starter has kicked off, so the lineup is locked.` : game;
 }
 
 function moveLine(l: SeasonLeague, name: SeasonPlanName, claim: WaiverClaim | null, hold: ClaimHold | null, named: boolean, holdShown = false, now: Date | null = null, clock: GameClock | null = null): SeasonPlanCard["move"] {

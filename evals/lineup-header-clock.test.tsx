@@ -3,9 +3,9 @@
  * "no change needed" about a game that has started or a lineup with an Out
  * starter locked in. Council run 5, Sunday Dec 20, 7:17 PM CT.
  *
- * The committed Dec 19 capture (week 15, round 1), replayed at four clocks for
+ * The committed Dec 19 capture (week 15, round 1), replayed at five clocks for
  * two readers, every league: Sat 10 AM (the Game Day send), Sun 7 PM, Mon 2 PM
- * (QA's Monday re-read) and Tue 7 AM. The capture predates Sunday's inactives,
+ * (QA's Monday re-read), Mon 9 PM and Tue 7 AM. The capture predates Sunday's inactives,
  * so from Sunday on Saquon Barkley, Carnell Tate (12 Man.) and Jake Ferguson
  * (777., thomas798354) carry the Out tag the council saw. From Monday on Barkley
  * and Tate also carry the points they scored before leaving.
@@ -33,6 +33,7 @@ const CLOCKS: Array<[string, string, boolean]> = [
   ["Sat 10 AM", "2026-12-19T16:00:00Z", false],
   ["Sun 7 PM", "2026-12-21T01:00:00Z", true],
   ["Mon 2 PM", "2026-12-21T20:00:00Z", true],
+  ["Mon 9 PM", "2026-12-22T03:00:00Z", true],
   ["Tue 7 AM", "2026-12-22T13:00:00Z", true],
 ];
 /** What the council saw on Sunday: these three Out, their games kicked off. */
@@ -67,7 +68,7 @@ async function main() {
   const landingMod = await import("../src/lib/email/game-day/landing");
   const panelMod = await import("../src/lib/email/game-day/panel");
 
-  const seen = { lockedHoles: 0, startedGames: 0, scores: 0, changes: 0, lost: 0, won: 0, stuck: 0, names: new Set<string>() };
+  const seen = { lockedHoles: 0, startedGames: 0, scores: 0, changes: 0, lost: 0, won: 0, stuck: 0, shut: 0, names: new Set<string>() };
 
   for (const [when, iso, sunday] of CLOCKS) {
     const now = new Date(iso);
@@ -122,6 +123,15 @@ async function main() {
           check(`${when} · ${seat}: the Gambler never says "set each lineup" with one nobody can change`, !/set each lineup/.test(gamblerText), gamblerText);
           for (const l of stuck) check(`${when} · ${seat} · ${l.leagueName.trim()}: the Gambler never says to set it`, !new RegExp(`set [^.]*${l.leagueName.trim().replace(/\.$/, "")}[^.]*\.? for points`).test(gamblerText), gamblerText);
         }
+        // Once nothing can change, no line on /home reads like a pregame all-clear (design-qa round 3 on #1028).
+        if (!panel.leagues.some((l) => clockMod?.canStillSet(l.clock) !== false && !l.allKickedOff)) {
+          seen.shut++;
+          const desk = `${home} ${panelMod.strategistRead(panel.leagues).lines.join(" ")} ${panelMod.agreeLine(panel.leagues)}`;
+          check(`${when} · ${seat}: /home never says "before kickoff" once every lineup is shut`, !/before kickoff/i.test(desk), desk.match(/.{60}before kickoff.{30}/i)?.[0]);
+          check(`${when} · ${seat}: /home gives no pregame all-clear once every lineup is shut`, !/No starter is Out|No holes to fill|Not enough games played/.test(desk), desk.match(/.{40}(No starter is Out|No holes to fill|Not enough games).{40}/)?.[0]);
+        }
+        if (panel.leagues.some((l) => clockMod?.hasStarted(l.clock))) check(`${when} · ${seat}: "No starter is Out" is said only of starters still to play`, !/No starter is Out/.test(`${home} ${email.text}`));
+        check(`${when} · ${seat}: no doubled period after a league name`, !/\.\.(?!\.)/.test(`${home} ${email.text}`), `${home} ${email.text}`.match(/.{50}\.\..{10}/)?.[0]);
         if (when === "Sat 10 AM" && live.length) check(`${when} · ${seat}: with every lineup open the Gambler still says to set them`, /set each lineup for points/.test(gamblerText), gamblerText);
         if (iso >= "2026-12-21T12" && seat === "izzydabomb") check(`${when}: Barkley and Tate scored, so neither is called Out and locked in`, !/(Barkley|Tate)[^.]*Out|12 Man\.? has 2 starters Out/.test(`${home} ${email.text}`), home.match(/.{40}Barkley.{60}/)?.[0]);
         if (when === "Sun 7 PM" && seat === "izzydabomb") check(`${when}: at 0 points Barkley and Tate stay Out and locked in`, /Saquon Barkley and Carnell Tate are Out and locked in/.test(home));
@@ -151,7 +161,7 @@ async function main() {
           if (alive && !started) waiting++;
           // A played playoff game: every surface carries the outcome, none still calls the team alive with a pregame chance.
           const g = PLAYED.find((x) => x.league === name && x.user === seat);
-          const over = !!g && (when === "Tue 7 AM" || (when === "Mon 2 PM" && name === "Imaginary Football"));
+          const over = !!g && (when === "Tue 7 AM" || when === "Mon 9 PM" && name === "Imaginary Football" || (when === "Mon 2 PM" && name === "Imaginary Football"));
           if (g && over) {
             const lost = g.mine < g.theirs;
             const gambler = (inputs.lineups?.reads ?? []).filter((r) => r.voice === "gambler").flatMap((r) => r.lines).join(" ");
@@ -227,7 +237,7 @@ async function main() {
 
   // Not vacuous: the council's three players, a live score and a fixable lineup were all on screen.
   check("Barkley and Tate in 12 Man. and Ferguson in 777. were scanned as Out", ["Saquon Barkley in 12 Man.", "Carnell Tate in 12 Man.", "Jake Ferguson in 777."].every((x) => seen.names.has(x)), [...seen.names]);
-  check("locked holes, started games, live scores and open fixes were all seen", seen.lockedHoles >= 3 && seen.startedGames >= 10 && seen.scores >= 2 && seen.changes >= 2 && seen.lost >= 2 && seen.won >= 1 && seen.stuck >= 3, { ...seen, names: seen.names.size });
+  check("locked holes, started games, live scores and open fixes were all seen", seen.lockedHoles >= 3 && seen.startedGames >= 10 && seen.scores >= 2 && seen.changes >= 2 && seen.lost >= 2 && seen.won >= 1 && seen.stuck >= 3 && seen.shut >= 4, { ...seen, names: seen.names.size });
   console.log(`${passed} passed, ${failed} failed`);
   if (failed) process.exit(1);
 }

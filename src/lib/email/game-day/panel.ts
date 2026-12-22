@@ -470,6 +470,9 @@ export function lineupHeader(l: LeagueLineup): LineupHeader {
  */
 const nothingLeft = (l: LeagueLineup) => l.checkedSlots === 0 && !settable(l) && !hasTooLate(l);
 const settable = (l: LeagueLineup) => !l.allKickedOff && canStillSet(l.clock);
+/** Every lineup read is past changing: the desk's lines say that, never a pregame "nothing is wrong" (design-qa round 3 on #1028). */
+const nothingSettable = (leagues: LeagueLineup[]) => leagues.length > 0 && !leagues.some(settable);
+const NO_CHANGE_LEFT = "No lineup change is left to make.";
 
 /** "2 starters Out and an empty K": "Out" only when Sleeper says Out for every one of them. */
 function holeWords(whys: string[], slots: string[]): string {
@@ -545,10 +548,10 @@ export function strategistRead(leagues: LeagueLineup[]): VoiceRead {
   // A full roster's hole with no pickup is a hold with its reason, after the moves (design-qa round 3 on #939).
   const fullHeld = byLock(leagues).flatMap((l) => (l.fullHolds ?? []).map((h) => fullHoldLine(h, l)));
   const lines = [...holes.map(({ f, l }) => holeLine(f, inLeague(l), l.asOf)), ...gameTimeLines(gt), ...fullHeld, ...missed.map((l) => `${missedLine(l)} Too late to change.`)];
-  const title = holes.length > 1 ? "Fill the holes first" : holes.length ? "Fill the hole first" : gt.some((x) => x.f.startFallback) ? "Swap before the news" : gt.length ? "Watch the inactives" : fullHeld.length ? "No pickup worth a cut" : missed.length ? "Too late to change" : "No holes to fill";
+  const title = holes.length > 1 ? "Fill the holes first" : holes.length ? "Fill the hole first" : gt.some((x) => x.f.startFallback) ? "Swap before the news" : gt.length ? "Watch the inactives" : fullHeld.length ? "No pickup worth a cut" : missed.length ? "Too late to change" : nothingSettable(leagues) ? "Nothing left to change" : "No holes to fill";
   return {
     title,
-    lines: lines.length ? lines : ["No starter is Out, on IR, on bye or Questionable, and every slot is filled."],
+    lines: lines.length ? lines : [nothingSettable(leagues) ? NO_CHANGE_LEFT : `No starter${leagues.some((l) => hasStarted(l.clock)) ? " still to play" : ""} is Out, on IR, on bye or Questionable, and every slot is filled.`],
     source: "From Sleeper injury status and this week's kickoff times.",
   };
 }
@@ -881,7 +884,7 @@ export function moneyballRead(leagues: LeagueLineup[]): VoiceRead {
   if (checked > 0) lines.push(`No bench player clearly outscores ${other ? "any other" : "a"} QB, RB, WR or TE starter, ${by}.`);
   const nMoves = swaps.length + mcalls.length;
   const title = swaps.length ? `${countNoun(nMoves, "slot")} ${nMoves === 1 ? "leaves" : "leave"} points on the bench` : mcalls.length ? `${countNoun(mcalls.length, "matchup swap")}` : "No bench upgrades";
-  return { title, lines: lines.length ? lines : ["Not enough games played yet to compare starters with the bench."], source: `Points per game from this season's Sleeper scores, adjusted for how many games each player has played.${mcalls.length ? " Matchups: points each defense has allowed by position, from players rostered in that league." : ""}` };
+  return { title, lines: lines.length ? lines : [nothingSettable(leagues) ? NO_CHANGE_LEFT : "Not enough games played yet to compare starters with the bench."], source: `Points per game from this season's Sleeper scores, adjusted for how many games each player has played.${mcalls.length ? " Matchups: points each defense has allowed by position, from players rostered in that league." : ""}` };
 }
 
 export function swingLeague(leagues: LeagueLineup[]): LeagueLineup | null {
@@ -953,8 +956,9 @@ export function playoffGamblerRead(leagues: LeagueLineup[]): VoiceRead {
   const setClause = (names: string[], all: string) => {
     const left = names.filter(isSettable);
     if (left.length === names.length) return `${all}.`;
-    if (!left.length) return "no lineup change is left to make.";
-    return `${all.startsWith("so ") ? "so " : ""}set ${leaguesLabel(left)} for points. No lineup change is left in ${leaguesLabel(names.filter((n) => !isSettable(n)))}.`;
+    if (!left.length) return NO_CHANGE_LEFT.charAt(0).toLowerCase() + NO_CHANGE_LEFT.slice(1);
+    // A league name can end in a period ("777.").
+    return `${all.startsWith("so ") ? "so " : ""}set ${leaguesLabel(left)} for points. No lineup change is left in ${leaguesLabel(names.filter((n) => !isSettable(n))).replace(/\.$/, "")}.`;
   };
   if (finals.length || elim.length) {
     const lines: string[] = [];
@@ -1014,7 +1018,7 @@ export function orderBox(leagues: LeagueLineup[]): { lead: string; steps: string
       })();
   const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
   const missed = missedLeagues(leagues);
-  if (!moves.length) return { lead: gt ? "No lineup changes." : missed.length ? "Nothing left to change." : "Nothing to change before kickoff.", steps: [], after };
+  if (!moves.length) return { lead: gt ? "No lineup changes." : missed.length || nothingSettable(leagues) ? "Nothing left to change." : "Nothing to change before kickoff.", steps: [], after };
   if (moves.length === 1) return { lead: tidy(`First, ${moves[0].clause}.`), steps: [], after };
   // One ordering rule, shared with the headline (#243): lock time, then stakes, then holes before swaps.
   const tieBroken = moves.some((m, i) => i > 0 && m.at === moves[i - 1].at);

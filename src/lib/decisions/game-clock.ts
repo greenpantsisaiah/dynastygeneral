@@ -22,6 +22,8 @@ export interface GameClock {
   decides?: boolean;
   /** Once started: false when no starter still to play can be swapped or filled (a lone kicker with no other on the bench). */
   settable?: boolean;
+  /** Only the other side has kicked off: your whole lineup is still open. */
+  untouched?: boolean;
 }
 
 export const PREGAME: GameClock = { state: "pregame", score: null };
@@ -43,7 +45,7 @@ export function leagueGameClock(args: {
   const state = all.every((k) => k + GAME_FINAL_HOURS * 3_600_000 <= t) ? "final" : mine.every((k) => k <= t) ? "locked" : "live";
   const a = args.points?.mine;
   const b = args.points?.theirs;
-  return { state, score: typeof a === "number" && typeof b === "number" && a + b > 0 ? { mine: a, theirs: b } : null, decides: args.decides ?? false, settable: args.settable ?? true };
+  return { state, score: typeof a === "number" && typeof b === "number" && a + b > 0 ? { mine: a, theirs: b } : null, decides: args.decides ?? false, settable: args.settable ?? true, untouched: mine.length > 0 && !mine.some((k) => k <= t) };
 }
 
 /** The clock for a league the lineup panel did not read: in progress once a game of the Sunday-to-Monday slate has kicked off. */
