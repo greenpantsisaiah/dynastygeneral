@@ -1227,6 +1227,12 @@ export function buildLeagueLineup(args: {
    */
   const holeFill = (slot: string, starter?: LineupPlayer | null): { rep: LineupPlayer | null; fa: FreeAgentPick | null; skip: ClaimSkip | null; passed: StrategistFix["faPassed"] } => {
     const rep = bestFor(slot);
+    // An idle backup QB on the bench used to be this fill, on his season rate (#1110). The next bench player takes the spot, not a new
+    // pickup: a claim card beside this one can already spend the same drop, and one answer across both is #1036.
+    if (rep && !rep.idleBackup && bench.some((b) => b.idleBackup && healthy(b) && !used.has(b.id) && fits(slot, b) && (b.ppg?.shrunk ?? -1) > ev(rep))) {
+      used.add(rep.id);
+      return { rep, fa: null, skip: null, passed: null };
+    }
     // The bench fit is weighed against the add, so it is never the add's drop (#939 design-qa).
     const repHeld = !!rep && !used.has(rep.id);
     if (repHeld) used.add(rep!.id);

@@ -125,7 +125,14 @@ async function main() {
   row("latest capture · bourbonbandit69 · The Final Countdown", /start Tanner McKee over Joe Milton/);
   row("Dec 12 pin · lincolnenglish · 12 Man.", /start Caleb Williams over Quinn Ewers.*start Brock Purdy over Will Howard/);
   const why = whys.get("latest capture · bourbonbandit69 · The Final Countdown") ?? "";
-  if (only === "latest capture") check("the reason is his job, never a 0.0 credited to Sleeper", why.includes("Sleeper lists Milton as PHI's QB3 and projects no points for him; it projects McKee for 11.0."), why);
+  if (only === "latest capture") check("the reason is his job, never a 0.0 credited to Sleeper", why.includes("Milton is Questionable and Sleeper projects no points for him; it projects McKee for 11.0 points. If Milton is named the starter, start him."), why);
+  if (only === "latest capture") {
+    row("latest capture · dbell0971 · Dynasty Disasters", /start (?!Joe Flacco)[\w .']+ for Kedon Slovis \(out\)/);
+    row("latest capture · joeboch · Finders Keepers 🏈🔐", /start Omarion Hampton for Kedon Slovis \(out\)/);
+    row("latest capture · ladovina11 · Europa", /replace Trevor Lawrence with free agent Spencer Rattler/);
+    const added = ["dbell0971 · Dynasty Disasters", "joeboch · Finders Keepers 🏈🔐"].map((k) => `${rows.get(`latest capture · ${k}`)} ${whys.get(`latest capture · ${k}`)}`).join(" ");
+    check("an idle backup's spot goes to the bench, never to a new pickup or an argument about one", !/free agent/i.test(added), added);
+  }
 
   // Every backup who becomes the starter, on every team in the capture: tag everyone ahead of him and he is not idle.
   {
