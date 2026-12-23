@@ -675,9 +675,9 @@ export function firstLineupMove(l: LeagueLineup): string | null {
  * bare "check the inactives" (OR20, design-qa on #329). `where` adds the
  * league ("in 777."); leave it off inside a card that already names it.
  */
-export function ifOutClause(c: PendingCheck, where = false): string {
+export function ifOutClause(c: PendingCheck, where = false, lead = ""): string {
   const inL = where ? ` in ${c.inLeague}` : "";
-  return `if ${c.starter} is ruled out by ${c.by} CT, ${ifOutMove(c)}${inL}`;
+  return `if ${c.starter} is ruled out by ${c.by} CT, ${lead}${ifOutMove(c)}${inL}`;
 }
 
 /** ifOutMove's short form: the free agent by name only ("start free agent Emanuel Wilson"). */
@@ -708,14 +708,16 @@ function noFaMove(c: PendingCheck): string {
  */
 function mergedClauses(cs: PendingCheck[]): string[] {
   const out: string[] = [];
+  const mixed = cs.some((c) => c.replacement) && cs.some((c) => !c.replacement);
   const groups = new Map<string, PendingCheck[]>();
   for (const c of cs) {
     const k = `${c.by}|${ifOutMove(c)}`;
     groups.set(k, [...(groups.get(k) ?? []), c]);
   }
   for (const g of groups.values()) {
-    if (g.length === 1) out.push(ifOutClause(g[0]));
-    else out.push(`if ${orList(g.map((c) => c.starter))} is ruled out by ${g[0].by} CT, ${ifOutMove(g[0], true)}`);
+    const lead = mixed && !g[0].replacement ? "nobody on your bench fits: " : "";
+    if (g.length === 1) out.push(ifOutClause(g[0], false, lead));
+    else out.push(`if ${orList(g.map((c) => c.starter))} is ruled out by ${g[0].by} CT, ${lead}${ifOutMove(g[0], true)}`);
   }
   return out;
 }
@@ -723,8 +725,11 @@ function mergedClauses(cs: PendingCheck[]): string[] {
 /** "A", "A or B", "A, B or C". */
 const orList = (xs: string[]) => (xs.length <= 1 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} or ${xs[xs.length - 1]}`);
 
-/** "Nobody on that bench fits." once, after the clauses that need a free agent. */
-const noFitNote = (cs: PendingCheck[]) => (cs.some((c) => !c.replacement) ? " Nobody on that bench fits." : "");
+/**
+ * "Nobody on that bench fits." once, when it is true of every clause. When another clause starts a bench player,
+ * the clause that needs a free agent says it itself (mergedClauses), so the two never contradict.
+ */
+const noFitNote = (cs: PendingCheck[]) => (cs.length && cs.every((c) => !c.replacement) ? " Nobody on that bench fits." : "");
 
 /** Pending checks as sentences, each league named once ("In 12 Man.: if A ...; if B ..."). */
 export function ifOutLines(checks: PendingCheck[]): string[] {
