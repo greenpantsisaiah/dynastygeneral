@@ -20,6 +20,7 @@
  *   league page shows it (lineup, claims, then the trade or the call).
  */
 
+import { noTeamYet } from "@/lib/sleeper/roster-ownership";
 import { buildBriefLeagues } from "@/lib/email/build-brief";
 import { buildTradeDeskModel, playoffDelta, weekSwing, type BriefTier, type DeskLeague, type DeskPlayoff } from "@/lib/email/trade-desk/model";
 import {
@@ -210,7 +211,7 @@ export function composeWeekDecisions(args: {
   const digest: DecisionDigest = {
     ...overlaid.digest,
     results_week_label: resultsWeekLabel({ resultsWeek: args.inputs.resultsWeek, now: args.now }),
-    kicker: swingKicker ?? weekKicker({ ownerName: args.ownerName, resultsWeek: args.inputs.resultsWeek, aheadWeek: model.aheadWeek, now: args.now }),
+    kicker: swingKicker ?? (noTeamYet(args.inputs.leagues) ? args.ownerName : null) ?? weekKicker({ ownerName: args.ownerName, resultsWeek: args.inputs.resultsWeek, aheadWeek: model.aheadWeek, now: args.now }),
     // The week's summary moved to the top line (#657); the table below keeps its per-league rows.
     week_summary: swingKicker ? null : overlaid.digest.week_summary,
   };

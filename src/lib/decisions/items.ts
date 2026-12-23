@@ -33,6 +33,7 @@ import {
   deadlineChip,
   fallbackLine,
   heroHeadline,
+  heroKicker,
   heroSub,
   KIND_LABEL,
   MAX_SHIFT_ROWS,
@@ -242,6 +243,8 @@ export interface WeekRowItem extends BaseItem {
   note?: string | null;
   /** When the season sim declined (ok: false) in the regular season, its reason; numbers are then hidden. */
   refused_reason: string | null;
+  /** The league has not drafted: "No team", never "No read". */
+  undrafted?: true;
 }
 
 /**
@@ -389,6 +392,7 @@ function weekRow(l: DeskLeague, m: TradeDeskModel, season: string): WeekRowItem 
     title_pct: l.playoff && inTitleRace(l) ? l.playoff.odds?.title_pct ?? null : null,
     note: l.playoff ? w?.odds_note ?? l.playoff.line : null,
     refused_reason: l.playoff ? null : w?.odds_note ?? (l.verdict ? null : l.note ?? null),
+    ...(l.undrafted ? { undrafted: true as const } : {}),
   };
 }
 
@@ -597,7 +601,7 @@ export function buildDecisionItems(args: { model: TradeDeskModel; season: string
   return {
     items,
     digest: {
-      kicker: [m.ownerName, `Week ${m.resultsWeek} is in`, `Week ${m.aheadWeek} ahead`].filter(Boolean).join(" · "),
+      kicker: heroKicker(m).join(" · "),
       headline: heroHeadline(m),
       subline: heroSub(m),
       // The email's table headline, so a playoff week never reads "playoff chances fell" over title-chance rows.

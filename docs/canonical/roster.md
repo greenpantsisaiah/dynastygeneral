@@ -23,7 +23,7 @@ One function owns each computation below. Import it; never write a parallel one.
 
 ### Roster ownership (which players a roster owns right now, draft-status-gated)
 
-- **Canonical**: `ownedPlayerIds({ rosterPlayers, draftedForRoster, draftStatus })` in `src/lib/sleeper/roster-ownership.ts`, with `isLiveDraft(status)` and `draftedIdsByRoster(picks)`
+- **Canonical**: `ownedPlayerIds({ rosterPlayers, draftedForRoster, draftStatus })` in `src/lib/sleeper/roster-ownership.ts`, with `isLiveDraft(status)`, `draftedIdsByRoster(picks)` and `isUndraftedLeague` (no team yet, #1059; `noTeamYet` words it)
 - **Returns**: `string[]` of de-duplicated player ids. `roster.players` (Sleeper's server of record) plus the pick log ONLY while `draftStatus` is `drafting` / `paused`. For `pre_draft`, `complete`, and `no_draft`, `roster.players` alone.
 - **Inputs**: the raw `roster.players`, the ids this roster DRAFTED (from `draftState.picks_so_far`, grouped by `draftedIdsByRoster`), and `draftState.status`.
 - **Rule**: the pick log is ownership only while the draft is live. Once complete it is history: a drafted player who was later dropped or traded still appears under the drafting roster. Sleeper writes picks onto `roster.players` at completion, so from then on the roster object is the truth. Mirrors the available-pool rule (picks-only exclusion during a live draft, `roster.players` otherwise).

@@ -5,6 +5,7 @@
  * here: the model decides, this file only writes it down once.
  */
 
+import { NOT_DRAFTED, noTeamYet } from "@/lib/sleeper/roster-ownership";
 import { FOUNDER_REPLY } from "@/lib/voice/reply-ask";
 import { endSentence, beforeMark } from "@/lib/voice/end-sentence";
 import { GAME_DAY_WEEKDAY } from "@/lib/email/brief-schedule";
@@ -293,7 +294,13 @@ export function deadlineChip(c: TradeCard): string {
 function firstTradeBy(m: TradeDeskModel): TradeCard["tradeBy"] {
   return m.cards.map((c) => c.tradeBy).filter((t): t is NonNullable<typeof t> => t != null).sort((a, b) => a.day.getTime() - b.day.getTime())[0] ?? null;
 }
+/** "izzydabomb · Week 11 is in · Week 12 ahead"; the name alone when he has no team for a week to be about. */
+export function heroKicker(m: Pick<TradeDeskModel, "ownerName" | "leagues" | "resultsWeek" | "aheadWeek">): string[] {
+  return [m.ownerName, ...(noTeamYet(m.leagues) ? [] : [`Week ${m.resultsWeek} is in`, `Week ${m.aheadWeek} ahead`])].filter(Boolean);
+}
 export function heroHeadline(m: TradeDeskModel): string {
+  const none = noTeamYet(m.leagues);
+  if (none) return `${none.headline}.`;
   if (m.leagues.length === 0) return "Connect a Sleeper league and this brief fills in.";
   const k = m.cards.length;
   if (k === 0) {
@@ -331,6 +338,8 @@ const NUDGE = "Add your Sleeper username and every Tuesday you get each league's
 export function heroSub(m: TradeDeskModel): string {
   const n = m.leagues.length;
   if (n === 0) return NUDGE;
+  const none = noTeamYet(m.leagues);
+  if (none) return none.sub;
   const k = m.cards.length;
   const sims = m.leagues.some(showsOdds) ? `Every number below comes from ${fmtInt(m.sims)} simulated seasons of each league, rerun with Week ${m.resultsWeek}'s scores.` : "";
   const safe = firstTradeBy(m)
@@ -347,7 +356,8 @@ export function heroSub(m: TradeDeskModel): string {
   const rest = m.leagues.filter((l) => !l.playoff);
   const closed = rest.filter((l) => l.verdict && !l.verdict.trade_window.open).length;
   const read = rest.filter((l) => l.verdict && l.verdict.trade_window.open).length;
-  const noRead = rest.filter((l) => !l.verdict).length;
+  const undrafted = rest.filter((l) => l.undrafted).length;
+  const noRead = rest.filter((l) => !l.verdict && !l.undrafted).length;
   const parts: string[] = [];
   // Every title run over: the subline leads with the answer, the first offseason move with when (design-qa on #586).
   if (po.length === n && po.every((l) => kindOf(l) === "eliminated")) {
@@ -362,6 +372,7 @@ export function heroSub(m: TradeDeskModel): string {
   if (closed > 0) parts.push(closed === n ? (n === 1 ? endSentence(`${m.leagues[0].leagueName} is past the trade deadline or best ball`) : `All ${n} leagues are past the trade deadline or best ball.`) : `${closed} of your ${plural(n, "league")} ${closed === 1 ? "is" : "are"} past the trade deadline or best ball.`);
   if (read > 0) parts.push(read === n ? (n === 1 ? `In ${m.leagues[0].leagueName} the analysts see no sale worth trying.` : `In all ${plural(n, "league")} the analysts see no sale worth trying.`) : `In the ${read === 1 ? "1 league" : `${read} leagues`} with a read, the analysts see no sale worth trying.`);
   if (noRead > 0) parts.push(noRead === n ? `No league has a read yet this week; the table says why.` : `${plural(noRead, "league")} had no read this week; the table says why.`);
+  if (undrafted > 0) parts.push(`${plural(undrafted, "league")} ${undrafted === 1 ? NOT_DRAFTED : "have not drafted"}.`);
   return `${noTrade}${parts.join(" ")}${read + closed > 0 && sims ? ` ${sims}` : ""}`;
 }
 /** null when no league has a result: never a "0-0 last week" recap. */
@@ -505,6 +516,8 @@ function livePlayoffSubject(m: TradeDeskModel, live: DeskLeague[], claims: numbe
 export function deskSubject(m: TradeDeskModel): string {
   const c = m.cards[0];
   if (m.leagues.length === 0) return "Connect your Sleeper leagues for next Tuesday's brief";
+  const none = noTeamYet(m.leagues);
+  if (none) return none.subject;
   if (!c) {
     const results = m.leagues.some((l) => l.week?.result || l.playoff?.result);
     const po = m.leagues.filter((l) => l.playoff);
@@ -522,6 +535,8 @@ export function deskSubject(m: TradeDeskModel): string {
     const played = live.length ? null : playoffRecordText(m, "your ");
     if (played) return `Week ${m.resultsWeek} is in: ${played}`;
     if (cl) return `${plural((m.claims ?? []).length, "claim")} worth making: add ${cl.add.name} in ${cl.leagueName.trim()}`;
+    // Nothing was read (never drafted, or nothing loaded): a 0-0 record is not a result.
+    if (!results && !po.length) return `Week ${m.aheadWeek} ahead ${acrossLeagues(m.leagues.map((l) => l.leagueName))}`;
     return `Week ${m.resultsWeek} is in: ${m.record.wins}-${m.record.losses} ${acrossLeagues(m.leagues.map((l) => l.leagueName))}`;
   }
   // Subject rule (Isaiah, 2026-11-26): lead with the decision, never with
@@ -531,7 +546,7 @@ export function deskSubject(m: TradeDeskModel): string {
   return `${k} ${k === 1 ? "trade" : "trades"} worth trying${by}: offer ${c.lead.player.name} to ${c.buyer.label}`;
 }
 const headerRight = (m: TradeDeskModel, d: Date) =>
-  `WEEK ${m.aheadWeek} AHEAD · ${new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", weekday: "short", month: "short", day: "numeric" }).format(d).toUpperCase().replace(",", "")}`;
+  `${noTeamYet(m.leagues) ? "" : `WEEK ${m.aheadWeek} AHEAD · `}${new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", weekday: "short", month: "short", day: "numeric" }).format(d).toUpperCase().replace(",", "")}`;
 
 // ---------- playoffs (#238, design-qa PR #241) ----------
 /** The league shows a simulated number (so the footer may cite the simulator). */
@@ -719,6 +734,7 @@ export const BIG_MOVE_PTS = 10;
 function playoffCell(l: DeskLeague): string {
   if (l.playoff) return `<span style="font:600 12px/1.4 ${SANS};color:${C.ink};white-space:normal;">${esc(playoffRowLine(l))}</span>`;
   const w = l.week;
+  if (l.undrafted) return `<span style="font:12px ${SANS};color:${C.mute};">No team</span>`;
   if (!w || w.playoff_now == null) return `<span style="font:12px ${SANS};color:${C.mute};">No odds yet</span>`;
   const d = playoffDelta(w) ?? 0;
   const big = Math.abs(d) >= BIG_MOVE_PTS;
@@ -1233,7 +1249,7 @@ function buildsText(m: TradeDeskModel, appUrl: string, level: CompactLevel = 0, 
 
 export function renderDeskHtml(a: DeskRenderArgs): string {
   const m = a.model;
-  const hero = card(`${kicker([m.ownerName, `Week ${m.resultsWeek} is in`, `Week ${m.aheadWeek} ahead`].filter(Boolean).map(esc).join(" · "))}
+  const hero = card(`${kicker(heroKicker(m).map(esc).join(" · "))}
 ${h(esc(heroHeadline(m)), 27)}
 ${p(esc(heroSub(m)), 15)}${m.leagues.length === 0 ? `<div style="margin-top:14px;">${button("Connect Sleeper", `${a.appUrl}/connect`)}</div>` : ""}`, C.gold);
   const cards = m.cards.map((c, i) => tradeCardHtml(c, i, m, a.appUrl, a.season)).join("");
@@ -1241,7 +1257,7 @@ ${p(esc(heroSub(m)), 15)}${m.leagues.length === 0 ? `<div style="margin-top:14px
   // Order (Isaiah, 2026-12-07): what happened last week and who moved come
   // first, the moves next, the long per-league plan read last. "Lineups in
   // hindsight" and "Checked waivers" are out of the email (unclear, no action).
-  const body = hero + (m.leagues.length ? weekHtml(m, a.appUrl, (a.compact ?? 0) >= 3) + shiftsHtml(m, a.appUrl) : "") + cards + claimsHtml(m, a.appUrl) + (m.leagues.length ? lookBackHtml(m) : "") + buildsHtml(m, a.appUrl, a.compact ?? 0, a.mapToken ?? null) + plansHtml(m, a.appUrl, plansLevel(a.compact)) + founder;
+  const body = hero + (m.leagues.length && !noTeamYet(m.leagues) ? weekHtml(m, a.appUrl, (a.compact ?? 0) >= 3) + shiftsHtml(m, a.appUrl) : "") + cards + claimsHtml(m, a.appUrl) + (m.leagues.length ? lookBackHtml(m) : "") + buildsHtml(m, a.appUrl, a.compact ?? 0, a.mapToken ?? null) + plansHtml(m, a.appUrl, plansLevel(a.compact)) + founder;
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>Dynasty General weekly brief</title></head>
 <body style="margin:0;padding:0;background-color:${C.bg};">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;">${esc(deskSubject(m))}</div>
@@ -1266,7 +1282,7 @@ function weekText(m: TradeDeskModel, appUrl: string, fold = false): string[] {
     const w = l.week;
     const r = w?.result;
     const res = !r ? "no result" : r.kind === "points_rank" ? `${ordinal(r.rank)} in pts of ${r.teams}` : `${r.won == null ? "T" : r.won ? "W" : "L"} ${fmtScore(r.my)}-${fmtScore(r.opp)}`;
-    const po = w?.playoff_now != null ? `playoffs ${fmtPct(w.playoff_now)}${(playoffDelta(w) ?? 0) !== 0 ? ` (${(playoffDelta(w) ?? 0) > 0 ? "up" : "down"} ${Math.abs(playoffDelta(w) ?? 0)})` : ""}` : "no odds yet";
+    const po = w?.playoff_now != null ? `playoffs ${fmtPct(w.playoff_now)}${(playoffDelta(w) ?? 0) !== 0 ? ` (${(playoffDelta(w) ?? 0) > 0 ? "up" : "down"} ${Math.abs(playoffDelta(w) ?? 0)})` : ""}` : l.undrafted ? "no team" : "no odds yet";
     const recs = m.recsByLeague[l.leagueId] ?? 0;
     if (l.playoff) {
       const pres = playoffResultText(l) ?? (w?.result ? res : null);
@@ -1299,10 +1315,10 @@ export function renderDeskText(a: DeskRenderArgs): string {
   const m = a.model;
   const out: string[] = [];
   out.push(`DYNASTY GENERAL WEEKLY BRIEF (BETA) · ${headerRight(m, a.sendDate)}`, "");
-  out.push([m.ownerName, `Week ${m.resultsWeek} is in`, `Week ${m.aheadWeek} ahead`].filter(Boolean).join(" · "));
+  out.push(heroKicker(m).join(" · "));
   out.push(heroHeadline(m), heroSub(m), "");
   if (m.leagues.length === 0) out.push(`Connect Sleeper: ${a.appUrl}/connect`, "");
-  if (m.leagues.length) out.push(...weekText(m, a.appUrl, (a.compact ?? 0) >= 3));
+  if (m.leagues.length && !noTeamYet(m.leagues)) out.push(...weekText(m, a.appUrl, (a.compact ?? 0) >= 3));
   m.cards.forEach((c, i) => {
     const v = c.verdict;
     const eff = sellEffect(c);

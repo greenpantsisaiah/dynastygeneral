@@ -363,7 +363,8 @@ export function weekTableFooter(rows: Pick<WeekRowItem, "title_pct" | "playoffs"
   const playoff = rows.some((r) => r.title_pct == null && r.playoffs != null);
   if (title && playoff) return "Title chance for teams in a playoff bracket; playoff chance, with the change since last week, for the rest.";
   if (title) return "Title chance for teams still in the playoff bracket.";
-  return "Playoff chance, with the change since last week.";
+  // A legend for a number no row prints explains nothing.
+  return playoff ? "Playoff chance, with the change since last week." : "";
 }
 
 export function WeekTable({
@@ -392,7 +393,7 @@ export function WeekTable({
     <section className="rounded-xl border border-border-soft bg-surface p-4">
       <div className="flex items-baseline justify-between gap-2">
         <h2 className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted-2">
-          {weekLabel ?? `Week ${week}`} {acrossLeagues(rows.map((r) => r.league_name ?? r.title))}
+          {rows.every((r) => r.undrafted) ? "Your leagues" : `${weekLabel ?? `Week ${week}`} ${acrossLeagues(rows.map((r) => r.league_name ?? r.title))}`}
         </h2>
         {allLeaguesHref && (
           <a href={allLeaguesHref} className="shrink-0 text-xs text-accent hover:underline">
@@ -423,7 +424,7 @@ export function WeekTable({
                     <span className="block text-[11px] text-muted-2">title</span>
                   </>
                 ) : r.refused_reason ? (
-                  <span className="text-muted-2">No read</span>
+                  <span className="text-muted-2">{r.undrafted ? "No team" : "No read"}</span>
                 ) : r.playoffs != null ? (
                   <>
                     {pct(r.playoffs)}
@@ -943,7 +944,9 @@ export function DecisionHome({
     <section id="lineups" className="scroll-mt-4 rounded-xl border border-border-soft bg-surface p-5">
       <Kicker>This week&apos;s lineups</Kicker>
       <p className="mt-2 text-sm text-muted">
-        No lineup read yet this week: it loads once Sleeper has this week&apos;s games. Set lineups from each league&apos;s page meanwhile.
+        {rows.length > 0 && rows.every((r) => r.undrafted)
+          ? "There is no lineup to set until the draft."
+          : "No lineup read yet this week: it loads once Sleeper has this week's games. Set lineups from each league's page meanwhile."}
       </p>
       {hrefs.allLeagues && (
         <div className="mt-3">

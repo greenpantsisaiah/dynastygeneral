@@ -10,13 +10,14 @@
  * Default clock: Sunday 9 AM CT of the capture's week (the test's clock).
  * Prints the headline, the lineup move count and the claim cards rendered.
  *
- * Usage: npx tsx scripts/render-home-week-from-snapshot.tsx <username> <out.html> [--css=path] [--now=ISO] [--sleeper-weeks] [--regular] [--week=N]
+ * Usage: npx tsx scripts/render-home-week-from-snapshot.tsx <username> <out.html> [--css=path] [--now=ISO] [--sleeper-weeks] [--regular] [--week=N] [--undrafted=alone|beside]
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 (globalThis as { React?: unknown }).React = React;
 import { loadRealLeagueSnapshot, loadRegularSeasonSnapshot } from "../evals/fixtures/real-leagues/load";
+import { withUndrafted } from "../evals/fixtures/real-leagues/undrafted";
 import { installSnapshotFetch } from "./lib/snapshot-replay";
 
 /** Sunday 9 AM CT (15:00 UTC) of the snapshot's capture week, as the test computes it. */
@@ -32,7 +33,10 @@ async function main() {
   const cssPath = process.argv.find((a) => a.startsWith("--css="))?.split("=")[1];
   const nowArg = process.argv.find((a) => a.startsWith("--now="))?.split("=")[1];
   // --regular renders the pinned regular-season capture (week 14) instead of the latest.
-  const snap = process.argv.includes("--regular") ? loadRegularSeasonSnapshot() : loadRealLeagueSnapshot(username, { allowStale: true });
+  const real = process.argv.includes("--regular") ? loadRegularSeasonSnapshot() : loadRealLeagueSnapshot(username, { allowStale: true });
+  // --undrafted adds the league of #1059, alone or beside the real ones.
+  const undrafted = process.argv.find((a) => a.startsWith("--undrafted="))?.split("=")[1];
+  const snap = undrafted ? withUndrafted(real, 1, 0, undrafted === "alone") : real;
   // --sleeper-weeks serves the captured weekly stats and projections (start/sit blend, close calls).
   installSnapshotFetch(snap, { sleeperWeeks: process.argv.includes("--sleeper-weeks") });
   const { loadWeekInputs, composeWeekDecisions } = await import("../src/lib/decisions/week-decisions");

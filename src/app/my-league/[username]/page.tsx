@@ -27,7 +27,7 @@ import { loadLeagueScout, scoutTimingLine, type LeagueScoutResult } from "@/lib/
 import { BUILD_DOTS } from "@/lib/strategy/build/geometry";
 import { priceShort } from "@/lib/landing/pricing-includes";
 import { founderProOpen } from "@/lib/billing/founder-pro-open";
-import { SCOUT_PATH, SCOUT_SLOW_MS, scoutProblemText } from "@/lib/landing/league-scout-copy";
+import { SCOUT_PATH, SCOUT_SLOW_MS, scoutProblemText, undraftedScoutCopy } from "@/lib/landing/league-scout-copy";
 import { tradeClockWeek } from "@/lib/strategy/verdict/trade-window";
 import { landingReadFor } from "@/lib/landing/season-lead-load";
 import { flagOn } from "@/lib/flags/server";
@@ -132,8 +132,8 @@ export default async function ScoutedLeaguePage({ params, searchParams }: PagePr
 
   return (
     <Shell>
-      <Ticker label={`Scouted · ${picked.teams} teams`} />
-      <h1 className="text-2xl font-semibold leading-tight tracking-tight text-foreground sm:text-4xl">{picked.name}, scouted.</h1>
+      <Ticker label={res.undrafted ? undraftedScoutCopy(picked, res.leagues.length).ticker : `Scouted · ${picked.teams} teams`} />
+      <h1 className="text-2xl font-semibold leading-tight tracking-tight text-foreground sm:text-4xl">{res.undrafted ? undraftedScoutCopy(picked, res.leagues.length).heading : `${picked.name}, scouted.`}</h1>
       {res.leagues.length > 1 && (
         <nav aria-label="Your leagues" className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
           {[...res.leagues].sort((a, b) => Number(b.leagueId === res.picked) - Number(a.leagueId === res.picked)).map((l) => (
@@ -147,7 +147,9 @@ export default async function ScoutedLeaguePage({ params, searchParams }: PagePr
           ))}
         </nav>
       )}
-      {!scout ? (
+      {res.undrafted ? (
+        <p className="text-base text-muted">{undraftedScoutCopy(picked, res.leagues.length).line}</p>
+      ) : !scout ? (
         <p className="text-base text-muted">This league did not load. Pick another above, or try again in a minute.</p>
       ) : (
         <>

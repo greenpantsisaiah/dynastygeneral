@@ -19,7 +19,7 @@ import type { DeskLeague, LeagueKind, TradeCard } from "./model";
 import type { WaiverClaim } from "./waivers";
 import { countNoun, joinList } from "@/lib/voice/count-noun";
 import type { ClaimHold } from "@/lib/email/trade-desk/waivers";
-import { buildSeasonPlan, seasonPlanHold, isOneSeasonKind, type SeasonPlanCard } from "@/lib/strategy/posture/season-plan";
+import { buildSeasonPlan, hasSeasonRead, seasonPlanHold, isOneSeasonKind, type SeasonPlanCard } from "@/lib/strategy/posture/season-plan";
 
 /** League dot colors in the map and on each plan card, by order of appearance. */
 /** One palette for the plan and build sections, so a league keeps its color (geometry.ts). */
@@ -160,7 +160,7 @@ export function buildPlansSection(args: {
   rankedOut?: ClaimHold[];
 }): PlansSection | null {
   const planLeagues = args.leagues.filter(isPlanLeague);
-  const seasonLeagues = args.leagues.filter((l) => isOneSeasonKind(l.kind));
+  const seasonLeagues = args.leagues.filter((l) => isOneSeasonKind(l.kind) && hasSeasonRead(l));
   if (planLeagues.length === 0 && seasonLeagues.length === 0) return null;
   const seasons: SeasonEntry[] = seasonLeagues.map((l) => ({
     leagueId: l.leagueId,

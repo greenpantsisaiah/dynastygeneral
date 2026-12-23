@@ -17,6 +17,7 @@
  * Moneyballer swap, and a bench player is used at most once).
  */
 
+import { NOT_DRAFTED, isUndraftedLeague } from "@/lib/sleeper/roster-ownership";
 import { readAutoSubPolicy } from "@/lib/sleeper/auto-sub";
 import { nextBriefDayLabel } from "@/lib/email/brief-schedule";
 import { playerPosition, type Position } from "@/lib/strategy/archetypes/schema";
@@ -939,6 +940,7 @@ export function buildLeagueLineup(args: {
 }): LeagueLineup | { skip: string; settled?: boolean } {
   const { league, rosters, users, matchupsByWeek } = args.input;
   const settings = (league.settings ?? {}) as Record<string, unknown>;
+  if (isUndraftedLeague(league, rosters)) return { skip: NOT_DRAFTED, settled: true };
   if (settings.best_ball === 1) return { skip: "best ball sets itself", settled: true };
   const mine = rosters.find((r) => isRosterOwnedBy(r, args.sleeperUserId));
   if (!mine) return { skip: "no roster of yours" };

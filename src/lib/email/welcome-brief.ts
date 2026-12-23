@@ -16,6 +16,7 @@
  * template reaches users only after Isaiah approves that exact version.
  */
 
+import { noTeamYet, notDraftedLine } from "@/lib/sleeper/roster-ownership";
 import { valuesCreditHtml, VALUES_CREDIT_PLAIN } from "@/lib/attribution/values-credit";
 import type { DeskLeague } from "@/lib/email/trade-desk/model";
 import { VOICE_COLOR, VOICE_NAME } from "@/lib/email/trade-desk/model";
@@ -575,10 +576,17 @@ const briefLine = (shown: TeamTile[]) =>
 /** In the regular season, the Saturday Game Day email is the next thing that lands (it carries the lineup calls above). */
 const gameDayLine = "The Game Day email lands Saturday morning with that weekend's lineup calls.";
 
+/** The leagues with no tile, each with its reason: one that has not drafted is not a read still to come. */
+function missingLine(leagues: WelcomeBriefArgs["leagues"]): string {
+  const undrafted = leagues.filter((l) => l.undrafted).map((l) => l.leagueName);
+  const rest = leagues.filter((l) => !l.undrafted).map((l) => l.leagueName);
+  return [rest.length ? `No read yet for ${rest.join(", ")}.` : "", undrafted.length ? notDraftedLine(undrafted) : ""].filter(Boolean).join(" ");
+}
+
 export function composeWelcomeBrief(a: WelcomeBriefArgs): ComposedWelcome {
   const tiles = welcomeTiles(a.leagues);
   const firstCall = pickFirstCall(a.items);
-  const subject = a.reads?.length ? readsSubject(a.reads) : welcomeSubject(tiles, firstCall, a.leagues.length, a.lineups ?? null);
+  const subject = a.reads?.length ? readsSubject(a.reads) : noTeamYet(a.leagues)?.subject ?? welcomeSubject(tiles, firstCall, a.leagues.length, a.lineups ?? null);
   const home = `${a.appUrl.replace(/\/$/, "")}/home`;
   const calls = weekCalls(a.lineups);
   const shown = shownTiles(tiles, calls);
@@ -587,16 +595,21 @@ export function composeWelcomeBrief(a: WelcomeBriefArgs): ComposedWelcome {
   const changes = a.lineups?.count ?? 0;
   const missing = a.leagues.filter((l) => !tiles.some((t) => t.leagueId === l.leagueId));
   const n = a.leagues.length;
+  // Every league he has is still to draft: say so, not "your team's record and title chances" (#1059).
+  // A league that failed to load is not this: it stays unnamed, and the lint holds the send.
+  const none = noTeamYet(a.leagues);
 
   const headline =
     n === 0
       ? "No Sleeper leagues found yet"
+      : none
+        ? none.headline
       : changes > 0
         ? `${countNoun(changes, "lineup change")} to make this week`
         : a.lineups
           ? "No lineup changes this week"
           : whereYourTeamsStand(n);
-  const sub = n === 0 ? "Join or connect a Sleeper league and the first read lands on your home page." : introLine(n, shown, !!firstCall, calls.size > 0);
+  const sub = n === 0 ? "Join or connect a Sleeper league and the first read lands on your home page." : none ? none.sub : introLine(n, shown, !!firstCall, calls.size > 0);
   // The button opens what it names (design-qa on #832, OR31): one change opens that league's lineup page.
   const fixLeagues = [...calls].filter(([, c]) => c.verb === "Fix").map(([id]) => id);
   const heroCta = n === 0 ? "Connect Sleeper" : changes === 1 ? "Open this lineup" : changes > 1 ? `See your ${changes} lineup changes` : "Open your home";
@@ -611,16 +624,17 @@ ${p(esc(sub), 15)}
   const teams = shown.length
     ? card(`${kicker(shown.length === 1 ? "Your team" : "Your teams · best chance to win first")}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:8px;">${shown.map((t, i) => tileHtml(t, i === 0, calls.get(t.leagueId))).join("")}</table>
-${more > 0 ? p(`<a href="${esc(home)}" style="color:${C.amber};font-weight:600;text-decoration:none;">${esc(`And ${plural(more, "more team")} on your home`)} &rarr;</a> <span style="color:${C.mute};">${esc(hidden.map((t) => t.leagueName).join(", "))}</span>`, 13, C.ink2, 4) : ""}${missing.length ? p(esc(`No read yet for ${missing.map((l) => l.leagueName).join(", ")}.`), 12, C.mute, 8) : ""}`)
+${more > 0 ? p(`<a href="${esc(home)}" style="color:${C.amber};font-weight:600;text-decoration:none;">${esc(`And ${plural(more, "more team")} on your home`)} &rarr;</a> <span style="color:${C.mute};">${esc(hidden.map((t) => t.leagueName).join(", "))}</span>`, 13, C.ink2, 4) : ""}${missing.length ? p(esc(missingLine(missing)), 12, C.mute, 8) : ""}`)
     : "";
   // Characterize-first layout (welcome12): one card per dynasty or keeper league, then one-season leagues.
   const reads = a.reads ?? [];
   const useReads = reads.length > 0;
+  const method = useReads ? READS_METHOD : METHOD;
   const readIds = new Set(reads.map((r) => r.leagueId));
   const oneSeason = tiles.filter((t) => !readIds.has(t.leagueId));
   // A league with neither a dynasty read nor a one-season tile is still named, never dropped (incident #841).
   const unread = useReads ? missing.filter((l) => !readIds.has(l.leagueId)) : [];
-  const unreadLine = unread.length ? `No read yet for ${unread.map((l) => l.leagueName).join(", ")}.` : "";
+  const unreadLine = unread.length ? missingLine(unread) : "";
   const readsHero = useReads
     ? card(`${kicker([a.ownerName, "Your first read"].filter(Boolean).map(esc).join(" · "))}
 ${h(esc(reads.length === 1 ? "Your dynasty team" : `Your ${reads.length} dynasty teams`), 27)}${readsHeroHtml(reads)}`, C.gold)
@@ -651,7 +665,7 @@ ${oneSeason.some((t) => { const v = calls.get(t.leagueId)?.verb; return v === "F
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;">
 <tr><td style="padding:0 0 14px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:${C.night};border-radius:10px;"><tr><td style="padding:14px 16px;font-family:${MONO};font-size:11px;letter-spacing:.16em;color:${C.gold};font-weight:700;">DYNASTY GENERAL <span style="color:#7E8794;font-weight:400;">· YOUR FIRST READ · BETA</span></td></tr></table></td></tr>
 ${useReads ? `${readsHero}${readCards}${oneSeasonCard}${unreadLine ? card(p(esc(unreadLine), 12, C.mute, 0)) : ""}` : `${hero}${teams}`}${call}${founder}
-<tr><td style="padding:6px 4px 0;font-family:${SANS};font-size:11px;line-height:1.6;color:${C.mute};">${esc(useReads ? READS_METHOD : METHOD)}<br>${valuesCreditHtml(C.mute)}<br>${esc(WHY)} <a href="${esc(a.unsubscribeUrl)}" style="color:${C.mute};">Unsubscribe</a><br>Dynasty General · ${esc(a.mailingAddress)}</td></tr>
+<tr><td style="padding:6px 4px 0;font-family:${SANS};font-size:11px;line-height:1.6;color:${C.mute};">${none ? "" : `${esc(method)}<br>`}${valuesCreditHtml(C.mute)}<br>${esc(WHY)} <a href="${esc(a.unsubscribeUrl)}" style="color:${C.mute};">Unsubscribe</a><br>Dynasty General · ${esc(a.mailingAddress)}</td></tr>
 </table></td></tr></table></body></html>`;
 
   // ---------- text ----------
@@ -691,7 +705,7 @@ ${useReads ? `${readsHero}${readCards}${oneSeasonCard}${unreadLine ? card(p(esc(
       if (rival) out.push(`  ${rival}`);
     }
     if (more > 0) out.push(`And ${plural(more, "more team")} on your home (${hidden.map((t) => t.leagueName).join(", ")}): ${home}`);
-    if (missing.length) out.push(`No read yet for ${missing.map((l) => l.leagueName).join(", ")}.`);
+    if (missing.length) out.push(missingLine(missing));
     out.push("");
   }
   if (firstCall && !useReads) {
@@ -707,7 +721,7 @@ ${useReads ? `${readsHero}${readCards}${oneSeasonCard}${unreadLine ? card(p(esc(
   }
   out.push(...closeLines, "Isaiah, founder", "");
   if (showPro) out.push("FOUNDER PRO", pitch.head, pitch.lines.join(" "), `${pitch.cta}: ${checkout}`, pitch.terms, "");
-  out.push(useReads ? READS_METHOD : METHOD, VALUES_CREDIT_PLAIN, WHY, `Unsubscribe: ${a.unsubscribeUrl}`, `Dynasty General · ${a.mailingAddress}`);
+  out.push(...(none ? [] : [method]), VALUES_CREDIT_PLAIN, WHY, `Unsubscribe: ${a.unsubscribeUrl}`, `Dynasty General · ${a.mailingAddress}`);
   let text = out.join("\n");
   // Every link into our pages carries src=email_welcome (#365, tagEmailLinks).
   html = tagEmailLinks(html, a.appUrl, "email_welcome", { html: true, reader: a.readerToken });

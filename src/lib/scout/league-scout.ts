@@ -27,6 +27,7 @@ import {
   type SleeperLeague,
 } from "@/lib/sleeper";
 import { resolveDraftState } from "@/lib/sleeper/draft-state";
+import { isUndraftedLeague } from "@/lib/sleeper/roster-ownership";
 import { playoffStatus, type PlayoffStatus } from "@/lib/sleeper/playoff-status";
 import { buildLeagueContext, prewarmLeagueContext, type ContextReadTimings } from "@/lib/engine/league-context";
 import { buildFormatRulesFromSnapshot } from "@/lib/engine/llm-contract";
@@ -109,7 +110,7 @@ export interface LeagueScout {
 
 export type LeagueScoutResult =
   | { ok: false; reason: "no_user" | "no_leagues" }
-  | { ok: true; username: string; leagues: ScoutLeagueOption[]; picked: string; scout: LeagueScout | null; timings: ScoutTimings };
+  | { ok: true; username: string; leagues: ScoutLeagueOption[]; picked: string; scout: LeagueScout | null; /** The picked league has not drafted, so `scout` is null and nothing failed. */ undrafted?: true; timings: ScoutTimings };
 
 /**
  * Where a scout's time went, in ms per stage (#813): the slow log names the
@@ -132,8 +133,12 @@ export function scoutTimingLine(t: ScoutTimings): string {
 
 /** The league shown first: a dynasty or keeper league (plans exist there), then the biggest. */
 export function defaultScoutLeague(options: ScoutLeagueOption[]): ScoutLeagueOption | null {
+  return scoutOrder(options)[0] ?? null;
+}
+
+function scoutOrder(options: ScoutLeagueOption[]): ScoutLeagueOption[] {
   const rank = (k: ScoutLeagueKind) => (k === "dynasty" ? 0 : k === "keeper" ? 1 : k === "redraft" ? 2 : 3);
-  return [...options].sort((a, b) => rank(a.kind) - rank(b.kind) || b.teams - a.teams)[0] ?? null;
+  return [...options].sort((a, b) => rank(a.kind) - rank(b.kind) || b.teams - a.teams);
 }
 
 /** One roster's view of the shared champion chain (readChampionHistory reads it for one owner). */
@@ -167,8 +172,23 @@ export async function loadLeagueScout(args: {
     kind: scoutLeagueKind(lg),
     teams: lg.total_rosters ?? 0,
   }));
-  const picked = leagues.find((l) => l.leagueId === args.leagueId) ?? defaultScoutLeague(leagues)!;
-  const lg = all.find((l) => l.league_id === picked.leagueId)!;
+  const leagueOf = (o: ScoutLeagueOption) => all.find((l) => l.league_id === o.leagueId)!;
+  // Only a `pre_draft` league costs this roster read. A failed one falls through to scoutOneLeague, which logs its own.
+  const undrafted = async (o: ScoutLeagueOption) => leagueOf(o).status === "pre_draft" && isUndraftedLeague(leagueOf(o), await getRosters(o.leagueId).catch(() => []));
+  const asked = leagues.find((l) => l.leagueId === args.leagueId);
+  let picked = asked ?? defaultScoutLeague(leagues)!;
+  let noTeam = await undrafted(picked);
+  // A visitor who named no league sees one with teams in it: an undrafted league ranked 12 empty rosters by value (#1059).
+  if (noTeam && !asked) {
+    for (const o of scoutOrder(leagues).slice(1)) {
+      if (await undrafted(o)) continue;
+      picked = o;
+      noTeam = false;
+      break;
+    }
+  }
+  if (noTeam) return { ok: true, username: su.username ?? su.display_name ?? args.username, leagues, picked: picked.leagueId, scout: null, undrafted: true, timings };
+  const lg = leagueOf(picked);
   let scout: LeagueScout | null = null;
   try {
     scout = await scoutOneLeague({ ...args, now, lg, userId: su.user_id, kind: picked.kind, timings });
