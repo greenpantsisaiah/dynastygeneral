@@ -856,6 +856,69 @@ const JOURNEYS = [
     },
   },
   {
+    id: "signup-survives-lost-file",
+    pillar: "marketing-site",
+    phoneOnly: true,
+    story: "A visitor on a weak phone connection opens the homepage and one of its script files drops a second in; the signup form is still there (incident #1092, Dec 22).",
+    async run(page) {
+      const problems = [];
+      const ctx = page.context();
+      // The crash report is answered here: a file this journey dropped is not a production fault.
+      let reports = 0;
+      await ctx.route((u) => u.pathname === "/api/ops/client-error", (route) => {
+        reports++;
+        return route.fulfill({ status: 200, contentType: "application/json", body: '{"ok":true}' });
+      });
+      const files = new Set();
+      const seen = (r) => { if (/\/_next\/static\/chunks\/[^?]+\.js/.test(r.url())) files.add(new URL(r.url()).pathname); };
+      page.on("request", seen);
+      await open(page, "/", { waitUntil: "networkidle", timeout: 60_000 });
+      page.off("request", seen);
+      if (files.size === 0) problems.push("the homepage asked for no script files, so nothing was tested");
+      // `drops` failures of one file, each a second after it is asked for, on a fresh tab.
+      const visit = async (file, drops) => {
+        const tab = await ctx.newPage();
+        let left = drops;
+        let loads = 0;
+        tab.on("load", () => loads++);
+        await tab.route((u) => u.pathname === file, async (route) => {
+          if (left <= 0) return route.fallback();
+          left--;
+          await new Promise((r) => setTimeout(r, 1000));
+          return route.abort().catch(() => {});
+        });
+        await tab.goto(url("/"), { waitUntil: "load", timeout: 60_000 });
+        await tab.waitForTimeout(2500);
+        await tab.waitForLoadState("load");
+        const form = await tab.locator('input[name="sleeper_username"]').first().isVisible().catch(() => false);
+        const text = await tab.locator("body").innerText().catch(() => "");
+        const result = { form, errorPage: /something went wrong/i.test(text), loads };
+        await tab.close();
+        return result;
+      };
+      const each = async (drops) => {
+        const out = [];
+        const todo = [...files];
+        await Promise.all([0, 1, 2, 3].map(async () => {
+          for (let f = todo.pop(); f; f = todo.pop()) out.push({ file: f.split("/").pop(), ...(await visit(f, drops)) });
+        }));
+        return out;
+      };
+      const once = await each(1);
+      for (const r of once) {
+        if (r.errorPage || !r.form) problems.push(`${r.file} dropped once: ${r.errorPage ? "error page" : "no signup form"}`);
+      }
+      const recovered = once.filter((r) => r.loads > 1).length;
+      if (recovered && !reports) problems.push(`${recovered} dropped file(s) crashed the page and none was reported`);
+      // A file that never loads must end on the error page, not reload forever.
+      for (const r of await each(Infinity)) {
+        if (r.loads > 2) problems.push(`${r.file} never loads: the page loaded ${r.loads} times`);
+      }
+      console.log(`  signup-survives-lost-file: ${files.size} files, ${recovered} needed a reload`);
+      return problems;
+    },
+  },
+  {
     id: "ad-arm-lands",
     pillar: "marketing-site",
     story: "A manager taps one of the homepage message-test ads (bet 1, arms A to D) and lands on that arm with the signup button in view; arm D is the founder-story page.",
