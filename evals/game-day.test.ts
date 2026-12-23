@@ -715,6 +715,8 @@ console.log("send guard");
   const pl = new Map<string, SleeperPlayer>(Object.entries(snap.players) as Array<[string, SleeperPlayer]>);
   // Week 14 as Isaiah had it: no open holes (the snapshot's week-13 tags on Gordon, Loveland and Shough would pull bench players into fixes).
   for (const id of [BARKLEY, "12495", "12517", "12545"]) pl.set(id, { ...(pl.get(id) as object), injury_status: null, status: "Active" } as unknown as SleeperPlayer);
+  // Shough's QB3 spot is the same week-13 injury: put back as the starter he was, or he reads as an idle backup (#1110).
+  pl.set("12545", { ...(pl.get("12545") as object), depth_chart_order: 1 } as unknown as SleeperPlayer);
   const sched13b = parseNflSchedule(readFileSync(join(process.cwd(), "evals/fixtures/real-leagues/nflverse-games-2026.csv"), "utf8"), "2026", 13);
   const run12 = (barkleyProj: number) => buildLeagueLineup({
     input: { league: lg.league, rosters: lg.rosters, users: lg.users, matchupsByWeek: mbw }, sleeperUserId: snap.user.user_id, week: 13,
