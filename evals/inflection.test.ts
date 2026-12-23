@@ -277,7 +277,7 @@ async function run() {
       "careerUsage lights up the mileage signal as high-mileage story_b",
       mileage != null &&
         mileage.direction === "story_b" &&
-        /1850/.test(mileage.observation),
+        /1,850/.test(mileage.observation),
       mileage?.observation ?? "no signal",
     );
     const mileageWithout = findMileage(withoutUsage);
