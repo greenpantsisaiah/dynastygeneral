@@ -143,8 +143,9 @@ export interface LineupPlayer {
   proj?: number | null;
   /**
    * A backup QB nobody expects to play this week, as his team and depth spot ("MIA QB3"): projections loaded,
-   * Sleeper has none for him, and its depth chart lists him behind the starter. `expectedPts` counts him at 0,
-   * so a QB who will play is a real comparison and never a skipped one (#1110). Null for everyone else.
+   * Sleeper has none for him, and a healthy, projected QB is ahead of him on its depth chart (`healthyQbAhead`).
+   * `expectedPts` counts him at 0, so a QB who will play is a real comparison and never a skipped one (#1110).
+   * Null for everyone else, and for a backup whose starter is Out, Doubtful or Questionable: he may be the starter.
    */
   idleBackup?: string | null;
   /**
@@ -771,6 +772,22 @@ const depthOrder = (p: SleeperPlayer | undefined): number | null => {
   return typeof v === "number" && Number.isFinite(v) ? v : null;
 };
 
+/**
+ * True when a QB ahead of this one on his team's depth chart is Active, carries no injury tag and is projected
+ * this week: the job is taken. A tagged starter is not enough. When Jayden Daniels is ruled out, Marcus Mariota
+ * is the starter, and Sleeper still projects Daniels and has no row for Mariota (design-qa on #1122).
+ */
+export function healthyQbAhead(id: string, team: string, depth: number, players: Map<string, SleeperPlayer>, projections: ReadonlyMap<string, number>): boolean {
+  if (!(depth >= 2)) return false;
+  for (const [pid, p] of players) {
+    const r = p as Record<string, unknown>;
+    if (pid === id || r.team !== team || r.injury_status || r.status !== "Active" || playerPosition(p) !== "QB") continue;
+    const theirs = depthOrder(p);
+    if (theirs != null && theirs < depth && (projections.get(pid) ?? 0) > 0) return true;
+  }
+  return false;
+}
+
 /** Positions with one lead job that a backup inherits when the starter is out. WR is left out: three receivers
  * start, so one missing does not hand a backup the lead role, and Sleeper's WR depth order is per slot
  * (LWR / RWR / SWR), so "ahead on the depth chart" says little (design-qa on #329: Jeudy over Bond). */
@@ -1023,7 +1040,7 @@ export function buildLeagueLineup(args: {
     const played = locked && !!weekPoints[id];
     const offRoster = played || pos === "DST" || !p ? null : !team ? "not on an NFL team" : status && status !== "Active" ? "not on an active NFL roster" : null;
     const depth = Number(r.depth_chart_order);
-    const idleBackup = pos === "QB" && team && kickoff && projections && !projections.has(id) && depth >= 2 ? `${team} QB${depth}` : null;
+    const idleBackup = pos === "QB" && team && kickoff && projections && !projections.has(id) && healthyQbAhead(id, team, depth, args.players, projections) ? `${team} QB${depth}` : null;
     return {
       id, name, pos, team: team ?? null,
       injury: played ? null : (r.injury_status as string | null | undefined) || null,

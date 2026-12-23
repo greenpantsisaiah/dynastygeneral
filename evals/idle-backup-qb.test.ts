@@ -3,11 +3,14 @@
  *
  *   npx tsx --tsconfig tsconfig.json evals/idle-backup-qb.test.ts
  *
- * Why: 12 Man. (lincolnenglish, capture 2026-12-22) set Quinn Ewers, Jacksonville's QB3, at superflex with
- * Brock Purdy on the bench, and /home named three other changes and no QB. Sleeper has no projection for a
- * QB3 and he had 2 games for that roster, so `swapEdge` had nothing to compare and skipped the pair. The same
- * gap ran the other way: a benched backup was ranked on his season rate, so Kyler Murray (a backup by then)
- * was named to start over a receiver. Every manager in every captured league is checked.
+ * Why: 12 Man. (lincolnenglish, capture 2026-12-12) set Quinn Ewers, then Jacksonville's QB3 behind a healthy
+ * Trevor Lawrence, at superflex with Caleb Williams on the bench, and the page said nothing about him. Sleeper has
+ * no projection for a QB3 and he had 1 game for that roster, so `swapEdge` had nothing to compare and skipped the
+ * pair. The same gap ran the other way: a benched backup was ranked on his season rate, so Kyler Murray, behind a
+ * healthy Kirk Cousins, was named to start over a receiver. Every manager in every captured league is checked.
+ *
+ * The exception (design-qa on #1122): a backup whose starter is Out, Doubtful or Questionable may be the starter,
+ * and Sleeper has no row for him either. He is never counted at 0: Marcus Mariota behind Jayden Daniels.
  */
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -26,7 +29,7 @@ async function main() {
   const { parseNflSchedule } = await import("../src/lib/email/game-day/schedule");
   const { loadLineupPanel } = await import("../src/lib/email/game-day/load");
   const { fetchWeekProjections } = await import("../src/lib/players/recent-production");
-  const { SLOT_ELIGIBLE, SWAP_GAP_PTS, expectedPts, swapEdge } = await import("../src/lib/email/game-day/lineup");
+  const { SLOT_ELIGIBLE, SWAP_GAP_PTS, expectedPts, healthyQbAhead, swapEdge } = await import("../src/lib/email/game-day/lineup");
   const { forceRefreshPlayers } = await import("../src/lib/players/cache");
   const { lineupMoves, collectMoves } = await import("../src/lib/email/game-day/panel");
   const csv = readFileSync("evals/fixtures/real-leagues/nflverse-games-2026.csv", "utf8");
@@ -90,7 +93,8 @@ async function main() {
           const proj = await fetchWeekProjections(ns.season, ns.week, scoring as never);
           const isIdle = (id: string | null | undefined) => {
             const p = id ? base.players[id] : undefined;
-            return !!p && p.position === "QB" && !!p.team && schedule.byTeam.has(p.team as string) && !proj.has(id!) && Number(p.depth_chart_order) >= 2;
+            return !!p && p.position === "QB" && !!p.team && schedule.byTeam.has(p.team as string) && !proj.has(id!) && Object.values(base.players).some((q) =>
+              q.position === "QB" && q.team === p.team && !q.injury_status && q.status === "Active" && Number(q.depth_chart_order) >= 1 && Number(q.depth_chart_order) < Number(p.depth_chart_order) && (proj.get(q.player_id as string) ?? 0) > 0);
           };
           const moved = new Set([...l.swaps.map((s) => s.starter.id), ...l.fixes.filter((f) => f.kind !== "game_time" || f.startFallback).map((f) => f.starter?.id)]);
           const named = new Set([...l.swaps.map((s) => s.bench.id), ...l.fixes.map((f) => f.replacement?.id)]);
@@ -118,13 +122,60 @@ async function main() {
     }
   }
   const row = (k: string, re: RegExp) => k.startsWith(only) && check(`${k}: ${re.source}`, re.test(rows.get(k) ?? ""), rows.get(k));
-  row("latest capture · lincolnenglish · 12 Man.", /start Brock Purdy over Quinn Ewers/);
-  row("latest capture · goriIIabIizzardaIIiance · Finders Keepers 🏈🔐", /start Tommy DeVito over Quinn Ewers/);
   row("latest capture · bourbonbandit69 · The Final Countdown", /start Tanner McKee over Joe Milton/);
   row("Dec 12 pin · lincolnenglish · 12 Man.", /start Caleb Williams over Quinn Ewers.*start Brock Purdy over Will Howard/);
-  const why = whys.get("latest capture · lincolnenglish · 12 Man.") ?? "";
-  if (only === "latest capture") check("the reason is his job, never a 0.0 credited to Sleeper", why.includes("Sleeper lists Ewers as JAX's QB3 and projects no points for him; it projects Purdy for 19.0."), why);
-  check("the captures hold idle backups in set lineups (else this file tests nothing)", idleSet > 0, `${idleSet}`);
+  const why = whys.get("latest capture · bourbonbandit69 · The Final Countdown") ?? "";
+  if (only === "latest capture") check("the reason is his job, never a 0.0 credited to Sleeper", why.includes("Sleeper lists Milton as PHI's QB3 and projects no points for him; it projects McKee for 11.0."), why);
+
+  // Every backup who becomes the starter, on every team in the capture: tag everyone ahead of him and he is not idle.
+  {
+    const base = captures.find(([l]) => l === only)![1]();
+    const ns = base.nfl_state as { season: string; week: number };
+    const restore = installSnapshotFetch(base, { sleeperWeeks: true });
+    const proj = await fetchWeekProjections(ns.season, ns.week, 1);
+    restore();
+    const all = Object.entries(base.players) as Array<[string, Record<string, unknown>]>;
+    const read = (tag: string | null) => (id: string, p: Record<string, unknown>) =>
+      healthyQbAhead(id, p.team as string, Number(p.depth_chart_order), new Map(all.map(([k, q]) => [k, q.position === "QB" && q.team === p.team && k !== id && Number(q.depth_chart_order) < Number(p.depth_chart_order) ? { ...q, status: "Active", injury_status: tag ?? q.injury_status } : q])) as never, proj);
+    const backups = all.filter(([id, p]) => p.position === "QB" && p.team && Number(p.depth_chart_order) >= 2 && !proj.has(id));
+    const idleNow = backups.filter(([id, p]) => read(null)(id, p));
+    check("the capture holds backups behind a healthy starter", idleNow.length > 10, `${idleNow.length}`);
+    for (const tag of ["Out", "IR", "Doubtful", "Questionable"])
+      for (const [id, p] of backups) check(`${only}: ${p.full_name} (${p.team} QB${p.depth_chart_order}) is not idle when every QB ahead of him is ${tag}`, !read(tag)(id, p));
+  }
+
+  // The two real cases, through the live loader on the latest capture.
+  if (only === "latest capture") {
+    const seat = async (name: string, tags: Record<string, string>, now: Date) => {
+      const base = loadRealLeagueSnapshot("izzydabomb", { allowStale: true });
+      const ns = base.nfl_state as { season: string; week: number };
+      const user_id = (base.leagues.flatMap((l) => l.users) as unknown as Array<{ user_id: string; display_name: string }>).find((u) => u.display_name === name)!.user_id;
+      const players = Object.fromEntries(Object.entries(base.players).map(([k, p]) => [k, tags[p.full_name as string] ? { ...p, injury_status: tags[p.full_name as string] } : p]));
+      const snap = { ...base, players, user: { ...base.user, user_id, username: name, display_name: name }, leagues: base.leagues.filter((l) => (l.rosters as unknown as Array<{ owner_id: string | null }>).some((r) => r.owner_id === user_id)) } as RealLeagueSnapshot;
+      const restore = installSnapshotFetch(snap, { sleeperWeeks: true });
+      const replay = globalThis.fetch;
+      globalThis.fetch = (async (u: RequestInfo | URL, init?: RequestInit) => (String(u instanceof Request ? u.url : u).includes("/rest/v1/profiles") ? new Response("[]", { headers: { "content-type": "application/json" } }) : replay(u, init))) as typeof fetch;
+      console.info = console.warn = console.error = () => {};
+      try {
+        await forceRefreshPlayers();
+        const res = await loadLineupPanel({ username: name, season: ns.season, week: ns.week, now, schedule: parseNflSchedule(csv, ns.season, ns.week), logTag: "idle-backup" });
+        if ("error" in res) throw new Error(res.error);
+        return res.panel.leagues;
+      } finally {
+        Object.assign(console, quiet);
+        restore();
+      }
+    };
+    const inactives = new Date("2026-12-27T16:35:00Z"); // Sun 10:35 AM CT, five minutes after the inactives
+    const dd = (await seat("jeremy_sampley", { "Jayden Daniels": "Out" }, inactives)).find((l) => l.leagueName.trim() === "Dynasty Disasters")!;
+    const ddRow = lineupMoves(dd).join("; ");
+    check("Daniels ruled out: his backup Mariota, on the bench, starts for him", /start Marcus Mariota for Jayden Daniels \(out\)/.test(ddRow), ddRow);
+    check("Daniels ruled out: nobody is cut for a free agent QB", !/Will Howard|projected 0\b/.test(ddRow), ddRow);
+    const jax = (await seat("lincolnenglish", { "Trevor Lawrence": "Out" }, new Date("2026-12-23T20:30:00Z"))).find((l) => l.leagueName.trim() === "12 Man.")!;
+    const jaxText = JSON.stringify([lineupMoves(jax), collectMoves({ week: 16, leagues: [jax], skipped: [] }).map((m) => m.why)]);
+    check("Lawrence out: Ewers, next in line, is never called a QB3 with no points coming", !/Sleeper lists Ewers/.test(jaxText), jaxText);
+  }
+  check("the captures hold idle backups in set lineups (else this file tests nothing)", idleSet > 0 || only !== "latest capture", `${idleSet}`);
   console.log(`  ${only}: ${passed} passed, ${failed} failed (${idleSet} idle backup QBs set)`);
   if (failed) process.exit(1);
 }
