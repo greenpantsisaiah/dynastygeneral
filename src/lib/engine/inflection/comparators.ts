@@ -15,10 +15,12 @@
  *
  * Adding a row: cite a page that states the year and the outcome, keep the
  * outcome to facts that page states, and add `born` when the line names an
- * age. Source pages are the player's public pages on Wikipedia. design-qa
- * (#679) checked the rookie and Peterson lines against nflverse
- * draft_picks.csv and player_stats_season; nflverse is the source of record
- * for draft slots and season totals. No CI check compares every row to it yet.
+ * age. Source pages are the player's public pages on Wikipedia. nflverse is
+ * the source of record for draft slots, season totals and games played: run
+ * `npx tsx scripts/build-comparator-facts.ts` after editing a row, and
+ * `evals/comparator-facts.test.ts` checks every number here against it (#1114).
+ * "N games" means games he played in, not games with a stat. Never claim a
+ * record: a later season can break it and nothing here would notice.
  */
 
 import type { Position } from "../../strategy/archetypes/schema";
@@ -113,16 +115,16 @@ export const ROOKIE_SOURCED: Partial<Record<Position, RookieSourced[]>> = {
   ],
   RB: [
     { player: "Saquon Barkley", year: 2018, pick: 2, outcome_summary: "2,028 yards from scrimmage as the No. 2 pick.", story: "a", source: wiki("Saquon_Barkley") },
-    { player: "Clyde Edwards-Helaire", year: 2020, pick: 32, outcome_summary: "803 rushing yards and 4 touchdowns as the No. 32 pick.", story: "b", source: wiki("Clyde_Edwards-Helaire") },
+    { player: "Clyde Edwards-Helaire", year: 2020, pick: 32, outcome_summary: "803 rushing yards and 4 rushing touchdowns as the No. 32 pick.", story: "b", source: wiki("Clyde_Edwards-Helaire") },
     { player: "Travis Etienne", year: 2021, pick: 25, outcome_summary: "Missed the whole rookie season with a foot injury.", story: "b", source: wiki("Travis_Etienne") },
     { player: "Jonathan Taylor", year: 2020, pick: 41, outcome_summary: "1,169 rushing yards as the No. 41 pick.", story: "a", source: wiki("Jonathan_Taylor_(American_football)") },
     { player: "De'Von Achane", year: 2023, pick: 84, outcome_summary: "800 rushing yards in 11 games as the No. 84 pick.", story: "a", source: wiki("De'Von_Achane") },
     { player: "Tank Bigsby", year: 2023, pick: 88, outcome_summary: "132 rushing yards on 50 carries as the No. 88 pick.", story: "b", source: wiki("Tank_Bigsby") },
-    { player: "Kendre Miller", year: 2023, pick: 71, outcome_summary: "156 rushing yards in 7 games as the No. 71 pick.", story: "b", source: wiki("Kendre_Miller") },
+    { player: "Kendre Miller", year: 2023, pick: 71, outcome_summary: "156 rushing yards in 8 games as the No. 71 pick.", story: "b", source: wiki("Kendre_Miller") },
     { player: "Bucky Irving", year: 2024, pick: 125, outcome_summary: "1,122 rushing yards as the No. 125 pick.", story: "a", source: wiki("Bucky_Irving") },
     { player: "Elijah Mitchell", year: 2021, pick: 194, outcome_summary: "963 rushing yards in 11 games as the No. 194 pick.", story: "a", source: wiki("Elijah_Mitchell") },
     { player: "Zamir White", year: 2022, pick: 122, outcome_summary: "70 rushing yards on 17 carries as the No. 122 pick.", story: "b", source: wiki("Zamir_White") },
-    { player: "Kyren Williams", year: 2022, pick: 164, outcome_summary: "139 rushing yards in 8 games as the No. 164 pick.", story: "b", source: wiki("Kyren_Williams") },
+    { player: "Kyren Williams", year: 2022, pick: 164, outcome_summary: "139 rushing yards in 10 games as the No. 164 pick.", story: "b", source: wiki("Kyren_Williams") },
   ],
   WR: [
     { player: "Justin Jefferson", year: 2020, pick: 22, outcome_summary: "1,400 receiving yards as the No. 22 pick.", story: "a", source: wiki("Justin_Jefferson") },
@@ -133,7 +135,7 @@ export const ROOKIE_SOURCED: Partial<Record<Position, RookieSourced[]>> = {
     { player: "Ladd McConkey", year: 2024, pick: 34, outcome_summary: "82 catches for 1,149 yards as the No. 34 pick.", story: "a", source: wiki("Ladd_McConkey") },
     { player: "Rashee Rice", year: 2023, pick: 55, outcome_summary: "79 catches for 938 yards as the No. 55 pick.", story: "a", source: wiki("Rashee_Rice") },
     { player: "Skyy Moore", year: 2022, pick: 54, outcome_summary: "22 catches for 250 yards as the No. 54 pick.", story: "b", source: wiki("Skyy_Moore") },
-    { player: "Jalen Tolbert", year: 2022, pick: 88, outcome_summary: "2 catches for 12 yards in 3 games as the No. 88 pick.", story: "b", source: wiki("Jalen_Tolbert") },
+    { player: "Jalen Tolbert", year: 2022, pick: 88, outcome_summary: "2 catches for 12 yards in 8 games as the No. 88 pick.", story: "b", source: wiki("Jalen_Tolbert") },
     { player: "Puka Nacua", year: 2023, pick: 177, outcome_summary: "105 catches for 1,486 yards as the No. 177 pick.", story: "a", source: wiki("Puka_Nacua") },
     { player: "Amon-Ra St. Brown", year: 2021, pick: 112, outcome_summary: "90 catches for 912 yards as the No. 112 pick.", story: "a", source: wiki("Amon-Ra_St._Brown") },
     { player: "Romeo Doubs", year: 2022, pick: 132, outcome_summary: "42 catches for 425 yards in 13 games as the No. 132 pick.", story: "b", source: wiki("Romeo_Doubs") },
@@ -141,7 +143,7 @@ export const ROOKIE_SOURCED: Partial<Record<Position, RookieSourced[]>> = {
   TE: [
     { player: "Kyle Pitts", year: 2021, pick: 4, outcome_summary: "1,026 receiving yards as the No. 4 pick.", story: "a", source: wiki("Kyle_Pitts") },
     { player: "T.J. Hockenson", year: 2019, pick: 8, outcome_summary: "32 catches for 367 yards in 12 games as the No. 8 pick.", story: "b", source: wiki("T._J._Hockenson") },
-    { player: "Sam LaPorta", year: 2023, pick: 34, outcome_summary: "86 catches, a rookie tight end record, as the No. 34 pick.", story: "a", source: wiki("Sam_LaPorta") },
+    { player: "Sam LaPorta", year: 2023, pick: 34, outcome_summary: "86 catches for 889 yards as the No. 34 pick.", story: "a", source: wiki("Sam_LaPorta") },
     { player: "Michael Mayer", year: 2023, pick: 35, outcome_summary: "A slow rookie year: 27 catches as the No. 35 pick.", story: "b", source: wiki("Michael_Mayer_(American_football)") },
     { player: "Trey McBride", year: 2022, pick: 55, outcome_summary: "29 catches for 265 yards as the No. 55 pick.", story: "b", source: wiki("Trey_McBride") },
     { player: "George Kittle", year: 2017, pick: 146, outcome_summary: "43 catches for 515 yards as the No. 146 pick.", story: "a", source: wiki("George_Kittle") },
