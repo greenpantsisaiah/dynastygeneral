@@ -635,6 +635,14 @@ export const PILLARS: Pillar[] = [
         gap: "The browser journey checks layout, that the signup field is within two screens at 390px and 1280px, and that the page sends landing_view and, on a tap of the field, signup_form_start (answered in the browser, never stored); it does not submit the form (funnel events are unit-tested in evals/funnel.test.ts).",
       },
       {
+        id: "signup-survives-lost-file",
+        story: "A visitor on a weak phone connection opens the homepage and one of its script files drops a second in (incident #1092, 2026-12-22).",
+        passes_when: "For every script file the homepage loads, dropping it once leaves the signup form on screen, with one reload at most; a file that never loads never reloads the page more than once.",
+        status: "partial",
+        test: "scripts/journeys/run.cjs",
+        gap: "Walks the homepage at 390px only; the other pages share the same error boundaries (evals/chunk-reload.test.ts).",
+      },
+      {
         id: "ad-arm-lands",
         story: "A manager taps one of the three homepage message-test ads on a phone (bet 1, 2026-12-08).",
         passes_when: "At 390px and 1280px each arm's URL shows that arm's headline, the signup button sits inside the first screen, there is no horizontal scroll, and the daily report counts the visit under that arm.",
