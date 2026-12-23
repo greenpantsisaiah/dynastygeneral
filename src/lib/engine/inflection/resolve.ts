@@ -352,16 +352,16 @@ function resolveAgingCliffRB(p: InflectionInputs): InflectionResolution {
     let observation: string;
     if (mileage >= 2000) {
       direction = "story_b";
-      observation = `${mileage} career carries (very high mileage tier).`;
+      observation = `${mileage.toLocaleString("en-US")} career carries through last season (very high mileage tier).`;
     } else if (mileage >= 1500) {
       direction = "story_b";
-      observation = `${mileage} career carries (high mileage tier).`;
+      observation = `${mileage.toLocaleString("en-US")} career carries through last season (high mileage tier).`;
     } else if (mileage >= 1000) {
       direction = "neutral";
-      observation = `${mileage} career carries (moderate mileage).`;
+      observation = `${mileage.toLocaleString("en-US")} career carries through last season (moderate mileage).`;
     } else {
       direction = "story_a";
-      observation = `${mileage} career carries (low mileage for age).`;
+      observation = `${mileage.toLocaleString("en-US")} career carries through last season (low mileage for age).`;
     }
     signals.push({
       name: "Career mileage",
