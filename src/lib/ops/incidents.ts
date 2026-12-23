@@ -17,8 +17,8 @@
  *            per fingerprint, and the on-call engineer routine turns each
  *            new issue into a fix PR (docs/team/INCIDENTS.md).
  *
- * Fails open: without Upstash (local dev, CI, preview without env) every
- * call is a no-op. Never throws, never awaits on the caller's hot path
+ * Fails open: without Upstash (local dev, CI) every call is a no-op, and a
+ * Vercel preview writes nothing (writeStore). Never throws, never awaits on the caller's hot path
  * longer than one Upstash round trip, and never logs through
  * console.error (that would re-enter the capture).
  */
@@ -72,6 +72,19 @@ function redis(): Redis | null {
   const token = process.env.UPSTASH_REDIS_REST_TOKEN;
   client = url && token ? new Redis({ url, token }) : null;
   return client;
+}
+
+/**
+ * The store for writes, or null on a Vercel preview. Previews share
+ * production's Upstash, so a slow first visit to a new preview build was
+ * filed as a production fault (#1018), and a cron opened on a preview would
+ * stamp production's heartbeat. A preview's faults stay in its Vercel logs
+ * and its journeys run. Off Vercel, VERCEL_ENV is unset and the Upstash env
+ * vars alone decide.
+ */
+function writeStore(): Redis | null {
+  const env = process.env.VERCEL_ENV;
+  return env && env !== "production" ? null : redis();
 }
 
 /** Test hook: force the backing store (null disables). */
@@ -134,7 +147,7 @@ const pending = new Map<string, number>();
  */
 export async function recordIncident(input: IncidentInput, nowMs = Date.now()): Promise<string> {
   const fp = fingerprintOf(input);
-  const r = redis();
+  const r = writeStore();
   if (!r) return fp;
   // Per-instance throttle: a fault on every request writes once a minute
   // per instance, carrying the occurrences it skipped in the count.
@@ -183,7 +196,7 @@ const CLIENT_FP_PREFIX = "ops:client_fp:";
  */
 export async function admitClientIncident(input: IncidentInput, nowMs = Date.now()): Promise<IncidentInput> {
   if (input.source !== "client_error") return input;
-  const r = redis();
+  const r = writeStore();
   if (!r) return input;
   const fp = fingerprintOf(input);
   const setKey = CLIENT_FP_PREFIX + Math.floor(nowMs / 3_600_000);
@@ -242,7 +255,7 @@ export async function readIncidents(sinceMs: number, limit = 200): Promise<Incid
 
 /** Cron heartbeat: the last time each cron finished without a 5xx. */
 export async function markCronOk(name: string, nowMs = Date.now()): Promise<void> {
-  const r = redis();
+  const r = writeStore();
   if (!r) return;
   try {
     await r.set(CRON_PREFIX + name, nowMs, { ex: TTL_SECONDS });

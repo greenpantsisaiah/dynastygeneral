@@ -8,7 +8,8 @@
  * incidents and the recorder's own tags never re-enter; (3) every
  * integrity kind has a plain-language user line with no engine vocabulary
  * or em dash; (4) the canonical fantasy position resolves two-way players;
- * (5) the cron wrapper records a 5xx and a throw.
+ * (5) the cron wrapper records a 5xx and a throw; (6) a preview build
+ * writes nothing to the production incident log (#1018).
  */
 
 import { fingerprintOf, incidentFromConsoleArgs, withCronIncidents, recordIncident, __setIncidentStore, admitClientIncident, CLIENT_ERROR_NEW_PER_HOUR } from "../src/lib/ops/incidents";
@@ -108,6 +109,39 @@ async function main() {
   await recordIncident({ source: "server_error", key: "/x", message: "same" }, now + 120_000);
   const h = [...fake.hashes.values()].find((x) => x.key === "/x");
   check("throttled writes keep an honest count", fake.writes.length - before === 2 && Number(h?.count) === 6, `writes=${fake.writes.length - before} count=${h?.count}`);
+  __setIncidentStore(undefined);
+
+  console.log("only the production site writes to the incident log (#1018)");
+  const savedEnv = process.env.VERCEL_ENV;
+  const writesFrom = async (env: string | undefined) => {
+    if (env === undefined) delete process.env.VERCEL_ENV;
+    else process.env.VERCEL_ENV = env;
+    let writes = 0;
+    const base = fakeStore().store as unknown as { pipeline: () => unknown };
+    __setIncidentStore({
+      pipeline: () => (writes++, base.pipeline()),
+      set: async () => (writes++, "OK"),
+      sismember: async () => 0,
+      scard: async () => 0,
+      sadd: async () => (writes++, 1),
+      expire: async () => 1,
+    } as never);
+    await recordIncident(incidentFromConsoleArgs(["[my-league:slow]", "scout took 3650 ms (over 3000 ms)"])!);
+    const recorded = writes;
+    await withCronIncidents("weekly-brief", async () => new Response("ok"))(new Request("https://x/api/cron/weekly-brief"));
+    const stamped = writes - recorded;
+    const crash = { source: "client_error" as const, key: "global:/pricing", message: "Failed to load chunk" };
+    const passedThrough = (await admitClientIncident(crash)).key === crash.key;
+    return { recorded, stamped, capped: writes - recorded - stamped, passedThrough };
+  };
+  const preview = await writesFrom("preview");
+  check("a preview records no incident", preview.recorded === 0, `${preview.recorded}`);
+  check("a preview stamps no cron heartbeat, so it cannot hide a stopped cron", preview.stamped === 0, `${preview.stamped}`);
+  check("a preview crash uses none of production's hourly room", preview.capped === 0 && preview.passedThrough, `${preview.capped}`);
+  const prod = await writesFrom("production");
+  check("production records, stamps and counts", prod.recorded === 1 && prod.stamped === 1 && prod.capped === 1 && prod.passedThrough, JSON.stringify(prod));
+  if (savedEnv === undefined) delete process.env.VERCEL_ENV;
+  else process.env.VERCEL_ENV = savedEnv;
   __setIncidentStore(undefined);
 
   // Client-error beacon abuse guards (issue #162).
