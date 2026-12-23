@@ -876,6 +876,8 @@ export function roleHoldLine(h: RoleHold, l: LeagueLineup): string {
  */
 export function projectionSwapReason(s: MoneyballSwap, B: string, S: string): string | null {
   const b = s.bench, st = s.starter;
+  // A backup QB has no projection to blend, so the reason is his job, not a 0 credited to Sleeper (#1110).
+  if (st.idleBackup && b.proj != null) return `Sleeper lists ${S} as ${st.idleBackup.replace(" ", "'s ")} and projects no points for him; it projects ${B} for ${fmt1(b.proj)}.`;
   if (s.basis !== "projection" || b.proj == null || st.proj == null) return null;
   const eb = expectedPts(b), es = expectedPts(st);
   if (eb == null || es == null) return null;
