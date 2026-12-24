@@ -10,7 +10,7 @@
  */
 
 import { planSells, sellFor, type PlanRead } from "./plan-read";
-import { isBuildPlan, ordinal, planDefinition, planJob, planJobFor, planJobLine, planLineupNoteFor, planMeansFor, planName, planVerdict, seasonSetLine, type PlanVerdict } from "./plan";
+import { isBuildPlan, ordinal, pickRankWords, planDefinition, planJob, planJobFor, planJobLine, planLineupNoteFor, planMeansFor, planName, planVerdict, seasonSetLine, type PlanVerdict } from "./plan";
 import { formatOdds } from "@/lib/strategy/verdict/format-odds";
 import { slotBasisWords, slotLabel } from "@/lib/players/future-picks";
 import { endSentence } from "@/lib/voice/end-sentence";
@@ -98,7 +98,7 @@ const nth = (n: number, total: number) => `${ordinal(n)} of ${total}`;
 
 export function ranksLine(p: PlanRead): string {
   const v = p.valueRank != null ? `${nth(p.valueRank, p.totalTeams)} in roster value` : "unranked in roster value";
-  const f = p.futureRank != null ? `${ordinal(p.futureRank)} in picks` : "unranked in picks";
+  const f = p.futureRank != null ? `${pickRankWords(p.futureRank, p.futureRankLast, p.totalTeams)} in picks` : "unranked in picks";
   return `You are ${v} and ${f}.`;
 }
 
@@ -174,7 +174,10 @@ export function buildPlanCard(source: PlanRead, clock: PlanClock): PlanCard {
         break;
       case "on_plan":
         verdictLine = build
-          ? `The picks are in place: ${plural(p.firsts, "future 1st")}${p.firstsThrough ? ` through ${p.firstsThrough}` : ""}.`
+          ? // Every team starts with its own 1sts, so "in place" is said only of a team that holds more (#1131).
+            p.heldFirsts.length === 0
+            ? `You hold your own picks and no extra 1sts: ${plural(p.firsts, "future 1st")}${p.firstsThrough ? ` through ${p.firstsThrough}` : ""}.`
+            : `The picks are in place: ${plural(p.firsts, "future 1st")}${p.firstsThrough ? ` through ${p.firstsThrough}` : ""}.`
           : clock.noGame?.kind === "champion"
             ? `Built to win, and won the title${inLeague}.`
             : clock.noGame?.kind === "bye"
@@ -195,9 +198,9 @@ export function buildPlanCard(source: PlanRead, clock: PlanClock): PlanCard {
   // The verdict line already counts the 1sts for a leak and a build on plan: the stat line keeps only the rank (design-qa #438).
   const firstsSaid = verdict?.kind === "leak" || (verdict?.kind === "on_plan" && build);
   if (!firstsSaid) {
-    stat.push(`${plural(p.firsts, "future 1st")}${p.mostFirsts ? `, the most of ${p.totalTeams}` : p.futureRank != null ? ` (${nth(p.futureRank, p.totalTeams)} in picks)` : ""}.`);
+    stat.push(`${plural(p.firsts, "future 1st")}${p.mostFirsts ? `, the most of ${p.totalTeams}` : p.futureRank != null ? ` (${pickRankWords(p.futureRank, p.futureRankLast, p.totalTeams, { of: true })} in picks)` : ""}.`);
   } else if (!p.mostFirsts && p.futureRank != null) {
-    stat.push(`${nth(p.futureRank, p.totalTeams)} in future picks.`);
+    stat.push(`${pickRankWords(p.futureRank, p.futureRankLast, p.totalTeams, { of: true }).replace(/^./, (c) => c.toUpperCase())} in future picks.`);
   }
   if (build && p.heldFirsts.length > 0) {
     // Under max points a loss moves nothing; a lower-scoring roster does (#786 design-qa).
@@ -265,12 +268,12 @@ export function buildPlanCard(source: PlanRead, clock: PlanClock): PlanCard {
   return {
     name: planName(category),
     chip: p.windowYear ? `${planName(category)} · window ${p.windowYear}` : planName(category),
-    means: planMeansFor({ category, season_reason: p.seasonReason, season_decided: p.seasonDecided, future_capital: { rank_total: p.totalTeams } }),
+    means: planMeansFor({ category, season_reason: p.seasonReason, season_decided: p.seasonDecided, picks_level: p.picksLevel, future_capital: { rank_total: p.totalTeams } }),
     ranks: ranksLine(p),
     // A plan the season moved prints why the season decides it, never the ranks definition its ranks contradict (#615).
     definitionLine: p.seasonReason
       ? `${seasonSetLine(category, p.seasonReason, p.seasonDecided)}; ${ranksLine(p).replace(/^You are /, "you are ").replace(/\.$/, "")}.`
-      : `${planName(category)} means ${planDefinition(category, { totalTeams: p.totalTeams })}, and ${ranksLine(p).replace(/^You are /, "you are ").replace(/\.$/, "")}.`,
+      : `${planName(category)} means ${planDefinition(category, { totalTeams: p.totalTeams, picksLevel: p.picksLevel })}, and ${ranksLine(p).replace(/^You are /, "you are ").replace(/\.$/, "")}.`,
     lineupNote: planLineupNoteFor(category, { outOfRace: outNow }),
     job: planJobFor(category, { outOfRace: outNow, tradesClosed: clock.tradesClosed, reopenLabel: clock.reopenLabel }),
     jobLine: planJobLine(category, { outOfRace: outNow, tradesClosed: clock.tradesClosed, reopenLabel: clock.reopenLabel }),

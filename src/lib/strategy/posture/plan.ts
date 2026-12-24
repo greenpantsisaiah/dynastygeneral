@@ -70,6 +70,15 @@ const PLAN_LINEUP_NOTE: Record<PostureCategory, string> = {
   tank: "Tank does not mean losing on purpose. Keep playing your best lineup every week.",
 };
 
+/**
+ * The definition when a team is level in picks with others and its roster value alone set the plan (#1131):
+ * the ranks definition would claim a pick rank the team does not have.
+ */
+const LEVEL_DEFINITION: Partial<Record<PostureCategory, string>> = {
+  contender: "top 3 in roster value when future picks are level with other teams",
+  balanced: "outside the top 3 in roster value when future picks are level with other teams",
+};
+
 export function planName(category: PostureCategory): string {
   return PLAN_NAME[category];
 }
@@ -78,15 +87,17 @@ export function planName(category: PostureCategory): string {
  * threshold (`bottomThirdCount`): "bottom 4 of 10", so a reader at 7th of 10 sees a definition his ranks meet
  * (#816: "the bottom third" read as 8th to 10th beside "7th of 10").
  */
-export function planDefinition(category: PostureCategory, opts: { totalTeams?: number | null } = {}): string {
+export function planDefinition(category: PostureCategory, opts: { totalTeams?: number | null; picksLevel?: boolean } = {}): string {
   const n = opts.totalTeams;
+  const level = opts.picksLevel ? LEVEL_DEFINITION[category] : undefined;
+  if (level) return level;
   if (category === "tank" && n && n > 0) {
     return `bottom 3 in roster value with future picks in the bottom half, or bottom ${bottomThirdCount(n)} of ${n} in both roster value and future picks`;
   }
   return PLAN_DEFINITION[category];
 }
 /** "Tank means bottom 3 in roster value ..., or bottom 4 of 10 in both roster value and future picks." */
-export function planMeans(category: PostureCategory, opts: { totalTeams?: number | null } = {}): string {
+export function planMeans(category: PostureCategory, opts: { totalTeams?: number | null; picksLevel?: boolean } = {}): string {
   return `${planName(category)} means ${planDefinition(category, opts)}.`;
 }
 /**
@@ -96,8 +107,8 @@ export function planMeans(category: PostureCategory, opts: { totalTeams?: number
  * win the league, against an average team's 8%."). A flipped plan never
  * prints the ranks definition beside ranks that contradict it (#615).
  */
-export function planMeansFor(posture: { category: PostureCategory; season_reason?: string | null; season_decided?: boolean; future_capital?: { rank_total?: number | null } }): string {
-  return posture.season_reason ? `${seasonSetLine(posture.category, posture.season_reason, posture.season_decided)}.` : planMeans(posture.category, { totalTeams: posture.future_capital?.rank_total });
+export function planMeansFor(posture: { category: PostureCategory; season_reason?: string | null; season_decided?: boolean; picks_level?: boolean; future_capital?: { rank_total?: number | null } }): string {
+  return posture.season_reason ? `${seasonSetLine(posture.category, posture.season_reason, posture.season_decided)}.` : planMeans(posture.category, { totalTeams: posture.future_capital?.rank_total, picksLevel: posture.picks_level });
 }
 
 /**
@@ -169,6 +180,16 @@ export const ordinal = (n: number): string => {
   return `${n}${s}`;
 };
 
+/**
+ * THE pick rank in words, ties included (#1131): "8th", "tied 3rd to 8th", "level with all 12". `of` adds the
+ * league size where the caller prints one ("8th of 12"). Follow with "in picks" or "in future picks".
+ */
+export function pickRankWords(first: number, last: number | null | undefined, totalTeams: number, opts: { of?: boolean } = {}): string {
+  const end = last ?? first;
+  if (end > first && end - first + 1 >= totalTeams) return `level with all ${totalTeams}`;
+  return `${end > first ? `tied ${ordinal(first)} to ${ordinal(end)}` : ordinal(first)}${opts.of ? ` of ${totalTeams}` : ""}`;
+}
+
 // ---------------------------------------------------------------------------
 // Distance to the next plan
 // ---------------------------------------------------------------------------
@@ -180,6 +201,8 @@ export interface PlanStep {
   /** Spots up from today's rank. */
   spots: number;
   plan: PostureCategory;
+  /** The team is tied at `toRank` and reads the plan by holding it alone (#1131). */
+  breaksTie?: true;
 }
 
 export interface PlanDistance {
@@ -199,6 +222,8 @@ export interface PlanDistance {
 export function distanceToNextPlan(args: {
   valueRank: number | null;
   futureRank: number | null;
+  /** Last rank of a pick tie (sharedRank); absent when nobody is level. */
+  futureRankLast?: number | null;
   totalTeams: number;
   recentChampion?: boolean;
   /**
@@ -209,14 +234,17 @@ export function distanceToNextPlan(args: {
   category?: PostureCategory;
 }): PlanDistance {
   const { valueRank, futureRank, totalTeams, recentChampion } = args;
-  const read = (v: number | null, f: number | null) => postureFromRanks({ valueRank: v, futureRank: f, totalTeams, recentChampion }).category;
-  const current = read(valueRank, futureRank);
+  const read = (v: number | null, f: number | null, last: number | null = f) => postureFromRanks({ valueRank: v, futureRank: f, futureRankLast: last, totalTeams, recentChampion }).category;
+  const lastRank = args.futureRankLast ?? futureRank;
+  const current = read(valueRank, futureRank, lastRank);
   if (args.category && args.category !== current) return { current: args.category, value: null, picks: null };
   const climb = (axis: "value" | "picks"): PlanStep | null => {
     const from = axis === "value" ? valueRank : futureRank;
     if (from == null) return null;
+    // Out of a tie, the first climb is holding its top rank alone.
+    if (axis === "picks" && lastRank != null && lastRank > from && read(valueRank, from) !== current) return { axis, toRank: from, spots: 0, plan: read(valueRank, from), breaksTie: true };
     for (let r = from - 1; r >= 1; r--) {
-      const plan = axis === "value" ? read(r, futureRank) : read(valueRank, r);
+      const plan = axis === "value" ? read(r, futureRank, lastRank) : read(valueRank, r);
       if (plan !== current) return { axis, toRank: r, spots: from - r, plan };
     }
     return null;
@@ -227,20 +255,21 @@ export function distanceToNextPlan(args: {
 /** "6th in roster value reads Middle, 2 spots up" */
 export function distanceLine(step: PlanStep): string {
   const axis = step.axis === "value" ? "roster value" : "picks";
+  if (step.breaksTie) return `${ordinal(step.toRank)} in ${axis} outright reads ${planName(step.plan)}`;
   return `${ordinal(step.toRank)} in ${axis} reads ${planName(step.plan)}, ${countNoun(step.spots, "spot")} up`;
 }
 
 /**
  * One axis drawn as a bar (left = worst, right = best): where the team sits,
  * where the next plan starts (dashed line) and how much of the left is the
- * bottom third (the zone where both axes read Tank). Percentages of the bar.
+ * bottom third (the zone where both axes read Tank). A tie (`last`) sits at its middle. Percentages of the bar.
  */
-export function rankBar(rank: number, totalTeams: number, step: PlanStep | null): { mePct: number; tickPct: number | null; thirdPct: number } {
+export function rankBar(rank: number, totalTeams: number, step: PlanStep | null, last?: number | null): { mePct: number; tickPct: number | null; thirdPct: number } {
   const span = Math.max(1, totalTeams - 1);
   const pos = (r: number) => Math.round(((totalTeams - r) / span) * 100);
   // The bottom third is the rule's own cut (bottomThirdCount), so the first such rank is n - count + 1.
   const firstBottom = totalTeams - bottomThirdCount(totalTeams) + 1;
-  return { mePct: pos(rank), tickPct: step ? pos(step.toRank) : null, thirdPct: pos(Math.min(firstBottom, totalTeams)) };
+  return { mePct: pos((rank + (last ?? rank)) / 2), tickPct: step ? pos(step.toRank) : null, thirdPct: pos(Math.min(firstBottom, totalTeams)) };
 }
 
 // ---------------------------------------------------------------------------
@@ -299,19 +328,21 @@ export function mapPlacement(p: {
   seasonDecided?: boolean;
   valueRank: number | null;
   futureRank: number | null;
+  futureRankLast?: number | null;
   totalTeams: number;
   recentChampion?: boolean;
 }): { plan: PostureCategory; note: string | null } {
   const cellOf = (c: PostureCategory): PostureCategory => (c === "teardown" ? "rebuilder" : c);
   if (p.seasonReason && p.valueRank != null && p.futureRank != null) {
-    const ranks = postureFromRanks({ valueRank: p.valueRank, futureRank: p.futureRank, totalTeams: p.totalTeams, recentChampion: p.recentChampion }).category;
+    const ranks = postureFromRanks({ valueRank: p.valueRank, futureRank: p.futureRank, futureRankLast: p.futureRankLast, totalTeams: p.totalTeams, recentChampion: p.recentChampion }).category;
     if (cellOf(ranks) !== cellOf(p.category)) return { plan: cellOf(ranks), note: `${planName(p.category)} ${p.seasonDecided ? "for next season" : "this season"}` };
   }
   return { plan: cellOf(p.category), note: p.category === "teardown" ? planName("teardown") : null };
 }
 
 /** What a plan is read from, printed under the plan (league page card footer). */
-export function planSourceLine(seasonReason: string | null, decided?: boolean): string {
+export function planSourceLine(seasonReason: string | null, decided?: boolean, picksLevel?: boolean): string {
+  if (!seasonReason && picksLevel) return "Read from your roster value rank; your future picks are level with other teams, so they do not decide it. Recomputed weekly.";
   if (seasonReason && decided) return "This season is decided, so your future pick rank sets this plan; your roster value rank is shown for reference. Recomputed weekly.";
   return seasonReason
     ? "This season's chance to win the title sets this plan; your roster value and pick ranks are shown for reference. Recomputed weekly."

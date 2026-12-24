@@ -147,11 +147,11 @@ async function main() {
   console.log = quiet.log;
 
   const byName = (n: string) => leagues.find((l) => l.leagueName.startsWith(n));
-  // Pinned to the committed snapshot (refreshed 2026-12-12: Finders Keepers is 3rd in roster value, so it reads
-  // Win-now push off the ranks, whatever its 3-10 record). Dynasty Disasters reads Teardown: Isaiah won it in 2024 (Sleeper's
+  // Pinned to the committed snapshot (refreshed 2026-12-12: Finders Keepers is 3rd in roster value, and all 12
+  // teams there hold the same picks, so it reads Contender on value alone, whatever its 3-10 record: #1131). Dynasty Disasters reads Teardown: Isaiah won it in 2024 (Sleeper's
   // prior-season bracket, served by the replay from draft-order-history since #786) and holds top-half picks, as production
   // reads it; the replay used to return no prior league, so the title was invisible. Read from the regular-season pin (Dec 12 capture), so a weekly refresh never moves them.
-  const want: Array<[string, string]> = [["Europa", "Tank"], ["12 Man.", "Patient build"], ["Dynasty Disasters", "Teardown"], ["The Final Countdown", "Contender"], ["Finders Keepers", "Win-now push"]];
+  const want: Array<[string, string]> = [["Europa", "Tank"], ["12 Man.", "Patient build"], ["Dynasty Disasters", "Teardown"], ["The Final Countdown", "Contender"], ["Finders Keepers", "Contender"]];
   for (const [name, plan] of want) {
     const l = byName(name);
     check(`${name} reads ${plan}`, !!l?.plan && planName(l.plan.category) === plan, l?.plan ? planName(l.plan.category) : "no plan");
@@ -171,7 +171,7 @@ async function main() {
   check("every one-season league gets a season plan, never 'no plan to track'", !/no plan to track/.test(brief.text) && oneSeason.every((l) => brief.text.includes(`${l.leagueName} (${l.kind === "best_ball" ? "best ball" : "redraft"}): `)));
   check("every plan section link lands on the named league's plan", leagues.filter((l) => l.plan && l.plan.category !== "balanced").every((l) => brief.html.includes(`/leagues/${l.leagueId}?username=izzydabomb&amp;src=email_brief#plan`)));
   check("every map and card cell with a background carries bgcolor", (sec.match(/<td[^>]*background-color/g) ?? []).every((t) => /bgcolor=/.test(t)) || !(sec.match(/<td[^>]*background-color/g) ?? []).length);
-  check("the brief template version moved", (await import("../src/lib/email/weekly-brief")).WEEKLY_BRIEF_TEMPLATE_VERSION === "2026-12-18.desk-founder-reply");
+  check("the brief template version moved", (await import("../src/lib/email/weekly-brief")).WEEKLY_BRIEF_TEMPLATE_VERSION === "2026-12-24.desk-level-picks");
   check("the brief passes its content lint", brief.lint.length === 0, brief.lint.join(" | "));
   check("no posture percent reaches the brief", !/confidence/i.test(sec));
 
@@ -316,7 +316,7 @@ async function main() {
   });
   Object.assign(console, quiet);
   const outLeagues = wk15.leagues.filter((l) => l.plan && (l.playoff?.status.kind === "eliminated" || l.playoff?.status.kind === "consolation"));
-  check("week 15: Finders Keepers is a win plan out of the title race", outLeagues.some((l) => l.leagueName.startsWith("Finders Keepers") && l.plan!.category === "win_now" && l.playoff!.status.kind === "eliminated"), outLeagues.map((l) => `${l.leagueName}:${l.playoff!.status.kind}`).join(", "));
+  check("week 15: Finders Keepers is a win plan out of the title race", outLeagues.some((l) => l.leagueName.startsWith("Finders Keepers") && l.plan!.category === "contender" && l.playoff!.status.kind === "eliminated"), outLeagues.map((l) => `${l.leagueName}:${l.playoff!.status.kind}`).join(", "));
   for (const l of outLeagues) {
     for (const named of [true, false]) {
       const c = planCardFor(l, l.plan!, ns.season_start_date ?? null, null, named, { now: sendDec15 });

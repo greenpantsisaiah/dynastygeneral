@@ -1916,6 +1916,7 @@ export async function buildCoachPrompt(args: CoachPromptArgs): Promise<CoachProm
       const dist = distanceToNextPlan({
         valueRank,
         futureRank: coachPosture.future_capital.league_rank,
+        futureRankLast: coachPosture.future_capital.league_rank_last,
         totalTeams: snapshot.total_teams,
         recentChampion: hasRecentTitle(coachChampionHistory, snapshot.season),
         category: coachPosture.category,

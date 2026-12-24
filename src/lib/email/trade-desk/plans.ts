@@ -10,7 +10,7 @@ import { playoffPath } from "@/lib/strategy/verdict/playoff-path";
 import { hasStarted, type GameClock } from "@/lib/decisions/game-clock";
 import { BUILD_DOTS } from "@/lib/strategy/build/geometry";
 import { buildPlanCard, otherPlansRead, planLine, ranksLine, type OtherPlansRead, type PlanCard, type PlanClock } from "@/lib/strategy/posture/plan-card";
-import { PLAN_NAME, PLAN_ORDER, isBuildPlan, mapPlacement, ordinal, planMap, planName, type PlanMapCell } from "@/lib/strategy/posture/plan";
+import { PLAN_NAME, PLAN_ORDER, isBuildPlan, mapPlacement, ordinal, pickRankWords, planMap, planName, type PlanMapCell } from "@/lib/strategy/posture/plan";
 import type { PlanRead } from "@/lib/strategy/posture/plan-read";
 import { tradeReopens } from "@/lib/strategy/verdict/trade-window";
 import { nextBriefDayLabel, nextBriefSend } from "@/lib/email/brief-schedule";
@@ -190,7 +190,7 @@ export function buildPlansSection(args: {
     const card = planCardFor(l, plan, args.seasonStartDate, tradeCard ? { player: tradeCard.lead.player.name, buyer: tradeCard.buyer.label } : null, true, { now: args.now, claim });
     if (plan.category === "balanced") {
       // A Middle row still ends in the move or hold the page prints (design-qa #438, AI1).
-      middles.push({ leagueId: l.leagueId, leagueName: l.leagueName, kind: l.kind, line: `${plan.name}: ${plan.valueRank != null ? ordinal(plan.valueRank) : "unranked"} of ${plan.totalTeams} in roster value, ${plan.futureRank != null ? ordinal(plan.futureRank) : "unranked"} in picks. ${card.move.text}`, slots: card.pickSlots });
+      middles.push({ leagueId: l.leagueId, leagueName: l.leagueName, kind: l.kind, line: `${plan.name}: ${plan.valueRank != null ? ordinal(plan.valueRank) : "unranked"} of ${plan.totalTeams} in roster value, ${plan.futureRank != null ? pickRankWords(plan.futureRank, plan.futureRankLast, plan.totalTeams) : "unranked"} in picks. ${card.move.text}`, slots: card.pickSlots });
       continue;
     }
     entries.push({ leagueId: l.leagueId, leagueName: l.leagueName, kind: l.kind, dot: dotOf.get(l.leagueId)!, plan, card });

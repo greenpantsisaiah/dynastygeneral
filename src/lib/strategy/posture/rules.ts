@@ -38,11 +38,62 @@ export function bottomThirdCount(totalTeams: number): number {
   return totalTeams - Math.floor((2 * totalTeams) / 3);
 }
 
+/**
+ * A team's place among `totals`, ties included: the first and last rank its total shares (1 = highest).
+ * THE pick rank (#1131): sorting and taking the position gave teams with equal picks different ranks, in the
+ * order Sleeper lists rosters. Totals are sums of decimals, so equal means within a millionth.
+ */
+export function sharedRank(totals: readonly number[], mine: number): { first: number; last: number } {
+  const EPS = 1e-6;
+  const above = totals.filter((t) => t > mine + EPS).length;
+  const level = totals.filter((t) => Math.abs(t - mine) <= EPS).length;
+  return { first: above + 1, last: above + Math.max(1, level) };
+}
+
+/** Which half of the league a (possibly shared) pick rank sits in; "level" when the tie spans the line. */
+export function pickHalf(first: number | null, last: number | null | undefined, totalTeams: number): "top" | "bottom" | "level" | "unknown" {
+  if (first == null || totalTeams <= 0) return "unknown";
+  const cut = Math.ceil(totalTeams / 2);
+  if ((last ?? first) <= cut) return "top";
+  return first > cut ? "bottom" : "level";
+}
+
 export interface PostureFromRanks {
   category: PostureCategory;
   confidence: number;
   /** Why the category, not the ranks themselves (the headline states the ranks). */
   signal: string;
+  /** The team is level in picks with others and the order inside that tie would change the plan, so roster value alone set it (#1131). */
+  picksLevel?: true;
+}
+
+/**
+ * The rule with a shared pick rank (#1131). `futureRankLast` is the last rank of the tie (absent or equal to
+ * `futureRank` when nobody is level). When every rank in the tie reads the same plan, that plan stands. When
+ * they differ, picks do not decide: top 3 in roster value reads Contender (no surplus of picks to spend), the
+ * rest reads Middle. Only a top-3 or bottom-half team can get here; the top half outside the top 3 is Middle
+ * on any pick rank.
+ */
+export function postureFromRanks(args: RankArgs & { futureRankLast?: number | null }): PostureFromRanks {
+  const { futureRank, valueRank, totalTeams } = args;
+  const last = args.futureRankLast ?? futureRank;
+  const read = postureAtRank(args);
+  if (futureRank == null || last == null || last <= futureRank) return read;
+  for (let r = futureRank + 1; r <= last; r++) {
+    if (postureAtRank({ ...args, futureRank: r }).category === read.category) continue;
+    return classifyTier(valueRank, totalTeams) === "top_3"
+      ? { category: "contender", confidence: 0.7, signal: "Top 3 in roster value, with future picks level with other teams: built to win now, with no extra picks to spend.", picksLevel: true }
+      : { category: "balanced", confidence: 0.5, signal: "Bottom half in roster value, with future picks level with other teams: the picks do not set a direction.", picksLevel: true };
+  }
+  return read;
+}
+
+interface RankArgs {
+  valueRank: number | null;
+  futureRank: number | null;
+  totalTeams: number;
+  recentChampion?: boolean;
+  lastTitleSeason?: string | null;
 }
 
 /**
@@ -51,13 +102,7 @@ export interface PostureFromRanks {
  * very rule the classifier applies. Thresholds: top 3 = rank <= 3; top half =
  * rank <= ceil(n/2); bottom 3 = rank > n - 3; bottom third = rank > 2n/3.
  */
-export function postureFromRanks(args: {
-  valueRank: number | null;
-  futureRank: number | null;
-  totalTeams: number;
-  recentChampion?: boolean;
-  lastTitleSeason?: string | null;
-}): PostureFromRanks {
+function postureAtRank(args: RankArgs): PostureFromRanks {
   const { valueRank: myCurrentValueRank, futureRank: myFutureRank, totalTeams, recentChampion } = args;
   const currentTier = classifyTier(myCurrentValueRank, totalTeams);
   const futureTier = classifyTier(myFutureRank, totalTeams);

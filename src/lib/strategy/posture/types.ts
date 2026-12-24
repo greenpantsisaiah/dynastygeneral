@@ -45,9 +45,13 @@ export type FutureCapitalSummary = {
   /**
    * The user's league rank for total future capital. 1 = the most
    * future-pick capital in the league. Null when we can't compute it
-   * (e.g., other rosters' picks not enumerable).
+   * (e.g., other rosters' picks not enumerable). When teams are level this
+   * is the first rank of the tie: print it through pickRankWords (plan.ts).
    */
   league_rank: number | null;
+  /** Last rank of the tie, and the rank in words ("level with all 12", "tied 3rd to 8th"). Only set when teams are level (#1131). */
+  league_rank_last?: number;
+  league_rank_words?: string;
   /** Total rosters compared (denominator for league_rank). */
   rank_total: number;
   /**
@@ -96,6 +100,8 @@ export type RosterPosture = {
    * ranks contradict (#615). Null when the plan is the ranks read.
    */
   season_reason: string | null;
+  /** The team is level in picks with others and roster value alone set the plan (postureFromRanks, #1131). Never set beside season_reason. */
+  picks_level?: true;
   /** True when season_reason is a decided season (out of the race), not a title race (#258): surfaces print the plan name then "this season is decided ...", never "this season: out of". */
   season_decided?: boolean;
   /**

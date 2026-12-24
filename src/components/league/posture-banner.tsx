@@ -13,7 +13,7 @@
  */
 
 import type { RosterPosture } from "@/lib/strategy/posture/types";
-import { planMeansFor, planName } from "@/lib/strategy/posture/plan";
+import { pickRankWords, planMeansFor, planName } from "@/lib/strategy/posture/plan";
 
 const POSTURE_TONE: Record<
   RosterPosture["category"],
@@ -146,8 +146,9 @@ export function PostureBanner({
           >
             future capital ·{" "}
             <span className="text-foreground">
-              {posture.future_capital.league_rank} of{" "}
-              {posture.future_capital.rank_total}
+              {posture.future_capital.league_rank_last
+                ? pickRankWords(posture.future_capital.league_rank, posture.future_capital.league_rank_last, posture.future_capital.rank_total, { of: true })
+                : `${posture.future_capital.league_rank} of ${posture.future_capital.rank_total}`}
             </span>
             {posture.future_capital.total_first_rounders > 0 && (
               <>

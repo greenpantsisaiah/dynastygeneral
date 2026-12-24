@@ -42,6 +42,10 @@ export interface PlanRead {
   outOfRace?: "playoff" | "title" | null;
   valueRank: number | null;
   futureRank: number | null;
+  /** Last rank of a pick tie (posture future_capital.league_rank_last, #1131); absent when nobody is level. Print through pickRankWords. */
+  futureRankLast?: number | null;
+  /** Level in picks with others, so roster value alone set the plan (posture picks_level). */
+  picksLevel?: boolean;
   totalTeams: number;
   /** The year the title window opens (the classifier's contender window), null for a team with none in view. */
   windowYear: number | null;
@@ -267,12 +271,14 @@ export function buildPlanRead(args: {
   return {
     category: posture.category,
     name: planName(posture.category),
-    definition: planDefinition(posture.category, { totalTeams: snap.total_teams }),
+    definition: planDefinition(posture.category, { totalTeams: snap.total_teams, picksLevel: posture.picks_level }),
     seasonReason: posture.season_reason ?? null,
     seasonDecided: !!posture.season_decided,
     outOfRace: posture.out_of_race ?? null,
     valueRank: args.valueRank,
     futureRank,
+    futureRankLast: posture.future_capital.league_rank_last ?? futureRank,
+    picksLevel: !!posture.picks_level,
     totalTeams: snap.total_teams,
     windowYear: posture.category === "rebuilder" || posture.category === "teardown" ? posture.contender_window.peak_year : null,
     record: { wins: mine.wins, losses: mine.losses, ties: mine.ties },
@@ -291,7 +297,7 @@ export function buildPlanRead(args: {
     strongest: args.rooms?.strongest ?? null,
     weakest: args.rooms?.weakest ?? null,
     title,
-    distance: distanceToNextPlan({ valueRank: args.valueRank, futureRank, totalTeams: snap.total_teams, recentChampion, category: args.posture.category }),
+    distance: distanceToNextPlan({ valueRank: args.valueRank, futureRank, futureRankLast: posture.future_capital.league_rank_last, totalTeams: snap.total_teams, recentChampion, category: args.posture.category }),
     recentChampion,
   };
 }

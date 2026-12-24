@@ -222,7 +222,7 @@ async function main() {
   check("a season-set plan's footer does not say it was read from ranks", !/^Read from your roster value rank/.test(planSourceLine("25% to win the league")) && /chance to win the title/.test(planSourceLine("25% to win the league")));
   check("an unmoved plan's footer still says ranks", /^Read from your roster value rank/.test(planSourceLine(null)));
   const { readFileSync } = await import("node:fs");
-  check("the league page plan card prints planSourceLine", /planSourceLine\(plan\.seasonReason(, plan\.seasonDecided)?\)/.test(readFileSync("src/components/league/plan-card.tsx", "utf8")));
+  check("the league page plan card prints planSourceLine", /planSourceLine\(plan\.seasonReason(, plan\.seasonDecided)?(, plan\.picksLevel)?\)/.test(readFileSync("src/components/league/plan-card.tsx", "utf8")));
 
   console.log(`\n${passed} passed · ${failed} failed`);
   if (failed) process.exit(1);

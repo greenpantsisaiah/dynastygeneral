@@ -12,23 +12,24 @@ import type { OtherPlansRead, PlanCard as PlanCardData } from "@/lib/strategy/po
 import { planLine } from "@/lib/strategy/posture/plan-card";
 import { bottomThirdCount } from "@/lib/strategy/posture/rules";
 import type { PlanRead } from "@/lib/strategy/posture/plan-read";
-import { PLAN_ORDER, distanceLine, ordinal, planMeans, planSourceLine, rankBar, type PlanStep } from "@/lib/strategy/posture/plan";
+import { PLAN_ORDER, distanceLine, ordinal, pickRankWords, planMeans, planSourceLine, rankBar, type PlanStep } from "@/lib/strategy/posture/plan";
 import { PlanFeedback } from "./plan-feedback";
 
 const ACCENT = "#a78bfa";
 
-function Bar({ label, rank, total, step }: { label: string; rank: number | null; total: number; step: PlanStep | null }) {
+function Bar({ label, rank, last, total, step }: { label: string; rank: number | null; last?: number | null; total: number; step: PlanStep | null }) {
   if (rank == null) return null;
-  const b = rankBar(rank, total, step);
+  const b = rankBar(rank, total, step, last);
+  const place = pickRankWords(rank, last, total, { of: true });
   return (
     <div className="mt-3">
       <div className="flex justify-between text-[13px]">
         <span className="text-muted">{label}</span>
         <b>
-          {ordinal(rank)} of {total}
+          {place}
         </b>
       </div>
-      <div className="relative mt-2 h-2.5 rounded-full bg-surface-2" role="img" aria-label={`${label}: ${ordinal(rank)} of ${total}`}>
+      <div className="relative mt-2 h-2.5 rounded-full bg-surface-2" role="img" aria-label={`${label}: ${place}`}>
         <div className="absolute inset-y-0 left-0 rounded-l-full" style={{ width: `${b.thirdPct}%`, backgroundColor: "#2b1f45" }} />
         {b.tickPct != null && <div className="absolute -inset-y-1 border-l-2 border-dashed border-foreground" style={{ left: `${b.tickPct}%` }} />}
         <div className="absolute -top-[3px] h-4 w-4 -translate-x-1/2 rounded-full" style={{ left: `${b.mePct}%`, backgroundColor: ACCENT }} />
@@ -67,7 +68,7 @@ export function PlanCardView({
   const facts: Array<[string, string]> = [];
   facts.push([
     "Future 1sts",
-    `${plan.firsts}${plan.firstsThrough ? ` through ${plan.firstsThrough}` : ""}${plan.mostFirsts ? ", the most in the league" : plan.futureRank != null ? `, ${ordinal(plan.futureRank)} of ${plan.totalTeams} in future picks` : ""}`,
+    `${plan.firsts}${plan.firstsThrough ? ` through ${plan.firstsThrough}` : ""}${plan.mostFirsts ? ", the most in the league" : plan.futureRank != null ? `, ${pickRankWords(plan.futureRank, plan.futureRankLast, plan.totalTeams, { of: true })} in future picks` : ""}`,
   ]);
   if (plan.ownNextFirst) facts.push([`Your ${plan.ownNextFirst.season} 1st`, plan.ownNextFirst.holder ? `held by ${plan.ownNextFirst.holder}` : "yours"]);
   if (plan.keep.length) facts.push(["Keep (the window)", plan.keep.map((p) => `${p.name}${p.age != null ? ` (${p.age})` : ""}`).join(", ")]);
@@ -94,7 +95,7 @@ export function PlanCardView({
           </>
         ) : (
           <>
-            <b style={{ color: ACCENT }}>{planMeans(plan.category, { totalTeams: plan.totalTeams }).split(" means ")[0]}</b> means {planMeans(plan.category, { totalTeams: plan.totalTeams }).split(" means ")[1]}
+            <b style={{ color: ACCENT }}>{planMeans(plan.category, { totalTeams: plan.totalTeams, picksLevel: plan.picksLevel }).split(" means ")[0]}</b> means {planMeans(plan.category, { totalTeams: plan.totalTeams, picksLevel: plan.picksLevel }).split(" means ")[1]}
           </>
         )}{" "}
         {card.ranks} {card.jobLine}
@@ -121,7 +122,7 @@ export function PlanCardView({
       <details className="mt-4 border-t border-border-soft pt-3" open={false}>
         <summary className="cursor-pointer text-sm font-semibold">How you&apos;ll move up</summary>
         <Bar label="Roster value" rank={plan.valueRank} total={plan.totalTeams} step={plan.distance.value} />
-        <Bar label="Future picks" rank={plan.futureRank} total={plan.totalTeams} step={plan.distance.picks} />
+        <Bar label="Future picks" rank={plan.futureRank} last={plan.futureRankLast} total={plan.totalTeams} step={plan.distance.picks} />
         <div className="mt-2 text-xs text-muted-2">Shaded: bottom {bottomThirdCount(plan.totalTeams)} of {plan.totalTeams}, the zone where both axes read Tank.</div>
         <dl className="mt-3 text-sm">
           {facts.map(([k, v]) => (
@@ -140,7 +141,7 @@ export function PlanCardView({
             <div key={c} className={`border-t border-border-soft py-1.5 ${c === plan.category ? "bg-surface-2 pl-1.5" : ""}`}>
               <b style={{ color: ACCENT }}>{planLine(c, { totalTeams: plan.totalTeams }).split(":")[0]}</b>
               {/* A plan the season set contradicts its row's rank definition, so the row says why it is yours (design-qa on #776). */}
-              {c === plan.category ? (plan.seasonReason ? (plan.seasonDecided ? " (you, season decided)" : " (you, set by this season)") : " (you)") : ""}
+              {c === plan.category ? (plan.seasonReason ? (plan.seasonDecided ? " (you, season decided)" : " (you, set by this season)") : plan.picksLevel ? " (you, level in picks)" : " (you)") : ""}
               {planLine(c, { totalTeams: plan.totalTeams }).slice(planLine(c, { totalTeams: plan.totalTeams }).indexOf(":"))}
             </div>
           ))}
@@ -148,7 +149,7 @@ export function PlanCardView({
       </details>
 
       <p className="mt-3 text-xs text-muted-2">
-        {planSourceLine(plan.seasonReason, plan.seasonDecided)}
+        {planSourceLine(plan.seasonReason, plan.seasonDecided, plan.picksLevel)}
         {middle ? " Middle has no verdict: there is no plan to be on or off." : ""}
         {otherPlans ? ` ${otherPlans.line}` : ""}
       </p>

@@ -89,6 +89,8 @@ export interface WelcomeRead {
   record: string | null;
   valueRank: number;
   futureRank: number;
+  /** Last rank of a pick tie (PlanRead.futureRankLast, #1131). */
+  futureRankLast: number;
   rooms: Array<{ pos: string; rank: number; of: number; level: RoomLevel }> | null;
   /** Signed query for /api/img/build-map with this league only; null without a signing key or builds. */
   mapQuery: string | null;
@@ -185,13 +187,15 @@ export function readHeadline(a: {
   plan: PostureCategory;
   valueRank: number;
   futureRank: number;
+  /** Last rank of a pick tie: a shared 1st is not "most in the league". */
+  futureRankLast?: number;
   teams: number;
   strongest: { position: string; rank: number } | null;
   weakest: { position: string; rank: number; total: number } | null;
   windowYear: number | null;
 }): string {
   const extreme =
-    a.futureRank === 1
+    a.futureRank === 1 && (a.futureRankLast ?? 1) === 1
       ? "Most future picks in the league"
       : a.valueRank === 1
         ? "The most valuable roster in the league"
@@ -301,7 +305,7 @@ export function readJob(l: DeskLeague, scout: LeagueScout | null): string {
   if (plan.category === "balanced" && own && own.slot.lo === 1 && own.slot.hi === 1) return "Holding the 1.01";
   if (SELLING.includes(plan.category)) return sells.length ? `Sell ${sells[0].name}${sells.length > 1 ? " first" : ""}` : "Hold the young core";
   if (plan.category === "rebuilder") {
-    const build = plan.futureRank === 1 ? "Most picks in the league" : plan.windowYear ? `Build for ${plan.windowYear}` : "Build for later";
+    const build = plan.futureRank === 1 && (plan.futureRankLast ?? 1) === 1 ? "Most picks in the league" : plan.windowYear ? `Build for ${plan.windowYear}` : "Build for later";
     return sells.length ? `${build}, sell ${sells[0].name}` : build;
   }
   if (plan.category === "balanced") return "Pick a direction";
@@ -349,6 +353,7 @@ export function buildWelcomeReads(leagues: DeskLeague[], scouts: Map<string, Lea
     if (plan.valueRank == null || plan.futureRank == null) continue;
     const valueRank = plan.valueRank;
     const futureRank = plan.futureRank;
+    const futureRankLast = plan.futureRankLast ?? futureRank;
     const dot = BUILD_DOTS[i++ % BUILD_DOTS.length];
     const scout = scouts.get(l.leagueId) ?? null;
     const me = (l.builds ?? []).find((b) => b.isMe) ?? null;
@@ -377,6 +382,7 @@ export function buildWelcomeReads(leagues: DeskLeague[], scouts: Map<string, Lea
       record: rec,
       valueRank,
       futureRank,
+      futureRankLast,
       rooms,
       mapQuery: payload ? (key === undefined ? signedMapQuery(payload) : signedMapQuery(payload, key)) : null,
       mapAlt: me ? `${l.leagueName}: your team among the ${teams} teams by age and star share. ${me.nameLine}.` : "",
@@ -384,7 +390,7 @@ export function buildWelcomeReads(leagues: DeskLeague[], scouts: Map<string, Lea
       research,
       firsts: firstsStrip(l, teams),
       move: readMove(l, scout),
-      headline: readHeadline({ plan: plan.category, valueRank, futureRank, teams, strongest: plan.strongest, weakest: plan.weakest, windowYear: plan.windowYear }),
+      headline: readHeadline({ plan: plan.category, valueRank, futureRank, futureRankLast, teams, strongest: plan.strongest, weakest: plan.weakest, windowYear: plan.windowYear }),
       job: readJob(l, scout),
       weekNote: readWeekNote(l),
     });
