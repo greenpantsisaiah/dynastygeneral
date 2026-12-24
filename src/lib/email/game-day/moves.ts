@@ -406,7 +406,7 @@ export function renderMovesText(a: MovesArgs): string {
   out.push("", `2. WAIVERS: ${s.waiverSummary}`);
   for (const c of s.claims) {
     const r = claimRow(c, a.panel.leagues);
-    out.push(`  ${tidy(c.leagueName.trim())}: ${r.title}. ${r.why}`);
+    out.push(`  ${tidy(c.leagueName.trim())}: ${endSentence(r.title)} ${r.why}`);
   }
   out.push(`  ${s.claims.length ? WAIVER_NOTE : `${NO_CLAIM_NOTE} ${WAIVER_NOTE}`}`);
   out.push("", `3. TRADES: ${s.tradeSummary}`);

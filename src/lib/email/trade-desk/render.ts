@@ -1027,7 +1027,7 @@ const holdAdds = (h: ClaimHold) => {
 export const holdAsk = (h: ClaimHold, opts: AskFrom = {}) =>
   h.changedFrom
     ? `The brief said ${h.changedFrom} in ${h.leagueName.trim()}; now the engine says no claim. Should I still make that move?`
-    : `${opts.from === "app" ? "No claim" : "The brief says no claim"} in ${h.keep ? `${beforeMark(h.leagueName)}, keep ${h.keep.name}` : h.leagueName.trim()}. Is ${holdAdds(h)} worth a spot?`;
+    : `${endSentence(`${opts.from === "app" ? "No claim" : "The brief says no claim"} in ${h.keep ? `${beforeMark(h.leagueName)}, keep ${h.keep.name}` : h.leagueName.trim()}`)} Is ${holdAdds(h)} worth a spot?`;
 export function holdCoachHref(appUrl: string, m: TradeDeskModel, h: ClaimHold): string {
   const base = leagueHref(appUrl, m, h.leagueId, "/coach");
   return `${base}${base.includes("?") ? "&" : "?"}ask=${encodeURIComponent(holdAsk(h))}`;

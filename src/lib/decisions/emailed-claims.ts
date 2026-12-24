@@ -251,22 +251,24 @@ export function lockedClaimHolds(claims: readonly WaiverClaim[], nextBriefLabel:
 }
 
 /**
- * A claim never cuts a player the lineup card beside it starts (#1036). The claim picks its drop from who will
- * not score; the lineup card can still need that player when a better bench option has kicked off (Finders
- * Keepers, Christmas Day 2026: "Start Chris Rodriguez Jr." above "drop Chris Rodriguez Jr."). Such a claim is
- * withdrawn, with one line that says why, never silence (OR35). `starts` is the lineup's `benchStarts`, so an
- * upgrade that cuts the starter it replaces is untouched.
+ * A claim never cuts a player this week's lineup plays (#1036). The claim picks its drop from who will not
+ * score; the lineup can still need him once a better bench option has kicked off (Finders Keepers, Christmas
+ * Day 2026: "Start Chris Rodriguez Jr." above "drop Chris Rodriguez Jr."), and still needs him after the
+ * manager makes that start. Such a claim is withdrawn, with one line that says why, never silence (OR35).
+ * The one exception: an add that starts this week may cut the set starter at his position, whose spot he takes.
  */
-export function claimsBesideStarts(
+export function claimsAroundLineup(
   claims: readonly WaiverClaim[],
-  starts: Readonly<Record<string, readonly string[]>>,
+  keeps: Readonly<Record<string, { starts: readonly string[]; set: readonly string[] }>>,
   emailedAddIds: ReadonlySet<string> = new Set(),
 ): { kept: WaiverClaim[]; holds: ClaimHold[] } {
   const kept: WaiverClaim[] = [];
   const holds: ClaimHold[] = [];
   for (const c of claims) {
-    const on = new Set(starts[c.leagueId] ?? []);
-    const cut = [c.drop, ...(c.extraDrops ?? [])].find((d) => !!d && on.has(d.id));
+    const k = keeps[c.leagueId];
+    const needed = (d: { id: string; position?: string | null }) =>
+      !!k && (k.starts.includes(d.id) || (k.set.includes(d.id) && !(c.startsThisWeek && (d.position == null || d.position === c.position))));
+    const cut = [c.drop, ...(c.extraDrops ?? [])].find((d) => !!d && needed(d));
     if (!cut) {
       kept.push(c);
       continue;
