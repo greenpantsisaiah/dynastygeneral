@@ -17,6 +17,7 @@
  * Moneyballer swap, and a bench player is used at most once).
  */
 
+import { practiceKey, type MissedPractice } from "@/lib/players/practice-report";
 import { readAutoSubPolicy } from "@/lib/sleeper/auto-sub";
 import { nextBriefDayLabel } from "@/lib/email/brief-schedule";
 import { playerPosition, type Position } from "@/lib/strategy/archetypes/schema";
@@ -101,6 +102,17 @@ const GAME_TIME = new Set(["Questionable", "Doubtful"]);
  * points are counted at the chance he plays.
  */
 export const PLAY_RATE: Record<string, number> = { Questionable: 0.707, Doubtful: 0.069 };
+/**
+ * The same share for a Questionable player whose latest practice report says he did not practice:
+ * 43.7% (279 of 639 QB/RB/WR/TE player-weeks, 2017 to 2026 week 16, 38% to 56% in every season;
+ * scripts/backtest-play-rate.ts, nflverse injury reports joined to snap counts). Limited 66.6%, full 78.0%.
+ */
+export const PLAY_RATE_MISSED_PRACTICE = 0.437;
+/** THE chance a tagged player plays this week (1 with no tag). Every start/sit that counts a tag reads it here. */
+export function playRateOf(p: { injury: string | null; missedPractice?: boolean }): number {
+  if (p.injury === "Questionable" && p.missedPractice) return PLAY_RATE_MISSED_PRACTICE;
+  return PLAY_RATE[p.injury ?? ""] ?? 1;
+}
 
 /** Which player positions a starting slot takes. */
 export const SLOT_ELIGIBLE: Record<string, Position[]> = {
@@ -128,6 +140,8 @@ export interface LineupPlayer {
   pos: Position | null;
   team: string | null;
   injury: string | null;
+  /** He sat out his latest practice this week with an injury (fetchMissedPractice, #1130). Absent when he practiced or it is not known. */
+  missedPractice?: boolean;
   /**
    * Why he cannot play this week beyond injury_status: Sleeper status
    * "Inactive" (practice squad, reserve lists, retired) or no NFL team
@@ -272,7 +286,7 @@ export interface StrategistFix {
   /**
    * Game-time only, the fallback kicks off before the starter's inactives:
    * the call is made now, before the news, on expectedPts (else the shrunk
-   * rate) on both sides, the starter's counted at PLAY_RATE. `start` is
+   * rate) on both sides, the starter's counted at playRateOf. `start` is
    * startFallback. Design-qa on #468: the fallback used to compare season
    * rates while the bench was ranked on projections.
    */
@@ -380,7 +394,7 @@ export interface CloseCall {
   /** expectedPts for each side; the bench number is "if he plays" when playRate < 1. */
   benchExp: number;
   starterExp: number;
-  /** PLAY_RATE for the bench player's tag (1 when he has none). */
+  /** playRateOf the bench player (1 when he has no tag). */
   playRate: number;
   /** The bench player's points counted at playRate: the number the engine compared. */
   benchCounted: number;
@@ -621,7 +635,7 @@ export function swapEdge(
  * the bench player is healthy or only Questionable, his expected points and
  * Sleeper's projection both beat the starter's, and the swap still did not clear: the gap is under
  * SWAP_GAP_PTS, or it clears only if a Questionable player plays (his points
- * counted at PLAY_RATE fall short). One call per starter and per bench
+ * counted at playRateOf fall short). One call per starter and per bench
  * player, the largest edge first, at most MAX_CLOSE_CALLS.
  */
 export function closeCallsFor(args: {
@@ -639,7 +653,7 @@ export function closeCallsFor(args: {
       const e = swapEdge(s.p, b);
       // Ahead on both numbers: our expected points and Sleeper's own projection.
       if (!e || e.basis !== "projection" || e.bench <= e.starter || (b.proj ?? 0) <= (s.p.proj ?? 0)) continue;
-      const playRate = PLAY_RATE[b.injury ?? ""] ?? 1;
+      const playRate = playRateOf(b);
       const counted = e.bench * playRate;
       if (counted - e.starter >= SWAP_GAP_PTS) continue; // a real move: the swap path names it
       const scale = s.p.pos === "QB" || b.pos === "QB" ? PROBIT_SCALE.QB : PROBIT_SCALE.FLEX;
@@ -667,15 +681,15 @@ export function closeCallsFor(args: {
  * A game-time call made before the news (the fallback kicks off before the
  * starter's inactives). One measure on both sides, the one bestFor ranks the
  * bench on: expectedPts, else the shrunk rate (role-adjusted when a lead back
- * is back). The starter's points count at PLAY_RATE for his tag. Start the
+ * is back). The starter's points count at playRateOf him. Start the
  * fallback when it is worth more. With no read on either side, Doubtful
  * still starts the fallback and Questionable keeps the starter.
  */
 export function earlyCallFor(
-  starter: { injury: string | null; ppg: PpgRead | null; proj?: number | null; idleBackup?: string | null },
+  starter: { injury: string | null; missedPractice?: boolean; ppg: PpgRead | null; proj?: number | null; idleBackup?: string | null },
   fallback: { ppg: PpgRead | null; proj?: number | null; idleBackup?: string | null },
 ): NonNullable<StrategistFix["earlyCall"]> {
-  const playRate = PLAY_RATE[starter.injury ?? ""] ?? 1;
+  const playRate = playRateOf(starter);
   const es = expectedPts(starter), ef = expectedPts(fallback);
   const s = es ?? starter.ppg?.shrunk ?? null, f = ef ?? fallback.ppg?.shrunk ?? null;
   const basis = es != null || ef != null ? "projection" : "rate";
@@ -952,6 +966,8 @@ export function buildLeagueLineup(args: {
   statsByWeek?: Map<number, Map<string, number>>;
   /** Sleeper's projections for this week, scored for this league (fetchWeekProjections). Absent or empty: season rate only. */
   projections?: Map<string, number>;
+  /** Who sat out his latest practice this week (fetchMissedPractice). Absent or null: a Questionable tag counts at its average. */
+  missedPractice?: MissedPractice | null;
   /** The last brief's claim adds in this league (ids): a hole one of them fits names him first. */
   claimAdds?: string[];
   /** The scoring value seam (`pricedPool.playerValuesById`): the drop gate on a full roster (#837). Absent: a full roster names no free agent. */
@@ -1044,6 +1060,7 @@ export function buildLeagueLineup(args: {
     return {
       id, name, pos, team: team ?? null,
       injury: played ? null : (r.injury_status as string | null | undefined) || null,
+      ...(pos && team && args.missedPractice?.has(practiceKey(name, pos, team)) ? { missedPractice: true } : {}),
       offRoster,
       kickoff, bye,
       locked,

@@ -14,6 +14,10 @@ import type { RealLeagueSnapshot } from "../../evals/fixtures/real-leagues/load"
 /** The committed nflverse schedule (games.csv), served for the NFL schedule fetch (byes, kickoffs). */
 const GAMES_CSV = join(__dirname, "../../evals/fixtures/real-leagues/nflverse-games-2026.csv");
 
+/** The nflverse injuries file's header row, as published for 2026. */
+export const PRACTICE_REPORT_HEADER =
+  "season,season_type,game_type,team,week,gsis_id,position,full_name,first_name,last_name,report_primary_injury,report_secondary_injury,report_status,practice_primary_injury,practice_secondary_injury,practice_status";
+
 function json(body: unknown): Response {
   return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
 }
@@ -184,6 +188,10 @@ export function installSnapshotFetch(snap: RealLeagueSnapshot, opts: { sleeperWe
     }
     if (url.hostname === "raw.githubusercontent.com" && url.pathname.endsWith("/nflverse/nfldata/master/data/games.csv") && existsSync(GAMES_CSV)) {
       return new Response(readFileSync(GAMES_CSV, "utf8"), { status: 200, headers: { "content-type": "text/csv" } });
+    }
+    // The nightly practice report (practice-report.ts): not captured, so nobody has a row unless a scenario sets one (#1130).
+    if (url.href.startsWith("https://github.com/nflverse/nflverse-data/releases/download/injuries/")) {
+      return new Response(snap.practice_report_csv ?? PRACTICE_REPORT_HEADER, { status: 200, headers: { "content-type": "text/csv" } });
     }
     if (url.hostname === "api.fantasycalc.com") {
       // Dynasty sets are keyed "numQbs:ppr"; this-season sets "redraft:numQbs:ppr" (valueSetKey, #965).
