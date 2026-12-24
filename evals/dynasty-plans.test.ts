@@ -358,6 +358,15 @@ async function main() {
   check("week 15 brief: Finders Keepers' plan says it is out of the title race, as its week line does", /Built to win, but out of the title race in Finders Keepers/.test(brief15.text) && /Finders Keepers[^\n]*Out of the playoffs/.test(brief15.text));
   const fcIn = wk15.leagues.find((l) => l.leagueName.startsWith("The Final Countdown"))!;
   check("week 15: a contender still in the bracket keeps its bracket line", /bracket in The Final Countdown is this week's test/.test(brief15.text) || fcIn.playoff?.status.kind === "bye", fcIn.playoff?.status.kind);
+  // #1132 (12 Man., Dec 24): "root for Mafew666 to lose. You hold their 2027 1st." printed in the playoffs, after the records that
+  // set the printed slot were final. A team can still hold another team's 1st; there is no loss left to root for.
+  {
+    const cards = wk15.leagues.filter((l) => l.plan).map((l) => ({ name: l.leagueName.trim(), held: l.plan!.heldFirsts.filter((h) => h.season === "2027").length, card: planCardFor(l, l.plan!, ns.season_start_date ?? null, null, true, { now: sendDec15 }) }));
+    check("#1132 week 15: some team still holds another team's next 1st", cards.some((c) => c.held > 0), cards.map((c) => `${c.name} ${c.held}`).join(", "));
+    const wk14Roots = leagues.filter((l) => l.plan).map((l) => planCardFor(l, l.plan!, ns.season_start_date ?? null, null, true, { now }).rootLine).filter(Boolean);
+    check("#1132 regular season: the root-against line still prints while games move the records", wk14Roots.some((r) => /to lose\. You hold their 2027 1sts?\./.test(r!)), `${wk14Roots.length}`);
+    check("#1132 week 15: no plan roots for a team to lose once records are final", cards.every((c) => c.card.rootLine == null) && !/root for [^.]* to lose/i.test(brief15.text), cards.map((c) => c.card.rootLine).filter(Boolean).join(" | "));
+  }
   // #717: a team on a first-round bye (The Final Countdown, seed 2) has no game this week, so its plan never calls the bracket
   // this week's test or the lineup this week's lever; it names the next game, as the week table does. Brief, text twin and page.
   const byeLeagues = wk15.leagues.filter((l) => l.plan && l.playoff?.status.kind === "bye");
