@@ -4,8 +4,8 @@
  *
  * Every QB, RB, WR and TE on the NFL injury report in a regular-season week his team played
  * (nflverse injuries), joined to that week's snap counts. "Played" = at least one offensive or
- * special-teams snap. The report carries one row per player per week with his last practice, so a
- * Wednesday reading in season is earlier information than this rate was measured on.
+ * special-teams snap. The report carries one row per player per week with his last practice, and
+ * only rows with a final game status are counted, so the live read must wait for that status too.
  *
  * Usage: npx tsx --tsconfig tsconfig.json scripts/backtest-play-rate.ts [firstSeason] [lastSeason]
  */

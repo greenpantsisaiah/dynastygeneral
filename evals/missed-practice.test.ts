@@ -17,19 +17,21 @@ function check(name: string, ok: boolean, detail?: unknown) {
 }
 
 type Row = { name: string; pos: string; team: string };
-/** Rows as nflverse publishes them ("LA" for the Rams), each a missed practice in `week`. */
-const csv = (week: number, rows: Row[], practice = "Did Not Participate In Practice", injury = "Ankle") =>
-  [PRACTICE_REPORT_HEADER, ...rows.map((r) => `2026,REG,REG,${r.team === "LAR" ? "LA" : r.team},${week},00-0000000,${r.pos},${r.name},,,,,,${injury},,${practice}`)].join("\n");
+/** Rows as nflverse publishes them ("LA" for the Rams), each a missed practice on the final report of `week`. */
+const csv = (week: number, rows: Row[], practice = "Did Not Participate In Practice", injury = "Ankle", status = "Questionable") =>
+  [PRACTICE_REPORT_HEADER, ...rows.map((r) => `2026,REG,REG,${r.team === "LAR" ? "LA" : r.team},${week},00-0000000,${r.pos},${r.name},,,,,${status},${injury},,${practice}`)].join("\n");
 
 async function main() {
   const { earlyCallFor, PLAY_RATE, PLAY_RATE_MISSED_PRACTICE } = await import("../src/lib/email/game-day/lineup");
   const { parseMissedPractice, practiceKey } = await import("../src/lib/players/practice-report");
 
-  // His row as published on Dec 24, 2026.
+  // His row as published on Dec 24, 2026: no game status yet, so he may still practice.
   const tate = "2026,REG,REG,TEN,16,00-0041438,WR,Carnell Tate,Carnell,Tate,,,,Ankle,,Did Not Participate In Practice";
-  const missed = parseMissedPractice([PRACTICE_REPORT_HEADER, tate].join("\n"), 16)!;
-  check("Tate's Dec 24 report row reads as a missed practice", missed.has(practiceKey("Carnell Tate", "WR", "TEN")));
-  check("and only in its own week", parseMissedPractice([PRACTICE_REPORT_HEADER, tate].join("\n"), 15)!.size === 0);
+  check("Tate's midweek row, before the final report, does not count", parseMissedPractice([PRACTICE_REPORT_HEADER, tate].join("\n"), 16)!.size === 0);
+  const final = tate.replace("Tate,,,,Ankle", "Tate,Ankle,,Questionable,Ankle");
+  const missed = parseMissedPractice([PRACTICE_REPORT_HEADER, final].join("\n"), 16)!;
+  check("the same row with a final game status reads as a missed practice", missed.has(practiceKey("Carnell Tate", "WR", "TEN")));
+  check("and only in its own week", parseMissedPractice([PRACTICE_REPORT_HEADER, final].join("\n"), 15)!.size === 0);
 
   // 11.5 points at 7 in 10 is 16.3 if he plays; Mumpfield 10.9.
   const side = (proj: number) => ({ ppg: null, proj });

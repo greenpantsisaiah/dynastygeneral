@@ -4,8 +4,10 @@
  * Sleeper gives one tag per player and no practice status we have ever captured, so a
  * Questionable starter who sat out practice was counted like any other (#1130).
  *
- * One row per player per week, carrying his latest practice of the week. No row (early in the
- * week, or a healthy player) means unknown, never "practiced".
+ * One row per player per week, carrying his latest practice of the week and, once the team files its
+ * final report, his game status. Only a row with that status counts: before it, many players who sat
+ * out on Wednesday practice later, and the 43.7% rate was measured on final reports. No row, or no
+ * status yet, means unknown, never "practiced".
  */
 
 import { sleeperTeam } from "@/lib/email/game-day/schedule";
@@ -15,9 +17,9 @@ import { parseCsvLine } from "@/lib/signals/nflverse";
 export const injuryReportUrl = (season: string) =>
   `https://github.com/nflverse/nflverse-data/releases/download/injuries/injuries_${season}.csv`;
 
-const COLUMNS = ["game_type", "team", "week", "position", "full_name", "practice_primary_injury", "practice_status"] as const;
+const COLUMNS = ["game_type", "team", "week", "position", "full_name", "report_status", "practice_primary_injury", "practice_status"] as const;
 
-/** Players who sat out their latest practice of the week with an injury, keyed by `practiceKey`. */
+/** Players whose final report of the week says they sat out practice with an injury, keyed by `practiceKey`. */
 export type MissedPractice = ReadonlySet<string>;
 
 /** The two sources share no player id in Sleeper's feed, so name, position and Sleeper team code are the join. */
@@ -33,6 +35,7 @@ export function parseMissedPractice(csv: string, week: number): MissedPractice |
   for (const line of lines.slice(1)) {
     const f = parseCsvLine(line);
     if (Number(f[ix.week]) !== week || f[ix.game_type] !== "REG") continue;
+    if (!(f[ix.report_status] ?? "").trim()) continue;
     if (!/^did not participate/i.test((f[ix.practice_status] ?? "").trim())) continue;
     // A veteran's rest day or a personal day is no sign he will miss the game.
     if (/^not injury related/i.test(f[ix.practice_primary_injury] ?? "")) continue;

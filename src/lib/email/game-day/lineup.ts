@@ -103,9 +103,11 @@ const GAME_TIME = new Set(["Questionable", "Doubtful"]);
  */
 export const PLAY_RATE: Record<string, number> = { Questionable: 0.707, Doubtful: 0.069 };
 /**
- * The same share for a Questionable player whose latest practice report says he did not practice:
+ * The same share for a Questionable player whose final report of the week says he did not practice:
  * 43.7% (279 of 639 QB/RB/WR/TE player-weeks, 2017 to 2026 week 16, 38% to 56% in every season;
  * scripts/backtest-play-rate.ts, nflverse injury reports joined to snap counts). Limited 66.6%, full 78.0%.
+ * "Played" is any offensive or special-teams snap. Without the 20 rest-day rows, which the live read
+ * drops, it is 43.8% (271 of 619); on offensive snaps alone, 41.8% (259 of 619).
  */
 export const PLAY_RATE_MISSED_PRACTICE = 0.437;
 /** THE chance a tagged player plays this week (1 with no tag). Every start/sit that counts a tag reads it here. */
