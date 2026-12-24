@@ -876,6 +876,14 @@ export function roleHoldLine(h: RoleHold, l: LeagueLineup): string {
  */
 export function projectionSwapReason(s: MoneyballSwap, B: string, S: string): string | null {
   const b = s.bench, st = s.starter;
+  // A backup QB has no projection to blend, so the reason is his job, not a 0 credited to Sleeper (#1110).
+  if (st.idleBackup && b.proj != null) {
+    const them = `it projects ${B} for ${fmt1(b.proj)} points.`;
+    if (!st.injury) return `Sleeper lists ${S} as ${st.idleBackup.replace(" ", "'s ")} and projects no points for him; ${them}`;
+    // A tagged QB may have been the starter until he was hurt (Joe Milton, PHI, weeks 12 to 15): never call him a
+    // third-stringer, and say what happens if he plays (OR39, design-qa on #1122).
+    return `${S} is ${st.injury} and Sleeper projects no points for him; ${them} ${b.pos === "QB" && b.team === st.team ? `If ${S} is named the starter, start him.` : `${S} could still be named the starter.`}`;
+  }
   if (s.basis !== "projection" || b.proj == null || st.proj == null) return null;
   const eb = expectedPts(b), es = expectedPts(st);
   if (eb == null || es == null) return null;

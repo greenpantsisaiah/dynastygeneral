@@ -17,6 +17,8 @@
  * ADMIN_EMAILS. From: EMAIL_FROM, else alerts@dynastygeneral.app.
  */
 
+import { OWNER_PREVIEW_EMAIL } from "@/lib/email/send-guard";
+
 export type OpsAlertArgs = {
   // Stable key. Used as the dedupe bucket and the subject tag.
   kind: string;
@@ -124,20 +126,21 @@ function renderText(args: OpsAlertArgs, env: string, nowMs: number): string {
 }
 
 /**
- * Plain email to the owner alone (the first alert recipient). Returns whether
+ * Plain email to the owner alone, at the one inbox he reads
+ * (OWNER_PREVIEW_EMAIL). Never an env list: the first test on 2026-12-22 used
+ * the first ops recipient and never reached him. Returns whether
  * the mail provider accepted it. Used by src/lib/ops/owner-alert.ts, which
  * does its own repeat limits.
  */
 export async function sendOwnerEmail(mail: { subject: string; text: string }): Promise<boolean> {
   const apiKey = process.env.RESEND_API_KEY;
-  const to = recipients()[0];
-  if (!apiKey || !to) {
-    console.error("[owner-alert:config]", apiKey ? "no OPS_ALERT_TO or ADMIN_EMAILS recipient" : "RESEND_API_KEY missing");
+  if (!apiKey) {
+    console.error("[owner-alert:config]", "RESEND_API_KEY missing");
     return false;
   }
   try {
     const { Resend } = await import("resend");
-    const { error } = await new Resend(apiKey).emails.send({ from: process.env.EMAIL_FROM ?? "alerts@dynastygeneral.app", to, ...mail });
+    const { error } = await new Resend(apiKey).emails.send({ from: process.env.EMAIL_FROM ?? "alerts@dynastygeneral.app", to: OWNER_PREVIEW_EMAIL, ...mail });
     if (error) console.error("[owner-alert:send]", error.message ?? "unknown");
     return !error;
   } catch (err) {

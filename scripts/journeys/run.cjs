@@ -17,6 +17,7 @@
 const { chromium } = require("playwright");
 const { mkdirSync, writeFileSync } = require("node:fs");
 const { join } = require("node:path");
+const { movePlayers, namesPlayer } = require("../lib/home-move-names.cjs");
 
 const BASE = (process.env.BASE_URL || "https://www.dynastygeneral.app").replace(/\/$/, "");
 const BYPASS = process.env.VERCEL_AUTOMATION_BYPASS_SECRET || "";
@@ -379,15 +380,6 @@ async function firstTileUnderBar(page) {
   return r.tile < r.bar - 1 ? `the first team tile (${r.tile}px) starts under the top bar (${r.bar}px)` : null;
 }
 
-/** Player-like names in a move line ("Start LeQuint Allen over Tank Bigsby"). */
-function namesIn(move) {
-  const stop = /^(Start|Sit|Add|Drop|Claim|Offer|Bench|Swap|Trade|Set|Check|Fix|Talk|First|By|PM|AM|CT|Sun|Sat|Mon|Tue|Wed|Thu|Fri)$/;
-  const words = (move || "").match(/[A-Z][A-Za-z'.-]+(?:\s+[A-Z][A-Za-z'.-]+)+/g) || [];
-  return words
-    .map((w) => w.split(/\s+/).filter((x) => !stop.test(x)).join(" "))
-    .filter((w) => w.split(" ").length >= 2);
-}
-
 /**
  * The lineup page an email or /home lineup button opens (/lineup/{id}). Live
  * data decides the state, so the checks follow it:
@@ -593,13 +585,13 @@ const JOURNEYS = [
           if (p) problems.push(`${t.league}: ${p}`);
         }
         const body = await page.locator("main, body").first().innerText();
-        const names = namesIn(t.move);
-        const missing = names.filter((n) => !body.includes(n));
+        const names = movePlayers(t.move);
+        const missing = names.filter((n) => !namesPlayer(body, n));
         if (names.length && missing.length === names.length) {
           problems.push(`${t.league}: KNOWN_OPEN#298 /home says "${t.move}" but the league page names none of ${names.join(", ")}`);
         }
         const leadWindow = body.slice(0, 1500);
-        if (/nothing to trade this week/i.test(leadWindow) && !names.some((n) => leadWindow.includes(n))) {
+        if (/nothing to trade this week/i.test(leadWindow) && !names.some((n) => namesPlayer(leadWindow, n))) {
           problems.push(`${t.league}: KNOWN_OPEN#298 leads with "Nothing to trade this week" while /home has "${t.move}"`);
         }
         if (width === "phone") break; // phone checks the first league only; desktop walks every one
@@ -616,7 +608,7 @@ const JOURNEYS = [
     async run(page) {
       const problems = [];
       await signIn(page);
-      const t = (await homeMoves(page)).find((x) => x.move && namesIn(x.move).length);
+      const t = (await homeMoves(page)).find((x) => x.move && movePlayers(x.move).length);
       if (!t) return []; // no lineup move on /home this week
       const u = new URL(t.href, BASE);
       const coachPath = `${u.pathname.replace(/\/$/, "")}/coach${u.search}`;
@@ -631,7 +623,7 @@ const JOURNEYS = [
       const font = await box.evaluate((e) => parseFloat(getComputedStyle(e).fontSize));
       if (font < 16) problems.push(`Coach box font is ${font}px, so iOS zooms on tap`);
       const q = "What lineup change should I make this week?";
-      const names = namesIn(t.move);
+      const names = movePlayers(t.move);
       if (!MODEL_CALLS) {
         // No paid model call here: the box, typing and the reply render are
         // checked against a stubbed answer. The nightly run asks the real
@@ -660,7 +652,7 @@ const JOURNEYS = [
       if (!MODEL_CALLS) return problems;
       if (/(not|aren't|isn't) in my context|don't have (your|the) (lineup|matchup)/i.test(reply)) {
         problems.push(`${t.league}: KNOWN_OPEN#393 Coach says lineup data is not in its context`);
-      } else if (names.length && !names.some((n) => reply.includes(n))) {
+      } else if (names.length && !names.some((n) => namesPlayer(reply, n))) {
         problems.push(`${t.league}: KNOWN_OPEN#393 /home says "${t.move}" but Coach names none of ${names.join(", ")}`);
       }
       return problems;
@@ -860,6 +852,69 @@ const JOURNEYS = [
       }
       if (!page.funnelEvents.includes("landing_view")) problems.push("homepage sent no landing_view beacon (visits would read 0)");
       problems.push(...(await formReports(page, "homepage")));
+      return problems;
+    },
+  },
+  {
+    id: "signup-survives-lost-file",
+    pillar: "marketing-site",
+    phoneOnly: true,
+    story: "A visitor on a weak phone connection opens the homepage and one of its script files drops a second in; the signup form is still there (incident #1092, Dec 22).",
+    async run(page) {
+      const problems = [];
+      const ctx = page.context();
+      // The crash report is answered here: a file this journey dropped is not a production fault.
+      let reports = 0;
+      await ctx.route((u) => u.pathname === "/api/ops/client-error", (route) => {
+        reports++;
+        return route.fulfill({ status: 200, contentType: "application/json", body: '{"ok":true}' });
+      });
+      const files = new Set();
+      const seen = (r) => { if (/\/_next\/static\/chunks\/[^?]+\.js/.test(r.url())) files.add(new URL(r.url()).pathname); };
+      page.on("request", seen);
+      await open(page, "/", { waitUntil: "networkidle", timeout: 60_000 });
+      page.off("request", seen);
+      if (files.size === 0) problems.push("the homepage asked for no script files, so nothing was tested");
+      // `drops` failures of one file, each a second after it is asked for, on a fresh tab.
+      const visit = async (file, drops) => {
+        const tab = await ctx.newPage();
+        let left = drops;
+        let loads = 0;
+        tab.on("load", () => loads++);
+        await tab.route((u) => u.pathname === file, async (route) => {
+          if (left <= 0) return route.fallback();
+          left--;
+          await new Promise((r) => setTimeout(r, 1000));
+          return route.abort().catch(() => {});
+        });
+        await tab.goto(url("/"), { waitUntil: "load", timeout: 60_000 });
+        await tab.waitForTimeout(2500);
+        await tab.waitForLoadState("load");
+        const form = await tab.locator('input[name="sleeper_username"]').first().isVisible().catch(() => false);
+        const text = await tab.locator("body").innerText().catch(() => "");
+        const result = { form, errorPage: /something went wrong/i.test(text), loads };
+        await tab.close();
+        return result;
+      };
+      const each = async (drops) => {
+        const out = [];
+        const todo = [...files];
+        await Promise.all([0, 1, 2, 3].map(async () => {
+          for (let f = todo.pop(); f; f = todo.pop()) out.push({ file: f.split("/").pop(), ...(await visit(f, drops)) });
+        }));
+        return out;
+      };
+      const once = await each(1);
+      for (const r of once) {
+        if (r.errorPage || !r.form) problems.push(`${r.file} dropped once: ${r.errorPage ? "error page" : "no signup form"}`);
+      }
+      const recovered = once.filter((r) => r.loads > 1).length;
+      if (recovered && !reports) problems.push(`${recovered} dropped file(s) crashed the page and none was reported`);
+      // A file that never loads must end on the error page, not reload forever.
+      for (const r of await each(Infinity)) {
+        if (r.loads > 2) problems.push(`${r.file} never loads: the page loaded ${r.loads} times`);
+      }
+      console.log(`  signup-survives-lost-file: ${files.size} files, ${recovered} needed a reload`);
       return problems;
     },
   },

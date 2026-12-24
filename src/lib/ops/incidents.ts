@@ -211,6 +211,17 @@ export function recordIncidentSoon(input: IncidentInput): void {
   void recordIncident(input).catch(() => {});
 }
 
+/**
+ * A stored field as the text that was written. The Upstash client parses any
+ * value that looks like JSON, so a fault logged as JSON.stringify({ leagueId,
+ * players }) comes back as an object, and String() on it filed GitHub issues
+ * that said only "[object Object]" (#1093, #1094, #604).
+ */
+function storedText(v: unknown): string {
+  if (v == null) return "";
+  return typeof v === "object" ? JSON.stringify(v) : String(v);
+}
+
 /** Incidents seen since `sinceMs`, newest first. Null when the store is unavailable. */
 export async function readIncidents(sinceMs: number, limit = 200): Promise<IncidentRecord[] | null> {
   const r = redis();
@@ -225,8 +236,8 @@ export async function readIncidents(sinceMs: number, limit = 200): Promise<Incid
         fingerprint: fp,
         source: String(h.source ?? "logged_error") as IncidentSource,
         key: String(h.key ?? ""),
-        message: String(h.message ?? ""),
-        context: typeof h.context === "string" ? h.context : JSON.stringify(h.context ?? ""),
+        message: storedText(h.message),
+        context: storedText(h.context),
         count: Number(h.count ?? 0),
         first_seen: Number(h.first_seen ?? 0),
         last_seen: Number(h.last_seen ?? 0),

@@ -142,6 +142,13 @@ export interface LineupPlayer {
   /** Sleeper's projection for this week, this league's reception scoring. Null when Sleeper has none. */
   proj?: number | null;
   /**
+   * A backup QB nobody expects to play this week, as his team and depth spot ("MIA QB3"): projections loaded,
+   * Sleeper has none for him, and a healthy, projected QB is ahead of him on its depth chart (`healthyQbAhead`).
+   * `expectedPts` counts him at 0, so a QB who will play is a real comparison and never a skipped one (#1110).
+   * Null for everyone else, and for a backup whose starter is Out, Doubtful or Questionable: he may be the starter.
+   */
+  idleBackup?: string | null;
+  /**
    * Set when some of his games came while a teammate ahead of him at his
    * position was out, and that teammate plays this week. `ppg` then counts
    * only the games the teammate played (Isaiah, 2026-12-02: Emmett Johnson's
@@ -582,7 +589,8 @@ import { normCdf } from "@/lib/strategy/verdict/norm-cdf";
  * 2026-12-06: Josh Cameron (1 game) and Malachi Fields (0) were never
  * compared with Barkley because neither had a rate.
  */
-export function expectedPts(p: { ppg: PpgRead | null; proj?: number | null }): number | null {
+export function expectedPts(p: { ppg: PpgRead | null; proj?: number | null; idleBackup?: string | null }): number | null {
+  if (p.idleBackup) return 0;
   if (p.proj == null || !Number.isFinite(p.proj)) return null;
   if (!p.ppg || p.ppg.games < MIN_GAMES) return p.proj;
   return PROJ_BLEND * p.proj + (1 - PROJ_BLEND) * p.ppg.shrunk;
@@ -594,8 +602,8 @@ export function expectedPts(p: { ppg: PpgRead | null; proj?: number | null }): n
  * (swapZ, SWAP_Z), null when either lacks MIN_GAMES.
  */
 export function swapEdge(
-  starter: { pos: string | null; ppg: PpgRead | null; proj?: number | null },
-  bench: { pos: string | null; ppg: PpgRead | null; proj?: number | null },
+  starter: { pos: string | null; ppg: PpgRead | null; proj?: number | null; idleBackup?: string | null },
+  bench: { pos: string | null; ppg: PpgRead | null; proj?: number | null; idleBackup?: string | null },
 ): SwapEdge | null {
   const es = expectedPts(starter), eb = expectedPts(bench);
   if (es != null && eb != null) {
@@ -664,8 +672,8 @@ export function closeCallsFor(args: {
  * still starts the fallback and Questionable keeps the starter.
  */
 export function earlyCallFor(
-  starter: { injury: string | null; ppg: PpgRead | null; proj?: number | null },
-  fallback: { ppg: PpgRead | null; proj?: number | null },
+  starter: { injury: string | null; ppg: PpgRead | null; proj?: number | null; idleBackup?: string | null },
+  fallback: { ppg: PpgRead | null; proj?: number | null; idleBackup?: string | null },
 ): NonNullable<StrategistFix["earlyCall"]> {
   const playRate = PLAY_RATE[starter.injury ?? ""] ?? 1;
   const es = expectedPts(starter), ef = expectedPts(fallback);
@@ -763,6 +771,22 @@ const depthOrder = (p: SleeperPlayer | undefined): number | null => {
   const v = (p as Record<string, unknown> | undefined)?.depth_chart_order;
   return typeof v === "number" && Number.isFinite(v) ? v : null;
 };
+
+/**
+ * True when a QB ahead of this one on his team's depth chart is Active, carries no injury tag and is projected
+ * this week: the job is taken. A tagged starter is not enough. When Jayden Daniels is ruled out, Marcus Mariota
+ * is the starter, and Sleeper still projects Daniels and has no row for Mariota (design-qa on #1122).
+ */
+export function healthyQbAhead(id: string, team: string, depth: number, players: Map<string, SleeperPlayer>, projections: ReadonlyMap<string, number>): boolean {
+  if (!(depth >= 2)) return false;
+  for (const [pid, p] of players) {
+    const r = p as Record<string, unknown>;
+    if (pid === id || r.team !== team || r.injury_status || r.status !== "Active" || playerPosition(p) !== "QB") continue;
+    const theirs = depthOrder(p);
+    if (theirs != null && theirs < depth && (projections.get(pid) ?? 0) > 0) return true;
+  }
+  return false;
+}
 
 /** Positions with one lead job that a backup inherits when the starter is out. WR is left out: three receivers
  * start, so one missing does not hand a backup the lead role, and Sleeper's WR depth order is per slot
@@ -1015,6 +1039,8 @@ export function buildLeagueLineup(args: {
     // scored 7.6 and read "Out and locked in"). At 0 points the tag stands: Sleeper can't say which it was.
     const played = locked && !!weekPoints[id];
     const offRoster = played || pos === "DST" || !p ? null : !team ? "not on an NFL team" : status && status !== "Active" ? "not on an active NFL roster" : null;
+    const depth = Number(r.depth_chart_order);
+    const idleBackup = pos === "QB" && team && kickoff && projections && !projections.has(id) && healthyQbAhead(id, team, depth, args.players, projections) ? `${team} QB${depth}` : null;
     return {
       id, name, pos, team: team ?? null,
       injury: played ? null : (r.injury_status as string | null | undefined) || null,
@@ -1023,6 +1049,7 @@ export function buildLeagueLineup(args: {
       locked,
       ppg: pos && SKILL.has(pos) ? shrinkPpg(pos, s.games, s.raw) : null,
       proj: projections?.get(id) ?? null,
+      idleBackup,
       roleShift,
       roleGrowth,
     };
@@ -1200,6 +1227,12 @@ export function buildLeagueLineup(args: {
    */
   const holeFill = (slot: string, starter?: LineupPlayer | null): { rep: LineupPlayer | null; fa: FreeAgentPick | null; skip: ClaimSkip | null; passed: StrategistFix["faPassed"] } => {
     const rep = bestFor(slot);
+    // An idle backup QB on the bench used to be this fill, on his season rate (#1110). The next bench player takes the spot, not a new
+    // pickup: a claim card beside this one can already spend the same drop, and one answer across both is #1036.
+    if (rep && !rep.idleBackup && bench.some((b) => b.idleBackup && healthy(b) && !used.has(b.id) && fits(slot, b) && (b.ppg?.shrunk ?? -1) > ev(rep))) {
+      used.add(rep.id);
+      return { rep, fa: null, skip: null, passed: null };
+    }
     // The bench fit is weighed against the add, so it is never the add's drop (#939 design-qa).
     const repHeld = !!rep && !used.has(rep.id);
     if (repHeld) used.add(rep!.id);
@@ -1278,6 +1311,9 @@ export function buildLeagueLineup(args: {
   });
   for (const { i, slot, p } of starterReads) {
     if (!p.injury || !GAME_TIME.has(p.injury) || !p.kickoff) continue;
+    // A backup QB is not waiting on his inactives: with a better fit on the bench he is a swap now, not an "if he
+    // sits" check (#1110, The Final Countdown: Joe Milton, PHI QB3 and Questionable, over Tanner McKee, PHI QB1).
+    if (p.idleBackup && bench.some((b) => !used.has(b.id) && healthy(b) && fits(slot, b) && swapEdge(p, b)?.clears)) continue;
     owned.add(i);
     const at = new Date(p.kickoff.at.getTime() - INACTIVES_LEAD_MIN * 60_000);
     const ranked = rankFor(slot, at);
@@ -1333,7 +1369,7 @@ export function buildLeagueLineup(args: {
   const roleHolds: RoleHold[] = [];
   for (const b of bench) {
     const rs = b.roleShift;
-    if (!rs || used.has(b.id) || !healthy(b) || !b.pos) continue;
+    if (!rs || used.has(b.id) || !healthy(b) || b.idleBackup || !b.pos) continue;
     const full = shrinkPpg(b.pos, rs.gamesAll, rs.rawAll);
     let hold: { s: (typeof open)[number]; z: number } | null = null;
     for (const s of open) {
@@ -1355,13 +1391,13 @@ export function buildLeagueLineup(args: {
   const defenses = buildDefenseTable({ matchupsByWeek, players: args.players, opponentsByWeek: args.schedule.opponentsByWeek, week: args.week });
   const matchups: MatchupCall[] = [];
   for (const o of open) {
-    if (taken.has(o.i) || !o.p.kickoff) continue;
+    if (taken.has(o.i) || !o.p.kickoff || o.p.idleBackup) continue;
     const def = defenseFor(defenses, o.p.pos, o.p.kickoff.opponent);
     if (!def || def.toughRank > TOUGH_RANK) continue;
     let alt: LineupPlayer | null = null;
     let altDef: DefenseRead | null = null;
     for (const b of bench) {
-      if (used.has(b.id) || !healthy(b) || !fits(o.slot, b) || !b.ppg || !o.p.ppg || b.ppg.games < MIN_GAMES) continue;
+      if (used.has(b.id) || !healthy(b) || b.idleBackup || !fits(o.slot, b) || !b.ppg || !o.p.ppg || b.ppg.games < MIN_GAMES) continue;
       if (b.ppg.raw < o.p.ppg.raw) continue;
       const d = defenseFor(defenses, b.pos, b.kickoff?.opponent);
       if (!d || d.toughRank < SOFT_RANK) continue;
@@ -1373,7 +1409,7 @@ export function buildLeagueLineup(args: {
 
   let bestMatchup: { starter: LineupPlayer; def: DefenseRead } | null = null;
   for (const o of open) {
-    if (taken.has(o.i) || !o.p.kickoff || !healthy(o.p)) continue;
+    if (taken.has(o.i) || !o.p.kickoff || !healthy(o.p) || o.p.idleBackup) continue;
     const def = defenseFor(defenses, o.p.pos, o.p.kickoff.opponent);
     if (!def || def.toughRank <= def.of / 2) continue;
     if (!bestMatchup || def.toughRank - def.of > bestMatchup.def.toughRank - bestMatchup.def.of) bestMatchup = { starter: o.p, def };
@@ -1527,10 +1563,11 @@ export function buildLeagueLineup(args: {
       // The weakest unlocked skill starter he could replace, by points a game (the Moneyballer's own rate and bar).
       let vs: { slot: string; starter: string; starterPpg: number | null; starterGames: number; starterRate: number | null; starterProj: number | null; starterExp: number | null; clears: boolean } | null = null;
       if (b.pos && SKILL.has(b.pos)) {
+        const floor = (p: LineupPlayer) => (p.idleBackup ? 0 : p.ppg?.shrunk ?? Infinity);
         let worst: (typeof starterReads)[number] | null = null;
         for (const s of starterReads) {
           if (!s.p.pos || !SKILL.has(s.p.pos) || !fits(s.slot, b)) continue;
-          if (!worst || (s.p.ppg?.shrunk ?? Infinity) < (worst.p.ppg?.shrunk ?? Infinity)) worst = s;
+          if (!worst || floor(s.p) < floor(worst.p)) worst = s;
         }
         if (worst) {
           const e = swapEdge(worst.p, b);

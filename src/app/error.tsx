@@ -1,7 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
-import { reportClientError } from "@/lib/ops/report-client-error";
+import { useCrashRecovery } from "@/lib/ops/report-client-error";
 import Link from "next/link";
 
 export default function Error({
@@ -11,10 +10,17 @@ export default function Error({
   error: Error & { digest?: string };
   unstable_retry: () => void;
 }) {
-  useEffect(() => {
-    console.error("[error-boundary]", error);
-    reportClientError(error, "page");
-  }, [error]);
+  const { reloading, retry } = useCrashRecovery(error, "page", unstable_retry);
+
+  if (reloading) {
+    return (
+      <main className="flex flex-1 items-center justify-center bg-grid px-6">
+        <p role="status" className="text-center text-sm text-muted">
+          Part of this page did not load. Reloading it now.
+        </p>
+      </main>
+    );
+  }
 
   return (
     <main className="flex flex-1 items-center justify-center bg-grid px-6">
@@ -35,7 +41,7 @@ export default function Error({
         )}
         <div className="mt-8 flex items-center justify-center gap-3">
           <button
-            onClick={() => unstable_retry()}
+            onClick={() => retry()}
             className="inline-flex h-10 items-center rounded-md bg-accent px-5 text-sm font-semibold text-black transition hover:brightness-110"
           >
             Try again

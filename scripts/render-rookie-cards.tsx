@@ -5,7 +5,8 @@
  * line) and no NFL draft picks (they live in player_signals): no pick is
  * invented, so cards render without a draft-slot line.
  *
- * Usage: npx tsx --tsconfig tsconfig.json scripts/render-rookie-cards.tsx <username> <league name fragment> <out.html> <css> [inseason|pre|ir]
+ * Usage: npx tsx --tsconfig tsconfig.json scripts/render-rookie-cards.tsx <username> <league name fragment> <out.html> <css> [inseason|pre|ir|aging]
+ * `aging` renders the roster's aging-cliff cards on the committed season stats instead.
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -14,6 +15,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 (globalThis as { React?: unknown }).React = React;
 import { loadRealLeagueSnapshot } from "../evals/fixtures/real-leagues/load";
 import { buildInflectionsFromSnapshot } from "../src/lib/engine/inflection/from-snapshot";
+import { installSnapshotFetch } from "./lib/snapshot-replay";
+import { getCareerUsage, getSeasonStats } from "../src/lib/players/season-stats";
 import { InflectionPanel } from "../src/components/league/inflection-panel";
 
 async function main() {
@@ -46,11 +49,22 @@ async function main() {
       if (pl?.years_exp === 0) pm.set(id, { ...pl, injury_status: "IR" });
     }
   }
+  let usage = {};
+  if (mode === "aging") {
+    installSnapshotFetch(snap);
+    usage = {
+      prevSeasonStats: await getSeasonStats("2025"),
+      prevPrevSeasonStats: await getSeasonStats("2024"),
+      careerUsage: await getCareerUsage("2026"),
+    };
+  }
   const items = await buildInflectionsFromSnapshot({
-    snap: lsnap, playersMap: pm, playerSignalsMap: new Map(), teamSignalsMap: new Map(), playerHealthMap: new Map(),
+    ...usage, snap: lsnap, playersMap: pm, playerSignalsMap: new Map(), teamSignalsMap: new Map(), playerHealthMap: new Map(),
     draftPickByPlayerId: picks, currentSeasonStats: mode === "inseason" ? stats : new Map(), seasonClock: mode === "pre" ? { seasonType: "pre", week: 1 } : { seasonType: "regular", week: 14 },
   });
-  const rookies = items.filter((c) => c.resolutions.some((r) => r.window === "rookie_debut")).slice(0, 4);
+  const rookies = items
+    .filter((c) => c.resolutions.some((r) => (mode === "aging" ? r.window.startsWith("aging_cliff_") : r.window === "rookie_debut")))
+    .slice(0, 4);
   const css = readFileSync(cssPath, "utf8");
   writeFileSync(out, `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style></head><body class="bg-background text-foreground pb-16"><main class="mx-auto max-w-3xl p-4">${renderToStaticMarkup(<InflectionPanel items={rookies} />)}</main></body></html>`);
   console.log(rookies.map((c) => c.player_name + " " + c.position).join(", "));

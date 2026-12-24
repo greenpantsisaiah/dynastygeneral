@@ -16,6 +16,7 @@
  */
 
 import { z } from "zod";
+import usageBefore2020 from "./usage-before-2020.json";
 
 const TTL_MS = 24 * 60 * 60 * 1000;
 const SLEEPER_BASE = "https://api.sleeper.com";
@@ -172,6 +173,10 @@ async function fetchSeasonStats(season: string): Promise<CacheEntry> {
     });
   }
   attachTeamSeasonSnaps(byPlayerId);
+  // Sleeper also sends one row per NFL team ("TEAM_ARI"): the team's totals,
+  // not a player. Left in, 32 of them outscore every receiver, and the WR9
+  // season printed as "WR41".
+  for (const id of byPlayerId.keys()) if (id.startsWith("TEAM_")) byPlayerId.delete(id);
   const withSnaps = [...byPlayerId.values()].filter((r) => r.team_off_snaps != null);
   if (withSnaps.length > 0 && withSnaps.every((r) => r.team_season_off_snaps == null)) {
     // Sleeper dropped `team` from season rows: every snap share silently
@@ -206,40 +211,39 @@ export async function getSeasonStats(
   }
 }
 
+/** The first season `getCareerUsage` reads from Sleeper; earlier ones are in usage-before-2020.json. */
+const FIRST_USAGE_SEASON = 2020;
+
 /**
- * Career usage totals (carries + targets) summed across a bounded
- * window of completed seasons, keyed by Sleeper player_id. Feeds the
- * inflection model's RB career-mileage signal and the >=1500-carry
- * aging-cliff trigger.
+ * Career usage totals (carries + targets) through the season before
+ * `throughSeason`, keyed by Sleeper player_id. Feeds the inflection model's
+ * RB career-mileage signal and the >=1500-carry aging-cliff trigger.
  *
- * Window rationale: a workhorse RB accumulates ~250-300 carries/yr, so
- * six completed seasons covers the 1500 / 2000 mileage thresholds AND
- * the full career of any RB young enough to be near the cliff (entered
- * the league by age 22, reaches 28 in season six). RBs older than the
- * window already trigger the cliff on age, so the undercount is
- * immaterial. This is a runtime stopgap; the Phase 3 ingestion
- * (DATA_ACQUISITION_PHASE3.md) supersedes it with stored
- * player_signals.career_carries computed from nflverse.
+ * Seasons from 2020 on come from Sleeper (the 24h getSeasonStats cache).
+ * Earlier ones come from a committed file built once from nflverse
+ * (scripts/build-usage-before-2020.ts), because the card prints the total as
+ * "career carries": a six-season window gave Saquon Barkley 1,348 of his
+ * 1,826. Throws when a season cannot be read, so callers show no total
+ * rather than a short one.
  *
- * Cost: reuses the per-season getSeasonStats cache, so each season is
- * fetched at most once per instance per 24h. Callers should gate on
- * roster relevance (see rosterHasAgingRb) to skip the fetch when no
- * aging RB is present.
+ * Callers gate on roster relevance (see rosterHasAgingRb) to skip the fetch
+ * when no aging RB is present.
  */
 export async function getCareerUsage(
   throughSeason: string,
-  seasonsBack: number = 6,
 ): Promise<Map<string, { carries: number; targets: number }>> {
   const through = Number(throughSeason);
   const out = new Map<string, { carries: number; targets: number }>();
-  if (!Number.isFinite(through)) return out;
+  if (!Number.isFinite(through) || through < FIRST_USAGE_SEASON) return out;
+  for (const [id, [carries, targets]] of Object.entries(usageBefore2020)) out.set(id, { carries, targets });
   const seasons: string[] = [];
-  for (let i = 1; i <= seasonsBack; i++) seasons.push(String(through - i));
-  const maps = await Promise.all(
-    seasons.map((s) =>
-      getSeasonStats(s).catch(() => new Map<string, PlayerSeasonStats>()),
-    ),
-  );
+  for (let y = FIRST_USAGE_SEASON; y < through; y++) seasons.push(String(y));
+  const maps = await Promise.all(seasons.map((s) => getSeasonStats(s)));
+  const unread = seasons.filter((_, i) => maps[i].size === 0);
+  if (unread.length > 0) {
+    console.error(`[career-usage] no season stats for ${unread.join(", ")}; career carries not shown`);
+    throw new Error(`career usage incomplete: ${unread.join(", ")}`);
+  }
   for (const m of maps) {
     for (const [id, stat] of m) {
       const acc = out.get(id) ?? { carries: 0, targets: 0 };
