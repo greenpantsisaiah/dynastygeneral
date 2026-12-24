@@ -174,12 +174,17 @@ export async function buildInflectionsFromSnapshot(args: {
               stats?.games_played ?? 0,
               (playersMap.get(id) as { injury_status?: string | null } | undefined)?.injury_status ?? null,
             ),
-            gamesLeft: gamesLeftThisSeason(
-              seasonClock,
-              stats?.games_played ?? 0,
-              teamGames.get(String(playersMap.get(id)?.team ?? "")) ?? null,
-              (playersMap.get(id) as { injury_status?: string | null } | undefined)?.injury_status ?? null,
-            ),
+            // On no NFL team he is expected to play none of them. Without a
+            // team there was no played share, so all of them counted (2026-12-23:
+            // Le'Veon Moss, unsigned with no games in week 16, read 45% breakout).
+            gamesLeft: inputs.team == null
+              ? 0
+              : gamesLeftThisSeason(
+                  seasonClock,
+                  stats?.games_played ?? 0,
+                  teamGames.get(inputs.team) ?? null,
+                  (playersMap.get(id) as { injury_status?: string | null } | undefined)?.injury_status ?? null,
+                ),
           }),
         };
       }

@@ -289,9 +289,19 @@ function compsForLean(comps: InflectionComparator[], pA: number, pB: number): In
 // noise by position.
 const VOLUME_STABLE_BAND = 0.1;
 
-function rostered(n: number, adj: string, team: string | null, pos: string): string {
-  return `${n} ${adj} ${team ?? "NFL"} ${pos}${n === 1 ? " is" : "s are"} rostered in this league`;
+function rostered(n: number, adj: string, team: string, pos: string): string {
+  return `${n} ${adj} ${team} ${pos}${n === 1 ? " is" : "s are"} rostered in this league`;
 }
+
+/**
+ * A player on no NFL team has no room: nobody ahead of him, behind him or
+ * drafted over him. Without this an empty room read as good news (2026-12-23:
+ * Le'Veon Moss, unsigned, "No established RB ahead; clear path to volume").
+ */
+const NO_TEAM_ROOM = {
+  direction: "data_missing",
+  observation: "He is not on an NFL team, so there is no room to read.",
+} as const satisfies Pick<InflectionSignal, "direction" | "observation">;
 
 function volumeTrend(
   prevPrev: number,
@@ -391,7 +401,14 @@ function resolveAgingCliffRB(p: InflectionInputs): InflectionResolution {
       p.age != null &&
       other.age <= p.age - 3,
   );
-  if (drafted.length > 0) {
+  if (p.team == null) {
+    signals.push({
+      name: "Successor on roster",
+      description: "Team has a notably younger RB at same position.",
+      confidence: "validated",
+      ...NO_TEAM_ROOM,
+    });
+  } else if (drafted.length > 0) {
     signals.push({
       name: "Successor on roster",
       description: "Team drafted or signed a younger RB at same position.",
@@ -414,7 +431,7 @@ function resolveAgingCliffRB(p: InflectionInputs): InflectionResolution {
       description: "Team has a notably younger RB at same position.",
       confidence: "validated",
       direction: "story_a",
-      observation: `No younger ${p.team ?? "NFL"} RB is rostered in this league.`,
+      observation: `No younger ${p.team} RB is rostered in this league.`,
     });
   }
 
@@ -508,7 +525,14 @@ function resolveAgingCliffWR(p: InflectionInputs): InflectionResolution {
       p.age != null &&
       other.age <= p.age - 4,
   );
-  if (drafted.length > 0) {
+  if (p.team == null) {
+    signals.push({
+      name: "Ascending WR on roster",
+      description: "Team has a notably younger WR at same position.",
+      confidence: "validated",
+      ...NO_TEAM_ROOM,
+    });
+  } else if (drafted.length > 0) {
     signals.push({
       name: "Ascending WR on roster",
       description: "Team drafted a WR who could displace target share.",
@@ -530,7 +554,7 @@ function resolveAgingCliffWR(p: InflectionInputs): InflectionResolution {
       description: "Team has a notably younger WR at same position.",
       confidence: "validated",
       direction: "story_a",
-      observation: `No younger ${p.team ?? "NFL"} WR is rostered in this league.`,
+      observation: `No younger ${p.team} WR is rostered in this league.`,
     });
   }
 
@@ -634,11 +658,11 @@ function resolveAgingCliffTE(p: InflectionInputs): InflectionResolution {
     name: "Successor on roster",
     description: "Team drafted a rookie TE.",
     confidence: "validated",
-    direction: drafted.length > 0 ? "story_b" : "story_a",
-    observation:
-      drafted.length > 0
-        ? `${rostered(drafted.length, "rookie", p.team, "TE")}.`
-        : `No rookie ${p.team ?? "NFL"} TE is rostered in this league.`,
+    ...(p.team == null
+      ? NO_TEAM_ROOM
+      : drafted.length > 0
+        ? { direction: "story_b", observation: `${rostered(drafted.length, "rookie", p.team, "TE")}.` }
+        : { direction: "story_a", observation: `No rookie ${p.team} TE is rostered in this league.` }),
   });
   signals.push(
     buildOpportunitySignal({
@@ -719,19 +743,24 @@ function resolveAgingCliffQB(p: InflectionInputs): InflectionResolution {
 
 /** "On IR", "Out", "Suspended": the reason a rookie has no games, from Sleeper's status. */
 function statusPhrase(status: string): string {
-  if (status === "IR" || status === "PUP" || status === "NA") return `On ${status}`;
+  if (status === "IR" || status === "PUP") return `On ${status}`;
+  if (status === "NA") return "Not active";
   if (status === "COV") return "On the COVID list";
   return status;
 }
 
+/** Why a rookie is not playing, or null when he can. No NFL team comes before any status. */
+function notPlayingReason(p: Pick<InflectionInputs, "team" | "injury_status">): string | null {
+  if (p.team == null) return "Not on an NFL team";
+  return p.injury_status && UNAVAILABLE_STATUSES.has(p.injury_status) ? statusPhrase(p.injury_status) : null;
+}
+
 function rookieSeasonLine(
   season: NonNullable<InflectionInputs["rookie_season"]>,
-  injuryStatus?: string | null,
+  why: string | null,
 ): string {
   if (season.games_played <= 0 || season.ppg == null) {
-    return injuryStatus && UNAVAILABLE_STATUSES.has(injuryStatus)
-      ? `${statusPhrase(injuryStatus)}, no games played this season.`
-      : "No games played this season yet.";
+    return why ? `${why}, no games played this season.` : "No games played this season yet.";
   }
   // "this season" names the window: every NFL game he played, on any
   // roster. Coach's lineup rate (lineup_call ppg_basis) counts only his
@@ -783,7 +812,7 @@ function resolveRookieDebut(p: InflectionInputs): InflectionResolution {
     : p.same_team_same_position.filter(
         (other) => other.player_id !== p.player_id && other.years_exp != null && other.years_exp >= 1,
       );
-  const { direction, observation } = roomRead(p.position, established.length);
+  const { direction, observation } = p.team == null ? NO_TEAM_ROOM : roomRead(p.position, established.length);
   signals.push({
     name: "Position-room saturation",
     description: "Count of established players ahead at the same position on the team.",
@@ -827,7 +856,7 @@ function resolveRookieDebut(p: InflectionInputs): InflectionResolution {
   if (season) {
     // The preseason split above read the room by head count; once he has
     // played, the card says what the room has done to his snaps.
-    const now = roomReadInSeason(p.position, established.length, season.snap_share_in_games);
+    const now = p.team == null ? null : roomReadInSeason(p.position, established.length, season.snap_share_in_games);
     const i = signals.findIndex((s) => s.name === "Position-room saturation");
     if (now && i >= 0) {
       signals[i] = {
@@ -863,14 +892,14 @@ function resolveRookieDebut(p: InflectionInputs): InflectionResolution {
   const pB = 1 - pA;
   // Comparators are keyed by the rookie's own position and draft tier; a
   // position or tier with none curated shows none (never the WR list).
-  // A decided season is no breakout-or-bust race: no examples of one (#797).
-  const rookieComps = prod?.decided || prod?.short ? [] : compsForLean(rookieComparatorsFor(p.position, p.draft_pick_overall), pA, pB);
+  // A decided season, or no NFL team, is no breakout-or-bust race: no examples of one (#797).
+  const rookieComps = prod?.decided || prod?.short || p.team == null ? [] : compsForLean(rookieComparatorsFor(p.position, p.draft_pick_overall), pA, pB);
   const preSplit = splitPcts(pre.pA, pre.pB);
   const nowSplit = splitPcts(pA, pB);
   const inSeasonRead = season
     ? {
         games_played: season.games_played,
-        line: rookieSeasonLine(season, p.injury_status),
+        line: rookieSeasonLine(season, notPlayingReason(p)),
         rank_line: season.rank_line,
         preseason_read: `Preseason read: ${preSplit.a}% Year-1 breakout, ${preSplit.b}% slow start / bust.`,
         current_read: prod
@@ -881,7 +910,7 @@ function resolveRookieDebut(p: InflectionInputs): InflectionResolution {
                 line: season.line_ppg,
                 lineSlots: season.line_slots,
                 position: p.position,
-                why: p.injury_status && UNAVAILABLE_STATUSES.has(p.injury_status) ? statusPhrase(p.injury_status) : null,
+                why: notPlayingReason(p),
                 gamesLeft: season.weeks_left ?? season.games_left ?? 0,
               })
             : prod.short
