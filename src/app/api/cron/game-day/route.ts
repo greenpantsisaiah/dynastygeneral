@@ -39,7 +39,7 @@ import { loadHeldWithoutSend } from "@/lib/email/held-ledger";
 import { sendWithRateLimitRetry } from "@/lib/email/send-retry";
 import { classifyLint } from "@/lib/email/lint-policy";
 import { checkRenderDrift, recordRenderStamp, type RenderDrift } from "@/lib/email/render-drift";
-import { alreadySentIds, holdUrl, inNoticeWindow, noticeKind, readSendGate, sendLabel, sendNowUrl, slotDate, withHoldBanner, type SendSlot } from "@/lib/email/holds";
+import { alreadySentIds, holdUrl, inNoticeWindow, needsApproval, noticeKind, readSendGate, sendLabel, sendNowUrl, slotDate, withHoldBanner, type SendSlot } from "@/lib/email/holds";
 import { GAME_DAY_CRON } from "@/lib/email/brief-schedule";
 import { weekGuard } from "@/lib/email/game-day/week-guard";
 import { OPT_OUT, unsubscribeUrl } from "@/lib/email/unsubscribe";
@@ -142,6 +142,8 @@ async function handleCron(request: Request): Promise<Response> {
     console.info("[cron:game-day:exit] regular_season_only", nfl.season_type, nfl.week);
     return NextResponse.json({ ok: true, note: GAME_DAY_OFF_SEASON_NOTE });
   }
+  // On hold until approved: no send is coming, so there is nothing to preview.
+  if (notice && needsApproval("game-day")) return NextResponse.json({ ok: true, mode: "held", note: "held_until_approved" });
   const slot: SendSlot = { email: "game-day", version: GAME_DAY_TEMPLATE_VERSION, slot: slotDate(GAME_DAY_CRON, new Date()) };
   const admin = getAdminClient();
   let gate;

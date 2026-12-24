@@ -110,10 +110,12 @@ const read = (p: string) => readFileSync(join(__dirname, "..", p), "utf8");
 const brief = read("src/app/api/cron/weekly-brief/route.ts");
 const gameDay = read("src/app/api/cron/game-day/route.ts");
 const welcome = read("src/lib/email/welcome-send.ts");
-for (const [name, src] of [["weekly brief", brief], ["game day", gameDay], ["welcome", welcome]] as const) {
+for (const [name, src] of [["game day", gameDay], ["welcome", welcome]] as const) {
   check(`${name} classifies lint`, src.includes("classifyLint("));
   check(`${name} holds only on BLOCK findings`, /verdict\.block\.length/.test(src) && !/if \(!preview && brief\.lint\.length > 0\)|if \(brief\.lint\.length > 0\)/.test(src));
 }
+// The weekly email is one approved, sealed layout: only a broken body holds it (evals/sealed-weekly-send.test.ts).
+check("the weekly email holds a person's send on a broken body", /readFaults\(brief, unsub\)/.test(brief) && /if \(faults\.length && !preview\)/.test(brief));
 check("weekly brief repairs repeats before the lint", read("src/lib/email/weekly-brief.ts").includes("dropRepeatedSentences("));
 
 console.log("\n── one brief per person per week, any version ──");
@@ -126,7 +128,7 @@ const dryRoute = read("src/app/api/ops/email-dry-run/route.ts");
 check("practice run needs the read-only HEALTH_TOKEN", /HEALTH_TOKEN/.test(dryRoute) && /status: 401/.test(dryRoute));
 check("practice run calls the cron with dry=1&audit=1", /dry=1&audit=1/.test(dryRoute));
 check("audit mode requires dry", /const audit = dry && /.test(brief));
-const auditReturn = brief.indexOf("if (audit) {\n      auditRows.push(");
+const auditReturn = brief.indexOf("if (audit) {\n      auditRow(");
 const sendGate = brief.indexOf("if (dry || !resend) return;");
 const claimAt = brief.indexOf("claimSend(admin");
 check("audit returns before the send gate, the claim and Resend", auditReturn > 0 && auditReturn < sendGate && auditReturn < claimAt && auditReturn < brief.indexOf("resend.emails.send"));

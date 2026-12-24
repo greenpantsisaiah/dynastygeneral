@@ -4,7 +4,7 @@ import { Ticker } from "@/components/ui/ticker";
 import { getAdminUser } from "@/lib/auth/admin";
 import { getAdminClient } from "@/lib/supabase/admin";
 import { BRIEF_CRON, GAME_DAY_CRON, nextWeeklySend } from "@/lib/email/brief-schedule";
-import { WEEKLY_BRIEF_TEMPLATE_VERSION } from "@/lib/email/weekly-brief";
+import { sealedVersion, shortVersion } from "@/lib/email/sealed-read/seal";
 import { GAME_DAY_TEMPLATE_VERSION } from "@/lib/email/game-day/email";
 import { EMAIL_LABEL, readSendGate, sendLabel, slotDate, type SendSlot } from "@/lib/email/holds";
 
@@ -23,7 +23,7 @@ export const metadata = {
 export const dynamic = "force-dynamic";
 
 const EMAILS = [
-  { email: "weekly-brief" as const, version: WEEKLY_BRIEF_TEMPLATE_VERSION, cron: BRIEF_CRON },
+  { email: "weekly-brief" as const, version: sealedVersion(), cron: BRIEF_CRON },
   { email: "game-day" as const, version: GAME_DAY_TEMPLATE_VERSION, cron: GAME_DAY_CRON },
 ];
 
@@ -53,22 +53,24 @@ export default async function EmailAdminPage() {
           <Ticker label="Admin · email" />
           <h1 className="mt-6 text-3xl font-semibold tracking-tight text-foreground">Email sends.</h1>
           <p className="mt-3 max-w-2xl text-sm text-muted">
-            Each email sends on its schedule after a preview reaches you with a Hold button. Send now sends the live
-            version to everyone right away. Anyone already sent this version this week is skipped.
+            Each email sends on its schedule after a preview reaches you. The weekly email also needs your approval once
+            for each version: tap Approve in its preview. Send now sends an approved version to everyone right away.
           </p>
           <div className="mt-8 space-y-4">
             {rows.map((r) => (
               <div key={r.email} className="rounded-lg border border-border bg-surface px-5 py-4">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <h2 className="text-lg font-semibold capitalize text-foreground">{EMAIL_LABEL[r.email]}</h2>
-                  <span className="font-mono text-xs text-muted">version {r.version}</span>
+                  <span className="font-mono text-xs text-muted">version {shortVersion(r.version)}</span>
                 </div>
                 <p className="mt-2 text-sm text-muted">
                   Next scheduled send: {r.when}.{" "}
                   {r.gate == null
                     ? "Status unavailable (database did not answer)."
                     : r.gate.held
-                      ? "Held: it will not send."
+                      ? r.email === "weekly-brief" && !r.gate.approved
+                        ? "Waiting for your approval: it will not send."
+                        : "Held: it will not send."
                       : r.gate.noticeSentAt
                         ? "Preview sent; it goes out on schedule."
                         : "Preview not sent yet."}

@@ -27,7 +27,7 @@
 import { getAdminClient } from "@/lib/supabase/admin";
 import { getAdminUser } from "@/lib/auth/admin";
 import { BRIEF_CRON, GAME_DAY_CRON } from "@/lib/email/brief-schedule";
-import { WEEKLY_BRIEF_TEMPLATE_VERSION } from "@/lib/email/weekly-brief";
+import { sealedVersion } from "@/lib/email/sealed-read/seal";
 import { GAME_DAY_TEMPLATE_VERSION } from "@/lib/email/game-day/email";
 import { EMAIL_LABEL, isSlot, recordSendNow, slotDate, verifySendNow, type SendSlot } from "@/lib/email/holds";
 import { GET as runWeeklyBrief } from "@/app/api/cron/weekly-brief/route";
@@ -45,7 +45,7 @@ const isSendNowEmail = (s: string | null): s is SendNowEmail => s === "weekly-br
 const VERSION_RE = /^[A-Za-z0-9._-]{3,64}$/;
 
 function deployedVersion(email: SendNowEmail): string {
-  return email === "weekly-brief" ? WEEKLY_BRIEF_TEMPLATE_VERSION : GAME_DAY_TEMPLATE_VERSION;
+  return email === "weekly-brief" ? sealedVersion() : GAME_DAY_TEMPLATE_VERSION;
 }
 const cronFor = (email: SendNowEmail) => (email === "weekly-brief" ? BRIEF_CRON : GAME_DAY_CRON);
 
@@ -161,7 +161,7 @@ export async function POST(request: Request): Promise<Response> {
     return page("Everyone already has it", p(`This week's ${EMAIL_LABEL[who.email]} already went out. Nobody was emailed twice.`));
   }
   if (result.ok === false || result.mode !== "broadcast") {
-    const why = result.note === GAME_DAY_OFF_SEASON_NOTE ? GAME_DAY_OFF_SEASON_LINE : result.mode === "held" ? "This send is held. Release it from the Hold link first." : `The send was refused (${esc(result.error ?? result.reason ?? result.mode ?? "unknown")}).`;
+    const why = result.note === GAME_DAY_OFF_SEASON_NOTE ? GAME_DAY_OFF_SEASON_LINE : result.mode === "held" ? "This send is held. If you have not approved this version yet, tap Approve in its preview email. If you held it, release it from the Hold link." : `The send was refused (${esc(result.error ?? result.reason ?? result.mode ?? "unknown")}).`;
     return page("Nothing was sent", p(why), 409);
   }
   // Lead with the verdict in numbers, then who still needs it and what
