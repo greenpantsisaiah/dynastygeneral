@@ -9,6 +9,7 @@
  * rendered opened and highlighted, and the page scrolls to its anchor.
  */
 
+import { endSentence } from "@/lib/voice/end-sentence";
 import type { ReactNode } from "react";
 import { ClientCopy } from "@/components/decision/client-copy";
 import { FocusScroll } from "@/components/home/focus-scroll";
@@ -627,7 +628,7 @@ export function HoldCard({ leagueName, line, changedFrom, coachHref, kicker = "C
   return (
     <section className="flex flex-col gap-2 rounded-xl border border-border-strong bg-surface p-5">
       <Kicker>{`${kicker} · ${leagueName.trim()}`}</Kicker>
-      {changedFrom && <p className="text-sm text-muted">{`Updated since the brief, which said ${changedFrom}.`}</p>}
+      {changedFrom && <p className="text-sm text-muted">{endSentence(`Updated since the brief, which said ${changedFrom}`)}</p>}
       <p className="text-base text-foreground">{line}</p>
       <div className="mt-2">
         <Button href={coachHref}>Ask Coach about this →</Button>

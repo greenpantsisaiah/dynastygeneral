@@ -30,7 +30,7 @@ import {
   type LeagueCallItem,
   type TradeItem,
 } from "@/lib/decisions/items";
-import { lockedClaimHolds, pinEmailedClaims, type EmailedClaims } from "@/lib/decisions/emailed-claims";
+import { claimsAroundLineup, lockedClaimHolds, pinEmailedClaims, type EmailedClaims } from "@/lib/decisions/emailed-claims";
 import { nextBriefDayLabel } from "@/lib/email/brief-schedule";
 import { lineupVoices } from "@/lib/roster/drop-voices";
 import { emailedTradeOff, overlayEmailedTrades, type EmailedTradeNote } from "@/lib/decisions/emailed";
@@ -181,7 +181,12 @@ export function composeWeekDecisions(args: {
   const timed = (pinnedEmailed.claims ?? []).map((c) => claimTiming(c, args.now, { kickoffOf }));
   // A locked emailed claim leaves the page with one line saying why (OR35), never silence.
   const lockedHolds = args.now ? lockedClaimHolds(timed, nextBriefDayLabel(args.now)) : [];
-  const pinnedRaw = { ...pinnedEmailed, claims: openClaims(timed), claimHolds: [...(pinnedEmailed.claimHolds ?? []), ...lockedHolds] };
+  // No claim cuts a player this week's lineup plays (#1036): it leaves with one line saying why.
+  // After the claim cap: the league page reads only its own league's lineup, so a rule before the cap would let
+  // /home and the league page pick different claims (evals/league-page-parity.test.ts).
+  const emailedAdds = new Set((args.emailedClaims?.claims ?? []).map((c) => `${c.leagueId}:${c.add.id}`));
+  const beside = claimsAroundLineup(openClaims(timed), args.lineups?.keeps ?? {}, emailedAdds);
+  const pinnedRaw = { ...pinnedEmailed, claims: beside.kept, claimHolds: [...(pinnedEmailed.claimHolds ?? []), ...lockedHolds, ...beside.holds] };
   // The drop analysts re-read against this week's lineup (OR35): a saved or live
   // dissent never argues to cut a player the lineup card beside it plays.
   const playing = args.lineups?.playing;

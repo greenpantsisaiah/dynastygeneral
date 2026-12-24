@@ -1589,6 +1589,8 @@ export interface LineupDesk {
   claimNotes?: Array<{ leagueId: string; addName: string; note: string }>;
   /** Per league, every player the lineup plays this week (playingThisWeek), so a drop analyst never argues to cut one (OR35). */
   playing?: Record<string, string[]>;
+  /** Per league, who no claim may cut this week (lineupKeeps, #1036). */
+  keeps?: Record<string, LineupKeeps>;
 }
 
 /**
@@ -1609,6 +1611,27 @@ export function playingThisWeek(l: LeagueLineup): string[] {
     out.add(sw.bench.id);
   }
   return [...out];
+}
+
+/**
+ * Who no claim beside the lineup card may cut (claimsAroundLineup, #1036): `starts`, the bench players the card
+ * moves in (a fix, a swap, the fallback for a game-time call), and `set`, the starters already in the lineup who
+ * play this week. A starter who can't play holds no points, so he may go.
+ */
+export interface LineupKeeps {
+  starts: string[];
+  set: string[];
+}
+export function lineupKeeps(l: LeagueLineup): LineupKeeps {
+  const atSend = new Map((l.startersAtSend ?? []).map((s) => [s.id, s]));
+  const playing = playingThisWeek(l);
+  return {
+    starts: playing.filter((id) => !atSend.has(id)),
+    set: playing.filter((id) => {
+      const s = atSend.get(id);
+      return !!s && !s.offRoster && !(s.injury != null && CANT_PLAY[s.injury]);
+    }),
+  };
 }
 
 /**
@@ -1780,6 +1803,7 @@ export function buildLineupDesk(p: LineupPanel): LineupDesk | null {
   const desk: LineupDesk = {
     claimNotes,
     playing: Object.fromEntries(p.leagues.map((l) => [l.leagueId, playingThisWeek(l)])),
+    keeps: Object.fromEntries(p.leagues.map((l) => [l.leagueId, lineupKeeps(l)])),
     week: p.week,
     count: moves.length,
     countWhen: moves[0] ? (movesWhen(p, moves[0].at) === " today" ? "today" : "this week") : "this week",

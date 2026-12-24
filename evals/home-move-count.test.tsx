@@ -58,7 +58,8 @@ async function realLeague() {
       const username = snap.user.username;
       const nfl = snap.nfl_state as { week: number; season: string; season_type: string; season_start_date?: string };
       if (nfl.season_type !== "regular") continue;
-      const restore = installSnapshotFetch(snap);
+      // With the captured projections, as production has them (a claim that cuts a set starter is withdrawn, #1036).
+      const restore = installSnapshotFetch(snap, { sleeperWeeks: true });
       try {
         // Sunday 9 AM CT of the capture's week: lineups lead, no trade card.
         const cap = new Date(snap.captured_at);

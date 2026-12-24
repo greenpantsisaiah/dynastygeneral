@@ -5,12 +5,13 @@
  * Isaiah approves a rendered copy of GAME_DAY_TEMPLATE_VERSION.
  */
 
+import { claimsAroundLineup } from "@/lib/decisions/emailed-claims";
 import { valuesCreditHtml, VALUES_CREDIT_PLAIN } from "@/lib/attribution/values-credit";
 import { bannedCopy, exemptNames, visibleText, withoutNames } from "@/lib/email/trade-desk/lint";
 import { esc } from "@/lib/email/trade-desk/render";
 import { tagEmailLinks } from "@/lib/email/link-source";
 import { nothingToSet, type LineupPanel } from "./lineup";
-import { collectMoves, gameDaySubject, heroSubLine, lintLineupStatus, panelHeadline, swingLeague, tidy } from "./panel";
+import { lineupKeeps, collectMoves, gameDaySubject, heroSubLine, lintLineupStatus, panelHeadline, swingLeague, tidy } from "./panel";
 import { checkGroups } from "./moves";
 import { movesSummary, renderMovesHtml, renderMovesText, type MovesArgs, type TradeState } from "./moves";
 import type { WaiverClaim } from "@/lib/email/trade-desk/waivers";
@@ -132,7 +133,9 @@ export function composeGameDayEmail(args: {
   const href = (leagueId: string) => lineupPageHref(args.appUrl, leagueId, args.username);
   const coachHref = (leagueId: string, ask: string) =>
     `${args.appUrl.replace(/\/+$/, "")}/leagues/${encodeURIComponent(leagueId)}/coach?username=${encodeURIComponent(args.username)}&ask=${encodeURIComponent(ask)}`;
-  const movesArgs: MovesArgs = { panel: p, lineupHref: href, claims: args.claims, trades: args.trades, tradeStates: args.tradeStates, briefLabel: "this week's brief", coachHref, appUrl: args.appUrl };
+  // No listed claim cuts a player the lineup plays (#1036).
+  const claims = args.claims && claimsAroundLineup(args.claims, Object.fromEntries(p.leagues.map((l) => [l.leagueId, lineupKeeps(l)]))).kept;
+  const movesArgs: MovesArgs = { panel: p, lineupHref: href, claims, trades: args.trades, tradeStates: args.tradeStates, briefLabel: "this week's brief", coachHref, appUrl: args.appUrl };
   const headline = p.leagues.length ? heroHeadline(movesArgs) : panelHeadline(p);
   const sub = p.leagues.length ? heroSubline(movesArgs) : heroSub(p);
   const listed = movesSummary(movesArgs);
