@@ -41,13 +41,13 @@ async function main() {
   check("the approved copy opens", opened.ok);
   if (!opened.ok) process.exit(1);
 
-  const read = async (s: RealLeagueSnapshot, sleeperWeeks = true) => {
+  const read = async (s: RealLeagueSnapshot, sleeperWeeks = true, username = "izzydabomb") => {
     const restore = installSnapshotFetch(s, { sleeperWeeks });
     try {
       // A fresh copy per read: player values are cached inside one.
       const copy = openSealed(bytes, version);
       if (!copy.ok) throw new Error(copy.reason);
-      return await copy.read.buildTeamRead({ username: "izzydabomb", appUrl: "https://www.dynastygeneral.app", unsubscribeUrl: "https://www.dynastygeneral.app/u", mailingAddress: "1 Sample Street", now: new Date(s.captured_at) });
+      return await copy.read.buildTeamRead({ username, appUrl: "https://www.dynastygeneral.app", unsubscribeUrl: "https://www.dynastygeneral.app/u", mailingAddress: "1 Sample Street", now: new Date(s.captured_at) });
     } finally {
       restore();
     }
@@ -87,6 +87,16 @@ async function main() {
     check(`${name}: no backup, check, auto-sub note or blind spot is cut (${must.length} on the site)`, got.ok && must.length > 0 && lost.length === 0, JSON.stringify(lost));
     check(`${name}: a consolation game is never "does not count"`, got.ok && !/does not count/.test(got.text));
   }
+  // #1110: the sealed copy carries the backup-QB fix. Milton is Philadelphia's QB3 with no projection; McKee is its QB1.
+  const base = loadRealLeagueSnapshot("izzydabomb", { allowStale: true });
+  const seat = (name: string): RealLeagueSnapshot => {
+    const u = base.leagues.flatMap((l) => l.users as unknown as Array<{ user_id: string; display_name: string }>).find((x) => x.display_name === name)!;
+    return { ...base, user: { ...base.user, user_id: u.user_id, username: name, display_name: name }, leagues: base.leagues.filter((l) => l.rosters.some((r) => r.owner_id === u.user_id)) };
+  };
+  const milton = await read(seat("bourbonbandit69"), true, "bourbonbandit69");
+  check("a backup QB who won't play is swapped for the starter on the bench", milton.ok && /Tanner McKee over Joe Milton/.test(milton.text), milton.ok ? milton.text : milton.reason);
+  const murray = await read(seat("topspotpro"), true, "topspotpro");
+  check("a backup QB who won't play is never told to start", murray.ok && /Dotson over Thomas Jr\./.test(murray.text) && !/Murray (over|for)/.test(murray.text), murray.ok ? murray.text : murray.reason);
   const contender = regular.ok ? regular.text.split("\n\n").find((x) => x.startsWith("The Final Countdown")) ?? "" : "";
   check("the 11-2 contender is told to win first too", /Win the title first\. Then sell/.test(contender), contender);
 }
