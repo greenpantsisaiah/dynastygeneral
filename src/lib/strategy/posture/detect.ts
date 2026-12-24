@@ -22,8 +22,8 @@ import {
   resolveRookieRounds,
   type OwnedPick,
 } from "@/lib/players/future-picks";
-import { classifyTier, hasRecentTitle, postureFromRanks } from "./rules";
-import { planName } from "./plan";
+import { hasRecentTitle, pickHalf, postureFromRanks, sharedRank } from "./rules";
+import { pickRankWords, planName } from "./plan";
 import type {
   ChampionHistory,
   ContenderWindow,
@@ -42,7 +42,7 @@ import { countNoun } from "@/lib/voice/count-noun";
 function summarizeFutureCapital(args: {
   myPicks: OwnedPick[];
   totalValue: number;
-  leagueRank: number | null;
+  leagueRank: { first: number; last: number } | null;
   rankTotal: number;
 }): FutureCapitalSummary {
   const bySeason: FutureCapitalSummary["by_season"] = {};
@@ -63,10 +63,13 @@ function summarizeFutureCapital(args: {
     else if (p.round === 3) slot.round_3 += p.count;
     else slot.round_4_plus += p.count;
   }
+  const rank = args.leagueRank;
   return {
     by_season: bySeason,
     total_value: args.totalValue,
-    league_rank: args.leagueRank,
+    league_rank: rank?.first ?? null,
+    // Only on a tie, so a team level with nobody carries no new field (Coach context unchanged).
+    ...(rank && rank.last > rank.first ? { league_rank_last: rank.last, league_rank_words: pickRankWords(rank.first, rank.last, args.rankTotal) } : {}),
     rank_total: args.rankTotal,
     total_first_rounders: totalFirsts,
   };
@@ -102,10 +105,16 @@ export function rankBand(rank: number | null, n: number): "near the top" | "mid-
   return "mid-pack";
 }
 
+/** rankBand for a pick rank that may be shared: "level" when the tie runs across bands. */
+function pickBand(first: number | null, last: number | null | undefined, n: number): ReturnType<typeof rankBand> | "level" {
+  const band = rankBand(first, n);
+  return band === rankBand(last ?? first, n) ? band : "level";
+}
+
 /** "mid-pack now and later" / "mid-pack now, near the bottom in picks". */
-export function axesRead(valueRank: number | null, futureRank: number | null, n: number): string {
+export function axesRead(valueRank: number | null, futureRank: number | null, n: number, futureRankLast?: number | null): string {
   const now = rankBand(valueRank, n);
-  const later = rankBand(futureRank, n);
+  const later = pickBand(futureRank, futureRankLast, n);
   return now === later ? `${now} now and later` : `${now} now, ${later} in picks`;
 }
 
@@ -122,6 +131,8 @@ export function headlineFor(
   facts: {
     valueRank: number | null;
     futureRank: number | null;
+    /** Last rank of a pick tie (sharedRank); absent when nobody is level. */
+    futureRankLast?: number | null;
     totalTeams: number;
     firstRounders: number;
     lastTitle: string | null;
@@ -136,11 +147,11 @@ export function headlineFor(
 ): string {
   const { valueRank: v, futureRank: f, totalTeams: n, firstRounders: r1, lastTitle } = facts;
   const value = v != null ? `${ordinal(v)} of ${n} in roster value` : `roster value unranked in a ${n}-team league`;
-  const future = f != null ? `${ordinal(f)} in future picks` : "future picks unranked";
+  const future = f != null ? `${pickRankWords(f, facts.futureRankLast, n)} in future picks` : "future picks unranked";
   // The build plans (rebuilder, teardown, tank) already read as next season's
   // plans; the others claim something about now, which the results overrule.
   if (facts.outOfRace && (category === "contender" || category === "win_now" || category === "balanced")) {
-    const later = rankBand(f, n);
+    const later = pickBand(f, facts.futureRankLast, n);
     return `${value}, ${future}: out of the ${facts.outOfRace} race now${later === "unranked" ? "" : `, ${later} in picks`}.`;
   }
   const firsts = `${countNoun(r1, "future first")}${facts.throughSeason ? ` through ${facts.throughSeason}` : ""}`;
@@ -159,7 +170,7 @@ export function headlineFor(
       // The classifier's mixed-signal fallback also lands here (e.g. 5th
       // now, 11th in picks), so each axis is described on its own
       // (reviewer, #227: one "mid-pack" read was false for those).
-      return `${value}, ${future}: ${axesRead(v, f, n)}.`;
+      return `${value}, ${future}: ${axesRead(v, f, n, facts.futureRankLast)}.`;
     case "rebuilder":
       return year ? `${planName("rebuilder")}: ${value}, ${firsts}. Title window opens ${year}.` : `${planName("rebuilder")}: ${value}, ${firsts}.`;
     case "teardown":
@@ -264,15 +275,15 @@ export function classifyRosterPosture(args: {
     );
     futureTotalsByRoster.push({ roster_id: rid, total_value: value });
   }
-  futureTotalsByRoster.sort((a, b) => b.total_value - a.total_value);
-  const myFutureRank =
-    futureTotalsByRoster.findIndex((r) => r.roster_id === myRosterId) + 1 ||
-    null;
+  // Teams with equal picks share a rank: sorting them gave a rank by Sleeper's roster order (#1131).
+  const futureRank = rosterIds.includes(myRosterId) ? sharedRank(futureTotalsByRoster.map((r) => r.total_value), myFutureValue) : null;
+  const myFutureRank = futureRank?.first ?? null;
+  const myFutureRankLast = futureRank?.last ?? null;
 
   const futureCapital = summarizeFutureCapital({
     myPicks,
     totalValue: myFutureValue,
-    leagueRank: myFutureRank,
+    leagueRank: futureRank,
     rankTotal: futureTotalsByRoster.length,
   });
 
@@ -285,12 +296,13 @@ export function classifyRosterPosture(args: {
   const fromRanks = postureFromRanks({
     valueRank: myCurrentValueRank,
     futureRank: myFutureRank,
+    futureRankLast: myFutureRankLast,
     totalTeams,
     recentChampion,
     lastTitleSeason: lastWin?.season ?? null,
   });
   let { category, confidence } = fromRanks;
-  const futureTier = classifyTier(myFutureRank, totalTeams);
+  const picksIn = pickHalf(myFutureRank, myFutureRankLast, totalTeams);
   const { signal } = fromRanks;
   const signals: string[] = [signal];
 
@@ -310,7 +322,8 @@ export function classifyRosterPosture(args: {
   let seasonDriven: string | null = null;
   let seasonDecided = false;
   if (seasonLine && (category === "tank" || category === "rebuilder" || category === "teardown" || category === "balanced")) {
-    category = futureTier === "top_3" || futureTier === "top_half" ? "contender" : "win_now";
+    // Level across the halves: no surplus to spend, so Contender, as in postureFromRanks.
+    category = picksIn === "top" || picksIn === "level" ? "contender" : "win_now";
     seasonDriven = seasonReason;
     confidence = 0.7;
     signals.length = 0;
@@ -334,10 +347,10 @@ export function classifyRosterPosture(args: {
   // roster with thin picks has no case for a sell-off (Finders Keepers, 4th
   // in value, 8th in picks). A 0-14 team holding the 1.01 read "Middle ...
   // no plan to be on or off" (customer seats, Dec 16, 12 Man.).
-  if (outOfRace && season && category === "balanced" && (futureTier === "top_3" || futureTier === "top_half")) {
+  if (outOfRace && season && category === "balanced" && picksIn === "top") {
     category = "rebuilder";
     const decided = "title_pct" in season ? `${formatOdds(season.playoff_pct ?? 0)} to make the playoffs` : "out of the title bracket";
-    seasonDriven = `this season is decided (${decided})${myFutureRank != null ? ` and you are ${ordinal(myFutureRank)} in future picks` : ""}, so the plan is next season`;
+    seasonDriven = `this season is decided (${decided})${myFutureRank != null ? ` and you are ${pickRankWords(myFutureRank, myFutureRankLast, totalTeams)} in future picks` : ""}, so the plan is next season`;
     seasonDecided = true;
     confidence = 0.7;
   }
@@ -390,11 +403,13 @@ export function classifyRosterPosture(args: {
     recommended_lens: lensFor(category),
     season_reason: seasonDriven,
     // Only set when true, so a team the flip does not touch carries no new field (Coach context unchanged).
+    ...(fromRanks.picksLevel && !seasonDriven ? { picks_level: true as const } : {}),
     ...(seasonDecided ? { season_decided: true as const } : {}),
     out_of_race: outOfRace,
     headline: headlineFor(category, window, {
       valueRank: myCurrentValueRank,
       futureRank: myFutureRank,
+      futureRankLast: myFutureRankLast,
       totalTeams,
       firstRounders: futureCapital.total_first_rounders,
       lastTitle: championHistory?.seasons.find((s) => s.was_me)?.season ?? null,

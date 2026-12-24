@@ -35,7 +35,7 @@ import { countNoun, pluralize } from "@/lib/voice/count-noun";
  * send guard treats it like the weekly brief's version: the preview notice
  * (with the Hold button) reaches the admin list before the first broadcast.
  */
-export const OFFSEASON_BRIEF_TEMPLATE_VERSION = "2026-12-18.offseason-v2";
+export const OFFSEASON_BRIEF_TEMPLATE_VERSION = "2026-12-24.offseason-v3";
 
 /** One season-type read for every surface (strategy/verdict/season-phase.ts). */
 export { isOffseasonType } from "@/lib/strategy/verdict/season-phase";

@@ -153,7 +153,8 @@ console.log("\n6. Season results outrank roster value (ad funnel audit 2026-12-0
   // #258: the other direction. A team out of the race this season is never
   // read as mid-pack or better NOW (Vic, 12 Man., 0-12 on purpose, read
   // "6th of 12 in roster value, 2nd in future picks: mid-pack now and later").
-  const midSnap = { ...s12, draft: { rounds: 4, traded_picks: [] } } as unknown as LeagueSnapshot;
+  // Roster 1 also holds roster 2's 2027 1st, so its picks rank 1st outright. With no trades all 12 are level (#1131).
+  const midSnap = { ...s12, draft: { rounds: 4, traded_picks: [{ season: "2027", round: 1, original_owner: 2, current_owner: 1 }] } } as unknown as LeagueSnapshot;
   const banned = /(mid-pack|near the top) now/;
   for (const [label, rank] of [["mid-pack value", 6], ["top-3 value", 2], ["top-half value", 5]] as const) {
     const out = classifyRosterPosture({ snap: midSnap, myRosterId: 1, myCurrentValueRank: rank, totalTeams: 12, season: { title_pct: 0.001, teams: 12, playoff_pct: 0.004 } });
@@ -174,6 +175,11 @@ console.log("\n6. Season results outrank roster value (ad funnel audit 2026-12-0
     const before = classifyRosterPosture({ snap: thinPicks, myRosterId: 1, myCurrentValueRank: 5, totalTeams: 12 });
     const out = classifyRosterPosture({ snap: thinPicks, myRosterId: 1, myCurrentValueRank: 5, totalTeams: 12, season: { bracket: "eliminated" } });
     check("out of the race, Middle with bottom-half picks stays Middle", before.category === "balanced" && out.category === "balanced", `${before.category} (picks rank ${before.future_capital.league_rank}) -> ${out.category}`);
+  }
+  // Level with all 12 in picks: there is no top-half pick rank to build on, so the tie never makes it a Patient build (#1131).
+  {
+    const out = classifyRosterPosture({ snap: { ...s12, draft: { rounds: 4, traded_picks: [] } } as unknown as LeagueSnapshot, myRosterId: 1, myCurrentValueRank: 5, totalTeams: 12, season: { bracket: "eliminated" } });
+    check("out of the race, Middle level in picks stays Middle and says so", out.category === "balanced" && /level with all 12 in future picks: out of the title race now, level in picks/.test(out.headline), `${out.category}: ${out.headline}`);
   }
   const bubble = classifyRosterPosture({ snap: midSnap, myRosterId: 1, myCurrentValueRank: 6, totalTeams: 12, season: { title_pct: 0.03, teams: 12, playoff_pct: 0.3 } });
   check("still in the playoff race (30%): keeps the roster value read", /mid-pack now/.test(bubble.headline) && !bubble.signals.some((x) => /decided/.test(x)), bubble.headline);

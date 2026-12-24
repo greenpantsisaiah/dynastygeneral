@@ -16,6 +16,7 @@
  */
 
 import type { LeagueOutlook } from "@/lib/strategy/league-outlook/compute";
+import { sharedRank } from "@/lib/strategy/posture/rules";
 import { tierForLeagueRank } from "@/lib/strategy/league-outlook/rank-tier";
 
 type TeamRow = LeagueOutlook["teams"][number];
@@ -50,10 +51,8 @@ export function LeagueDivergence({
 
   // Sort by win-now (the headline view).
   const ranked = [...teams].sort((a, b) => b.win_now - a.win_now);
-  // Per-team future rank for the secondary label.
-  const byFuture = [...teams].sort((a, b) => b.future - a.future);
-  const futureRankById = new Map<number, number>();
-  byFuture.forEach((t, idx) => futureRankById.set(t.roster_id, idx + 1));
+  // Per-team future rank for the secondary label. Equal scores share a rank (#1131).
+  const futures = teams.map((t) => t.future);
 
   return (
     <section className="rounded-lg border border-border-soft bg-surface px-4 py-5 sm:px-5">
@@ -76,8 +75,7 @@ export function LeagueDivergence({
         {ranked.map((t, idx) => {
           const rank = idx + 1;
           const tier = tierForLeagueRank(rank, teams.length);
-          const futureRank =
-            futureRankById.get(t.roster_id) ?? teams.length;
+          const future = sharedRank(futures, t.future);
           return (
             <div
               key={t.roster_id}
@@ -116,7 +114,7 @@ export function LeagueDivergence({
                 className="[grid-area:nowbar]"
               />
               <div className="[grid-area:futlbl] font-mono text-[10px] uppercase tracking-[0.14em] text-muted-2">
-                Future {t.future} · {ordinal(futureRank)}
+                Future {t.future} · {future.last > future.first ? "tied " : ""}{ordinal(future.first)}
               </div>
               <ScoreBar
                 value={t.future}

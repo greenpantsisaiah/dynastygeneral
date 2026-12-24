@@ -11,6 +11,7 @@
  * not invisible.
  */
 
+import { pickRankWords } from "@/lib/strategy/posture/plan";
 import type { FutureCapitalSummary } from "@/lib/strategy/posture/types";
 import {
   CLASS_STRENGTH_AS_OF,
@@ -55,7 +56,9 @@ export function FuturePickCabinet({
           >
             league rank ·{" "}
             <span className="text-foreground">
-              {capital.league_rank} of {capital.rank_total}
+              {capital.league_rank_last
+                ? pickRankWords(capital.league_rank, capital.league_rank_last, capital.rank_total, { of: true })
+                : `${capital.league_rank} of ${capital.rank_total}`}
             </span>
           </span>
         )}

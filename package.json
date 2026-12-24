@@ -100,6 +100,7 @@
     "test:game-day-baseline": "tsx --tsconfig tsconfig.json evals/game-day-baseline.test.ts",
     "test:game-day-early-calls": "tsx --tsconfig tsconfig.json evals/game-day-early-calls.test.ts",
     "test:missed-practice": "tsx --tsconfig tsconfig.json evals/missed-practice.test.ts",
+    "test:pick-rank-ties": "tsx --tsconfig tsconfig.json evals/pick-rank-ties.test.ts",
     "test:short-name": "tsx --tsconfig tsconfig.json evals/short-name.test.ts",
     "test:send-now-result": "tsx --tsconfig tsconfig.json evals/send-now-result.test.ts",
     "test:actionable-intelligence": "tsx --tsconfig tsconfig.json evals/actionable-intelligence.test.ts",

@@ -20,6 +20,7 @@ import { valuesCreditHtml, VALUES_CREDIT_PLAIN } from "@/lib/attribution/values-
 import type { DeskLeague } from "@/lib/email/trade-desk/model";
 import { VOICE_COLOR, VOICE_NAME } from "@/lib/email/trade-desk/model";
 import { esc, ordinal } from "@/lib/email/trade-desk/render";
+import { pickRankWords } from "@/lib/strategy/posture/plan";
 import { MAX_HTML_BYTES, bannedCopy, userSuppliedNames, visibleText } from "@/lib/email/trade-desk/lint";
 import { decisionItemHref, type DecisionItem, type LeagueCallItem, type TradeItem } from "@/lib/decisions/items";
 import { teamTile, type TeamTile } from "@/lib/decisions/character";
@@ -37,7 +38,7 @@ const PLAN_COLOR_OF = (c: PostureCategory) => PLAN_COLOR[c];
 /** Bump on ANY change to the rendered email (a new version reaches signups 12h after its Hold preview; src/lib/email/holds.ts). */
 // The Founder Pro line is part of the render, so the day the offer opens the
 // version changes and the new email gets its own Hold preview first.
-export const WELCOME_BRIEF_TEMPLATE_VERSION = `2026-12-21.welcome13${founderProOpen() ? ".fp" : ""}`;
+export const WELCOME_BRIEF_TEMPLATE_VERSION = `2026-12-24.welcome14${founderProOpen() ? ".fp" : ""}`;
 
 /** Team rows shown before "and N more on your home". */
 export const WELCOME_TEAMS_SHOWN = 6;
@@ -340,9 +341,10 @@ const greyChip = (t: string) =>
   `<span style="display:inline-block;font-family:${SANS};font-size:12px;font-weight:600;line-height:1;padding:6px 9px;border-radius:999px;color:${C.ink};background-color:#F1EEE8;white-space:nowrap;margin:0 4px 4px 0;">${esc(t)}</span>`;
 const secLabel = (t: string) => `<div style="margin-top:16px;">${kicker(esc(t))}</div>`;
 
-function rankBarHtml(label: string, rank: number, n: number, color: string): string {
-  const cells = Array.from({ length: n }, (_, i) => `<td bgcolor="${i + 1 === rank ? color : "#E8E3D9"}" height="10"></td>`).join("");
-  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:6px;font-family:${SANS};"><tr><td style="font-size:12px;color:${C.ink2};">${esc(label)}</td><td align="right" style="font-size:12px;font-weight:700;color:${C.ink};">${esc(`${ordinal(rank)} of ${n}`)}</td></tr></table>
+/** One cell a team. A tie fills every rank it shares; level with the whole league fills none, so it never reads as a full bar. */
+function rankBarHtml(label: string, rank: number, n: number, color: string, last = rank): string {
+  const cells = Array.from({ length: n }, (_, i) => `<td bgcolor="${last - rank + 1 < n && i + 1 >= rank && i + 1 <= last ? color : "#E8E3D9"}" height="10"></td>`).join("");
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:6px;font-family:${SANS};"><tr><td style="font-size:12px;color:${C.ink2};">${esc(label)}</td><td align="right" style="font-size:12px;font-weight:700;color:${C.ink};">${esc(pickRankWords(rank, last, n, { of: true }))}</td></tr></table>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="2" style="margin-top:2px;table-layout:fixed;font-size:0;line-height:0;"><tr>${cells}</tr></table>`;
 }
 
@@ -449,7 +451,7 @@ function weekNoteHtml(note: string | null): string {
 
 function readCardHtml(r: WelcomeRead, a: WelcomeBriefArgs, call: WeekCall | undefined): string {
   const app = a.appUrl.replace(/\/$/, "");
-  const bars = `${rankBarHtml("Roster value", r.valueRank, r.teams, r.dot)}${rankBarHtml("Future picks", r.futureRank, r.teams, r.dot)}`;
+  const bars = `${rankBarHtml("Roster value", r.valueRank, r.teams, r.dot)}${rankBarHtml("Future picks", r.futureRank, r.teams, r.dot, r.futureRankLast)}`;
   // The map sits beside the rank bars (the approved mockup), small: the dots are the league, the colored dot is you.
   const vs = r.mapQuery
     ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:12px;"><tr><td width="150" valign="top" style="padding-right:12px;"><img src="${esc(`${app}/api/img/build-map?${r.mapQuery}&v=thumb`)}" width="150" alt="${esc(r.mapAlt)}" style="display:block;width:150px;height:auto;border:1px solid ${C.rule};border-radius:6px;"></td><td valign="top">${bars}</td></tr></table>`
@@ -492,9 +494,12 @@ function oneSeasonRow(t: TeamTile, l: DeskLeague | undefined, first: boolean, ca
   return `<tr><td valign="top" width="45%" style="padding:8px 8px 8px 0;${line}font-size:14px;color:${C.ink};"><b>${esc(t.leagueName)}</b>${standing ? `<br><span style="font-size:12px;color:${C.ink2};">${esc(standing)}</span>` : ""}</td><td valign="top" align="right" style="padding:8px 0;${line}font-size:13px;line-height:1.45;color:${C.ink};">${right}</td></tr>`;
 }
 
+/** The hero row's pick rank, short enough to sit beside the league name on a phone: "8 of 12", "tied 3 to 8", "all level" (#1131). */
+const picksShort = (r: WelcomeRead) => (r.futureRankLast - r.futureRank + 1 >= r.teams ? "all level" : r.futureRankLast > r.futureRank ? `tied ${r.futureRank} to ${r.futureRankLast}` : `${r.futureRank} of ${r.teams}`);
+
 function readsHeroHtml(reads: WelcomeRead[]): string {
   const rows = reads
-    .map((r, i) => `<tr><td valign="top" style="padding:9px 0;${i ? `border-top:1px solid ${C.rule};` : ""}">${dotHtml(r.dot)} <b style="font:700 15px ${SANS};color:${C.ink};vertical-align:middle;">${esc(r.leagueName)}</b><div style="margin:3px 0 0 16px;font:13px/1.4 ${SANS};color:${C.ink2};">${esc(r.job)}</div></td><td valign="top" align="right" style="padding:9px 0;${i ? `border-top:1px solid ${C.rule};` : ""}">${planChip(r)}<div style="margin-top:4px;font:11px ${SANS};color:${C.ink2};white-space:nowrap;">value ${r.valueRank} of ${r.teams} · picks ${r.futureRank} of ${r.teams}</div></td></tr>`)
+    .map((r, i) => `<tr><td valign="top" style="padding:9px 0;${i ? `border-top:1px solid ${C.rule};` : ""}">${dotHtml(r.dot)} <b style="font:700 15px ${SANS};color:${C.ink};vertical-align:middle;">${esc(r.leagueName)}</b><div style="margin:3px 0 0 16px;font:13px/1.4 ${SANS};color:${C.ink2};">${esc(r.job)}</div></td><td valign="top" align="right" style="padding:9px 0;${i ? `border-top:1px solid ${C.rule};` : ""}">${planChip(r)}<div style="margin-top:4px;font:11px ${SANS};color:${C.ink2};white-space:nowrap;">value ${r.valueRank} of ${r.teams} · picks ${picksShort(r)}</div></td></tr>`)
     .join("");
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:12px;">${rows}</table>${p("Plan = where your roster value and future picks rank in that league. Each team is broken down below.", 12, C.mute, 8)}`;
 }
@@ -521,7 +526,7 @@ export function readsSubject(reads: WelcomeRead[]): string {
 function readText(r: WelcomeRead, call: WeekCall | undefined): string[] {
   const out = [`${r.leagueName} (${r.plan.name}${r.record ? `, ${r.record}` : ""})`, `  ${r.headline}.`];
   if (r.buildLine) out.push(`  Build: ${r.buildLine}.`);
-  out.push(`  Roster value ${ordinal(r.valueRank)} of ${r.teams}. Future picks ${ordinal(r.futureRank)} of ${r.teams}.`);
+  out.push(`  Roster value ${ordinal(r.valueRank)} of ${r.teams}. Future picks ${pickRankWords(r.futureRank, r.futureRankLast, r.teams, { of: true })}.`);
   if (r.rooms) out.push(`  Rooms: ${r.rooms.map((x) => `${x.pos} ${ordinal(x.rank)}`).join(", ")}.`);
   if (r.mix) out.push(`  The ${r.teams} teams by plan: ${r.mix.map((m) => `${m.name}${m.mine ? " (you)" : ""} ${m.count}`).join(", ")}.`);
   if (r.firsts) out.push(`  ${r.firsts.caption}`);
@@ -658,7 +663,7 @@ ${useReads ? `${readsHero}${readCards}${oneSeasonCard}${unreadLine ? card(p(esc(
   const out: string[] = ["DYNASTY GENERAL · YOUR FIRST READ (BETA)", ""];
   if (useReads) {
     out.push([a.ownerName, "Your first read"].filter(Boolean).join(" · "), reads.length === 1 ? "Your dynasty team" : `Your ${reads.length} dynasty teams`, "");
-    for (const r of reads) out.push(`${r.leagueName}: ${r.plan.name}. ${r.job}. Value ${r.valueRank} of ${r.teams}, picks ${r.futureRank} of ${r.teams}.`);
+    for (const r of reads) out.push(`${r.leagueName}: ${r.plan.name}. ${r.job}. Value ${r.valueRank} of ${r.teams}, picks ${picksShort(r)}.`);
     out.push("");
     for (const r of reads) out.push(...readText(r, calls.get(r.leagueId)), "");
     if (oneSeason.length) {
