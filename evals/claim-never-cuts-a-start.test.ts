@@ -103,10 +103,8 @@ async function main() {
   check("Friday the claim is gone", !claimsOf(friday).some((c) => c.leagueId === id));
   check("Friday one line says why", !!hold?.line.includes("adding Nicholas Singleton would cut Chris Rodriguez Jr., and this week's lineup needs him."), hold?.line);
   check("a claim nobody emailed carries no \"the brief said\" line", !!hold && !hold.changedFrom);
-  const others = claimsOf(friday).map((c) => c.leagueId);
-  const thuOthers = claimsOf(thu.compose()).map((c) => c.leagueId).filter((x) => x !== id);
-  check("claims in the other leagues stay", thuOthers.length > 0 && thuOthers.every((x) => others.includes(x)), others);
-  check("the next league's claim takes the open place under the cap", others.length === claimsOf(thu.compose()).length, others);
+  const others = claimsOf(friday).map((c) => c.leagueId).sort();
+  check("claims in the other leagues stay", JSON.stringify(others) === JSON.stringify(claimsOf(thu.compose()).map((c) => c.leagueId).filter((x) => x !== id).sort()), others);
 
   for (const [label, s] of [["Friday", friDone], ["Saturday", satDone]] as const) {
     check(`${label}, once he is in the lineup: set, and still protected`, !!s.inputs.lineups?.keeps?.[id]?.set.includes(RODRIGUEZ));

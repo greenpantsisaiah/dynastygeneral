@@ -164,18 +164,11 @@ export function composeWeekDecisions(args: {
   /** The lineup desk, so a "checked waivers" line shows only where nothing else moves. */
   lineups?: LineupDesk | null;
 }): { items: DecisionItem[]; digest: DecisionDigest; holds: ClaimHold[]; tradeNotes: EmailedTradeNote[]; playoffs: Record<string, DeskPlayoff | null>; playoffChanges: Record<string, PlayoffChange | null> } {
-  // No claim cuts a player this week's lineup plays (#1036). Withdrawn per league, before the claim cap, so the
-  // next league's claim takes the open place; the league says why, and pinEmailedClaims reads that hold too.
-  const keeps = args.lineups?.keeps ?? {};
-  const deskLeagues = args.inputs.leagues.map((l) => {
-    const r = claimsAroundLineup(l.waivers ?? [], keeps);
-    return r.holds.length ? { ...l, waivers: r.kept, waiverHolds: [...(l.waiverHolds ?? []), ...r.holds] } : l;
-  });
   const model = buildTradeDeskModel({
     ownerName: args.ownerName,
     tier: args.tier,
     resultsWeek: args.inputs.resultsWeek,
-    leagues: deskLeagues,
+    leagues: args.inputs.leagues,
     seasonStartDate: args.seasonStartDate,
     // Same rule as the email: a trade whose trade-by time has passed is gone.
     now: args.now,
@@ -188,9 +181,11 @@ export function composeWeekDecisions(args: {
   const timed = (pinnedEmailed.claims ?? []).map((c) => claimTiming(c, args.now, { kickoffOf }));
   // A locked emailed claim leaves the page with one line saying why (OR35), never silence.
   const lockedHolds = args.now ? lockedClaimHolds(timed, nextBriefDayLabel(args.now)) : [];
-  // A saved emailed claim can name a drop today's check no longer does: the same rule, once more.
+  // No claim cuts a player this week's lineup plays (#1036): it leaves with one line saying why.
+  // After the claim cap: the league page reads only its own league's lineup, so a rule before the cap would let
+  // /home and the league page pick different claims (evals/league-page-parity.test.ts).
   const emailedAdds = new Set((args.emailedClaims?.claims ?? []).map((c) => `${c.leagueId}:${c.add.id}`));
-  const beside = claimsAroundLineup(openClaims(timed), keeps, emailedAdds);
+  const beside = claimsAroundLineup(openClaims(timed), args.lineups?.keeps ?? {}, emailedAdds);
   const pinnedRaw = { ...pinnedEmailed, claims: beside.kept, claimHolds: [...(pinnedEmailed.claimHolds ?? []), ...lockedHolds, ...beside.holds] };
   // The drop analysts re-read against this week's lineup (OR35): a saved or live
   // dissent never argues to cut a player the lineup card beside it plays.
@@ -200,7 +195,7 @@ export function composeWeekDecisions(args: {
     : pinnedRaw;
   const live = buildDecisionItems({ model: pinned, season: args.season });
   // Each emailed trade is re-checked against today's rosters (OR35, #727).
-  const leagueById = new Map(deskLeagues.map((l) => [l.leagueId, l]));
+  const leagueById = new Map(args.inputs.leagues.map((l) => [l.leagueId, l]));
   const overlaid = overlayEmailedTrades({ ...live, emailed: args.emailedTrades, now: args.now, offReason: (t) => emailedTradeOff(t, t.league_id ? leagueById.get(t.league_id) : undefined) });
   // One hole, one player (#476): a claim whose add this week's lineup fix passed over says who it starts and why.
   const notes = args.lineups?.claimNotes ?? [];
