@@ -458,7 +458,9 @@ export async function buildBriefLeagues(args: {
               posture,
               valueRank,
               championHistory,
-              matchupsAhead: matchupsByWeek[resultsWeek + 1] ?? null,
+              // Records stop counting when the fantasy playoffs start, so from then on no game can move a pick the card orders by
+              // standings, and there is nobody to root against (#1132, 12 Man.).
+              matchupsAhead: resultsWeek + 1 < playoffWeekStart ? (matchupsByWeek[resultsWeek + 1] ?? null) : null,
               playerOf: (id) => {
                 const p = players.get(id) as { full_name?: string; first_name?: string; last_name?: string; position?: string; age?: number } | undefined;
                 if (!p) return null;

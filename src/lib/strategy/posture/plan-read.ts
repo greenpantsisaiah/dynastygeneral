@@ -152,7 +152,7 @@ export function buildPlanRead(args: {
   posture: RosterPosture;
   valueRank: number | null;
   championHistory?: ChampionHistory | null;
-  /** The week ahead's matchup rows (Sleeper), for the "root against" line. */
+  /** The week ahead's matchup rows (Sleeper), for the "root against" line. Null once that week is a fantasy playoff week: records are final. */
   matchupsAhead?: Array<{ roster_id: number; matchup_id: number | null }> | null;
   /** Player meta and scoring value, by Sleeper id. */
   playerOf: (id: string) => PlanPlayer | null;
