@@ -1589,6 +1589,8 @@ export interface LineupDesk {
   claimNotes?: Array<{ leagueId: string; addName: string; note: string }>;
   /** Per league, every player the lineup plays this week (playingThisWeek), so a drop analyst never argues to cut one (OR35). */
   playing?: Record<string, string[]>;
+  /** Per league, the bench players the lineup card starts (benchStarts), so no claim cuts one (#1036). */
+  benchStarts?: Record<string, string[]>;
 }
 
 /**
@@ -1609,6 +1611,16 @@ export function playingThisWeek(l: LeagueLineup): string[] {
     out.add(sw.bench.id);
   }
   return [...out];
+}
+
+/**
+ * The bench players this week's lineup card starts (a fix, a swap, or the
+ * fallback for a game-time call): playingThisWeek minus the starters already
+ * set. No claim beside the card may cut one (claimsBesideStarts, #1036).
+ */
+export function benchStarts(l: LeagueLineup): string[] {
+  const set = new Set((l.startersAtSend ?? []).map((s) => s.id));
+  return playingThisWeek(l).filter((id) => !set.has(id));
 }
 
 /**
@@ -1780,6 +1792,7 @@ export function buildLineupDesk(p: LineupPanel): LineupDesk | null {
   const desk: LineupDesk = {
     claimNotes,
     playing: Object.fromEntries(p.leagues.map((l) => [l.leagueId, playingThisWeek(l)])),
+    benchStarts: Object.fromEntries(p.leagues.map((l) => [l.leagueId, benchStarts(l)])),
     week: p.week,
     count: moves.length,
     countWhen: moves[0] ? (movesWhen(p, moves[0].at) === " today" ? "today" : "this week") : "this week",

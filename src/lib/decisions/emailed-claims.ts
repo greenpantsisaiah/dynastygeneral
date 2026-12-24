@@ -250,3 +250,37 @@ export function lockedClaimHolds(claims: readonly WaiverClaim[], nextBriefLabel:
     }));
 }
 
+/**
+ * A claim never cuts a player the lineup card beside it starts (#1036). The claim picks its drop from who will
+ * not score; the lineup card can still need that player when a better bench option has kicked off (Finders
+ * Keepers, Christmas Day 2026: "Start Chris Rodriguez Jr." above "drop Chris Rodriguez Jr."). Such a claim is
+ * withdrawn, with one line that says why, never silence (OR35). `starts` is the lineup's `benchStarts`, so an
+ * upgrade that cuts the starter it replaces is untouched.
+ */
+export function claimsBesideStarts(
+  claims: readonly WaiverClaim[],
+  starts: Readonly<Record<string, readonly string[]>>,
+  emailedAddIds: ReadonlySet<string> = new Set(),
+): { kept: WaiverClaim[]; holds: ClaimHold[] } {
+  const kept: WaiverClaim[] = [];
+  const holds: ClaimHold[] = [];
+  for (const c of claims) {
+    const on = new Set(starts[c.leagueId] ?? []);
+    const cut = [c.drop, ...(c.extraDrops ?? [])].find((d) => !!d && on.has(d.id));
+    if (!cut) {
+      kept.push(c);
+      continue;
+    }
+    holds.push({
+      leagueId: c.leagueId,
+      leagueName: c.leagueName,
+      position: c.position,
+      add: c.add,
+      keep: { id: cut.id, name: cut.name },
+      line: endSentence(`No claim in ${beforeMark(c.leagueName)}: adding ${c.add.name} would cut ${cut.name}, and this week's lineup needs him`),
+      ...(emailedAddIds.has(`${c.leagueId}:${c.add.id}`) ? { changedFrom: said(c) } : {}),
+      kind: "stash",
+    });
+  }
+  return { kept, holds };
+}

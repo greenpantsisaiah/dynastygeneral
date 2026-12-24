@@ -969,7 +969,7 @@ export const claimValue = (c: WaiverClaim) =>
 /** Why this drop, and the close second when there is one (Isaiah, 2026-12-01: "which player to drop is agonizing"). */
 export const claimDrop = (c: WaiverClaim) =>
   [
-    c.dropChangedFrom?.length ? `Updated since the brief, which said drop ${c.dropChangedFrom.join(" and ")}.` : null,
+    c.dropChangedFrom?.length ? endSentence(`Updated since the brief, which said drop ${c.dropChangedFrom.join(" and ")}`) : null,
     c.dropWhy,
     // The three analysts on the drop (dropVoices), one line: agreement or the named dissent.
     c.dropVoices?.summary ?? null,
