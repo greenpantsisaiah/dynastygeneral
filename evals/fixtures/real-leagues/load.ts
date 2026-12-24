@@ -38,6 +38,8 @@ export interface RealLeagueSnapshot {
   sleeper_weeks_file?: string;
   /** Set only on a pinned phase snapshot: the current season's Sleeper totals captured with it. */
   season_stats_file?: string;
+  /** Set only by a scenario: the nflverse injuries CSV the practice read replays (#1130). Absent: nobody has a row. */
+  practice_report_csv?: string;
 }
 
 export function snapshotAgeDays(capturedAt: string, now = Date.now()): number {

@@ -79,6 +79,9 @@ export const isEarlyHold = (f: StrategistFix) => f.kind === "game_time" && !!f.e
 /** A game-time starter still waiting on his inactives: no early call. */
 const isPendingCheck = (f: StrategistFix) => f.kind === "game_time" && !f.startFallback && !f.earlyCall;
 const fmtAvg = (n: number) => fmt1(Math.round(n * 10) / 10);
+/** "a 7 in 10 chance he plays", and why it is lower when he sat out practice: "a 4 in 10 chance he plays after missing practice". */
+const playChance = (rate: number, p: { injury: string | null; missedPractice?: boolean }) =>
+  `a ${Math.max(1, Math.round(rate * 10))} in 10 chance he plays${p.injury === "Questionable" && p.missedPractice ? " after missing practice" : ""}`;
 /**
  * The reason for an early game-time call in one sentence (design-qa round 3 on #468, the mockup's
  * "Monangai averages 14.2 points a game; Price averages 8.6." shape). "Averages" is only ever a raw
@@ -99,13 +102,12 @@ export function earlyReason(f: StrategistFix, surname: Namer): string {
     const clock = c.start && !third ? "and his news comes" : `and ${S}'s news comes`;
     return `${a[0]} averages ${fmtAvg(a[1])} points a game; ${b[0]} averages ${fmtAvg(b[1])}${third}, ${clock} after ${R} kicks off.`;
   }
-  const tens = Math.max(1, Math.round(c.playRate * 10));
   if (c.thinFallbackGames != null && !c.start) {
     const n = c.thinFallbackGames;
-    return `${S}'s news comes after ${R} kicks off: ${S} ${fmt1(c.starterIfPlays)} points expected counting a ${tens} in 10 chance he plays; ${R} has ${n === 1 ? "1 game" : `${n} games`} to measure, too few to start over him.`;
+    return `${S}'s news comes after ${R} kicks off: ${S} ${fmt1(c.starterIfPlays)} points expected counting ${playChance(c.playRate, st)}; ${R} has ${n === 1 ? "1 game" : `${n} games`} to measure, too few to start over him.`;
   }
   const third = ru ? `, ${surname(ru.name)} ${fmt1(ru.value)} next best` : "";
-  return `${S}'s news comes after ${R} kicks off: ${S} ${fmt1(c.starterIfPlays)} points expected counting a ${tens} in 10 chance he plays, ${R} ${fmt1(c.fallback)} points expected${third}.`;
+  return `${S}'s news comes after ${R} kicks off: ${S} ${fmt1(c.starterIfPlays)} points expected counting ${playChance(c.playRate, st)}, ${R} ${fmt1(c.fallback)} points expected${third}.`;
 }
 /** The early hold, said as a decision with both numbers: never an if-out check whose news comes too late. */
 export function earlyHoldLine(f: StrategistFix, l: LeagueLineup, inL = true): string {
@@ -131,9 +133,8 @@ export function earlyHoldShort(f: StrategistFix, l: LeagueLineup, nm: (n: string
     // Over ROW_MAX_CHARS the row keeps the call and both numbers the engine compared, without the clock story
     // (scenario matrix, Dec 12 snapshot: Europa's Meyers hold ran a /home row to 294 characters).
     const c = f.earlyCall!;
-    const tens = Math.max(1, Math.round(c.playRate * 10));
-    if (c.thinFallbackGames != null) return `Keep ${nm(f.starter!.name)} in over ${nm(f.replacement!.name)}: ${fmt1(c.starterIfPlays)} points expected with a ${tens} in 10 chance he plays; ${nm(f.replacement!.name)} has too few games to measure.`;
-    return `Keep ${nm(f.starter!.name)} in over ${nm(f.replacement!.name)}: ${fmt1(c.starterIfPlays)} points expected with a ${tens} in 10 chance he plays, to ${fmt1(c.fallback)}.`;
+    if (c.thinFallbackGames != null) return `Keep ${nm(f.starter!.name)} in over ${nm(f.replacement!.name)}: ${fmt1(c.starterIfPlays)} points expected with ${playChance(c.playRate, f.starter!)}; ${nm(f.replacement!.name)} has too few games to measure.`;
+    return `Keep ${nm(f.starter!.name)} in over ${nm(f.replacement!.name)}: ${fmt1(c.starterIfPlays)} points expected with ${playChance(c.playRate, f.starter!)}, to ${fmt1(c.fallback)}.`;
   }
   return `Keep ${nm(f.starter!.name)} in over ${nm(f.replacement!.name)}. ${earlyReason(f, namerFor(l))}`;
 }
@@ -169,7 +170,6 @@ function closeCallReason(c: CloseCall, l: LeagueLineup, opts: { chance?: boolean
   // Starter first, the order the title names them (design-qa on #865).
   const sleeper = blendInputs({ name: S, proj: c.starter.proj ?? c.starterExp, ppg: c.starter.ppg }, { name: B, proj: c.bench.proj ?? c.benchExp, ppg: c.bench.ppg });
   if (c.playRate < 1) {
-    const tens = Math.max(1, Math.round(c.playRate * 10));
     // His inactives come out after the slot locks when the starter kicks off first: a status check then
     // changes nothing, so say the call is made now (QA 2026-12-15: Nabers locked at 12:00 PM while the
     // card said check Lamb's status at 1:55 PM).
@@ -182,7 +182,7 @@ function closeCallReason(c: CloseCall, l: LeagueLineup, opts: { chance?: boolean
     const verdict = c.benchCounted < c.starterExp
       ? `so ${S} stays in`
       : isCoinFlip(c) ? "a coin flip, either is fine" : `${B} ahead ${closeCallPct(c)} of the time, under the ${SWAP_GAP_PTS} points the engine needs for a move`;
-    return `${sleeper} ${B} is ${c.bench.injury}: counting a ${tens} in 10 chance he plays, he is worth ${fmt1(c.benchCounted)}, ${verdict}.${check}`;
+    return `${sleeper} ${B} is ${c.bench.injury}: counting ${playChance(c.playRate, c.bench)}, he is worth ${fmt1(c.benchCounted)}, ${verdict}.${check}`;
   }
   if (isCoinFlip(c)) return `${sleeper} A coin flip (${closeCallPct(c)}). Either is fine.`;
   const edge = `The ${fmt1(Math.round(c.benchExp * 10) / 10 - Math.round(c.starterExp * 10) / 10)}-point edge is under the ${SWAP_GAP_PTS} points the engine needs to call a move`;
@@ -204,8 +204,7 @@ export function closeCallShort(c: CloseCall, l: LeagueLineup, nm: (n: string) =>
     // closeCallReason. "Ahead 10.2 if he plays to 5.5 (60%)" read the 60% as his play chance and hid the 7.1 the
     // engine weighed; with a counted number under the starter's it called the bench player "ahead" while the
     // email said the starter stays in (QA 2026-12-20, 12 Man. Gordon II vs Cameron).
-    const tens = Math.max(1, Math.round(c.playRate * 10));
-    const counted = `${B} on your bench is ${c.bench.injury}: ${fmt1(c.benchExp)} if he plays, ${fmt1(c.benchCounted)} counting a ${tens} in 10 chance he plays`;
+    const counted = `${B} on your bench is ${c.bench.injury}: ${fmt1(c.benchExp)} if he plays, ${fmt1(c.benchCounted)} counting ${playChance(c.playRate, c.bench)}`;
     const verdict = c.benchCounted < c.starterExp
       ? `so ${S} stays in`
       : isCoinFlip(c) ? "a coin flip, either is fine" : `${B} ahead ${closeCallPct(c)} of the time, your call`;

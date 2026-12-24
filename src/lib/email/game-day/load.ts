@@ -18,6 +18,7 @@ import { loadWaiverPool } from "@/lib/email/trade-desk/waiver-pool";
 import { recOf } from "@/lib/players/league-scoring";
 import { fetchWeekPoints, fetchWeekProjections, loadProjectedReader, RECENT_WEEKS, type ProjectedWeeks } from "@/lib/players/recent-production";
 import { getHardStarterReqs } from "@/lib/engine/roster-fit";
+import { fetchMissedPractice } from "@/lib/players/practice-report";
 import { fetchNflSchedule, type WeekSchedule } from "./schedule";
 import { tradeWindow } from "@/lib/strategy/verdict/trade-window";
 import { buildFormatRulesFromSnapshot } from "@/lib/engine/llm-contract";
@@ -47,9 +48,10 @@ export async function loadLineupPanel(args: {
 }): Promise<{ panel: LineupPanel; userNames: string[]; tradeStates: TradeState[]; rosterStates: LeagueRosterState[] } | { error: string }> {
   const su = await getUserByUsername(args.username);
   if (!su) return { error: "Sleeper user not found" };
-  const [schedule, claimAdds] = await Promise.all([
+  const [schedule, claimAdds, missedPractice] = await Promise.all([
     args.schedule ? Promise.resolve(args.schedule) : fetchNflSchedule(args.season, args.week),
     args.claimAdds ? Promise.resolve(args.claimAdds) : loadClaimAddsForUsername(args.username, args.now),
+    fetchMissedPractice(args.season, args.week),
   ]);
   if (!schedule) return { error: "NFL schedule unavailable" };
   const leagues: LeagueLineup[] = [];
@@ -149,6 +151,7 @@ export async function loadLineupPanel(args: {
         claimAdds: claimAdds.get(lg.league_id) ?? [],
         statsByWeek,
         projections,
+        missedPractice,
         playoff,
         playoffOdds,
         input: { league: lg, rosters, users, matchupsByWeek },
