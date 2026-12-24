@@ -30,7 +30,13 @@ export const sleeperLeagueSchema = z
     status: z.string().nullable().optional(),
     sport: z.string().nullable().optional(),
     total_rosters: z.number().nullable().optional(),
-    previous_league_id: z.string().nullable().optional(),
+    // Sleeper marks a league with no previous season as null or as "0". Both
+    // read as null here, so no season walk asks for league 0 (#1127).
+    previous_league_id: z
+      .string()
+      .nullable()
+      .transform((id) => (id === "0" || id === "" ? null : id))
+      .optional(),
     draft_id: z.string().nullable().optional(),
     avatar: z.string().nullable().optional(),
     settings: leagueSettingsSchema.nullable().optional(),
