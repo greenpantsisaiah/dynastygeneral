@@ -1,0 +1,2 @@
+# Its fingerprint is its version: never change its bytes on checkout.
+sealed/** -text linguist-generated

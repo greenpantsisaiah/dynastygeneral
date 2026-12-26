@@ -134,11 +134,12 @@ Generated from `evals/purpose/pillars.ts` by `scripts/purpose/render-tree.ts`. E
 **Journeys.**
 
 - `brief-one-league-season-plan` (checked in CI, `evals/season-plan.test.ts`): A manager with only one redraft or best-ball league (Isaiah's 777. test account, Dec 15) opens the Tuesday brief in the regular season and in a bracket week. Passes when: The league is named, never counted; it gets a season plan (plan name, where it stands in the title race, its strongest and thinnest room, one move or one hold) and the league page prints the same plan; no age map for a one-season reader; the content lint is clean.
+- `weekly-sealed-approval` (checked in CI, `evals/sealed-weekly-send.test.ts`): A new version of the Tuesday email is deployed. Isaiah gets the preview Monday; every other account waits. Passes when: Nobody else gets anything until he taps Approve on that exact version; after it, each reader gets it once a week, an opted-out one never; any other version, or missing player data, sends nothing.
 - `brief-every-league` (partly checked, `evals/weekly-brief.test.ts`): Isaiah's Tuesday brief, all his real leagues, at 390px and 680px. Passes when: Every active league appears, each item is a move or a hold, every link opens that league, and nothing fails the content lint. Gap: Renders one user's snapshot as HTML; nobody's brief is opened in a phone-width browser in CI, and only one user is covered.
 - `brief-offseason` (partly checked, `evals/offseason-brief.test.ts`): After the NFL regular season (Sleeper season_type post or off), Isaiah's Tuesday brief, all his real leagues. Passes when: The cron sends the offseason brief instead of exiting; every league prints how it finished and a move or an honest hold; dynasty leagues name the next draft's 1sts with slots by final record and who holds the user's own 1st; reset leagues invent no move; an unreadable NFL state opens an incident. Gap: Renders the snapshot with the season type set by hand: no captured offseason Sleeper state yet, and a league renewed for the next season (0-0 records) prints no result until slice 2 reads previous_league_id.
 - `brief-look-back` (checked in CI, `evals/look-back.test.ts`): The brief grades last week's calls. Passes when: Only final scores are graded, and a tied call reads as a tie.
 
-**Code.** `src/lib/email/build-brief.ts`, `src/lib/email/weekly-brief.ts`, `src/lib/email/offseason-brief.ts`, `src/lib/email/trade-desk/**`, `src/app/api/cron/weekly-brief/**`
+**Code.** `src/lib/email/build-brief.ts`, `src/lib/email/weekly-brief.ts`, `src/lib/email/offseason-brief.ts`, `src/lib/email/trade-desk/**`, `src/app/api/cron/weekly-brief/**`, `src/lib/email/sealed-read/**`, `sealed/**`
 
 ## Game-day email (`game-day-email`)
 

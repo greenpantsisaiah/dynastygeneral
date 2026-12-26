@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // One generated, frozen file (scripts/sealed/build.mjs).
+    "sealed/**",
   ]),
 ]);
 

@@ -9,7 +9,7 @@
 
 import { getAdminClient } from "@/lib/supabase/admin";
 import { BRIEF_CRON, GAME_DAY_CRON } from "@/lib/email/brief-schedule";
-import { EMAIL_LABEL, isGuardedEmail, isSlot, readSendGate, sendLabel, setHold, verifyHold, type SendSlot } from "@/lib/email/holds";
+import { EMAIL_LABEL, isGuardedEmail, isSlot, needsApproval, readSendGate, sendLabel, setHold, verifyHold, type SendSlot } from "@/lib/email/holds";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -51,6 +51,7 @@ function describe(s: SendSlot): string {
     : `the ${EMAIL_LABEL[s.email]}, version ${s.version}, set for ${sendLabel(s.slot, hour)}`;
 }
 
+const WAITING = (s: SendSlot) => page("This email is on hold", p(`Nobody gets ${esc(describe(s))} until you approve this version. There is nothing to do here.`));
 const INVALID = () => page("This link does not work", p("The Hold link is incomplete or was changed. Use the button in the latest preview email."), 400);
 
 export async function GET(request: Request): Promise<Response> {
@@ -61,6 +62,7 @@ export async function GET(request: Request): Promise<Response> {
     return null;
   });
   if (!gate) return page("Could not read this send", p("The database did not answer. Try again in a minute."), 503);
+  if (needsApproval(parsed.slot.email) && !gate.approved) return WAITING(parsed.slot);
   if (gate.held) return page("This send is held", p(`Nobody gets ${esc(describe(parsed.slot))}.`) + btn("Release the hold", "release", false));
   return page("Hold this send?", p(`Holding stops ${esc(describe(parsed.slot))}. Users get nothing until a new version goes out or you release the hold.`) + btn("Hold this send", "hold", true));
 }

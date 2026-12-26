@@ -15,6 +15,7 @@
  * or "live" for the welcome email, which sends on every signup.
  */
 
+import { SEND_NOW_WINDOW_HOURS } from "@/lib/email/send-guard";
 import { unsubscribeToken, verifyUnsubscribeToken, OPT_OUT } from "@/lib/email/unsubscribe";
 
 export type GuardedEmail = "weekly-brief" | "game-day" | "welcome";
@@ -23,6 +24,17 @@ export const isGuardedEmail = (s: string | null): s is GuardedEmail => !!s && (G
 
 export const WELCOME_SLOT = "live";
 export const EMAIL_LABEL: Record<GuardedEmail, string> = { "weekly-brief": "weekly brief", "game-day": "game-day email", welcome: "welcome email" };
+
+/**
+ * Emails that send only a version the owner approved (2026-12-22). For these
+ * silence is a no: a version with no approval row is held, whatever its
+ * preview. Once approved, that exact version keeps sending each week, with a
+ * preview and a Hold button before every send. The weekly read's version is
+ * the fingerprint of its sealed file (sealed-read/seal.ts), so any change to
+ * the email is a new version that starts out unapproved.
+ */
+export const HELD_UNTIL_APPROVED: readonly GuardedEmail[] = ["weekly-brief"];
+export const needsApproval = (email: GuardedEmail): boolean => HELD_UNTIL_APPROVED.includes(email);
 
 export interface SendSlot {
   email: GuardedEmail;
@@ -43,6 +55,9 @@ export const holdKind = (s: SendSlot) => `email_hold:${s.email}:${s.version}:${s
  * (that one still needs its own preview and Hold window).
  */
 export const sendNowKind = (s: SendSlot) => `email_sendnow:${s.email}:${s.version}:${s.slot}`;
+
+/** The owner's Approve tap on one version. Not tied to a week: it stands until the version changes. */
+export const approvalKind = (s: Pick<SendSlot, "email" | "version">) => `email_approved:${s.email}:${s.version}`;
 
 /**
  * The date of a weekly send slot for a run at `now`: the slot weekday on or
@@ -79,6 +94,18 @@ export function verifySendNow(userId: string, s: SendSlot, token: string): boole
   return verifyUnsubscribeToken(userId, token, sendNowKind(s));
 }
 
+/** The signed Approve page link for one preview recipient. */
+export function approveUrl(appUrl: string, userId: string, s: SendSlot): string | null {
+  const t = unsubscribeToken(userId, approvalKind(s));
+  if (!t) return null;
+  const q = new URLSearchParams({ u: userId, e: s.email, v: s.version, t });
+  return `${appUrl.replace(/\/$/, "")}/api/email/approve?${q.toString()}`;
+}
+
+export function verifyApprove(userId: string, s: Pick<SendSlot, "email" | "version">, token: string): boolean {
+  return verifyUnsubscribeToken(userId, token, approvalKind(s));
+}
+
 /**
  * Whether a preview notice run may go out at `now`: the 24 hours before the
  * scheduled send. The notice cron runs hourly across that window so a
@@ -100,6 +127,8 @@ export interface SendGate {
   held: boolean;
   /** When the owner last tapped Send now for this version and send, or null. */
   sendNowAt: Date | null;
+  /** The owner approved this exact version (any week). Only emails on HELD_UNTIL_APPROVED need it. */
+  approved?: boolean;
 }
 
 /**
@@ -149,7 +178,16 @@ export function gateFromRows(s: SendSlot, rows: Array<{ kind: string; status: st
     noticeSentAt: notices.length ? new Date(Math.min(...notices)) : null,
     held: rows.some((r) => r.kind === holdKind(s)),
     sendNowAt: sendNows.length ? new Date(Math.max(...sendNows)) : null,
+    approved: rows.some((r) => r.kind === approvalKind(s) && r.status === "sent"),
   };
+}
+
+/** Reads an email on the approval list as held unless this version was approved, or Send now was tapped within its window. */
+export function applyApproval(s: SendSlot, gate: SendGate, now: Date, list: readonly GuardedEmail[] = HELD_UNTIL_APPROVED): SendGate {
+  if (gate.held || gate.approved || !list.includes(s.email)) return gate;
+  const age = gate.sendNowAt ? now.getTime() - gate.sendNowAt.getTime() : NaN;
+  const tapped = age >= 0 && age <= SEND_NOW_WINDOW_HOURS * 3_600_000;
+  return { ...gate, held: !tapped };
 }
 
 // Minimal structural type of the Supabase admin client calls used here.
@@ -158,14 +196,24 @@ type Db = {
 };
 
 /** Reads the notice and hold rows for one send. Throws on a query error (the caller logs and refuses). */
-export async function readSendGate(db: Db, s: SendSlot): Promise<SendGate> {
+export async function readSendGate(db: Db, s: SendSlot, now: Date = new Date()): Promise<SendGate> {
   const { data, error } = await db
     .from("notifications")
     .select("kind, status, sent_at")
     .eq("league_id", OPT_OUT.league_id)
-    .in("kind", [noticeKind(s), holdKind(s), sendNowKind(s)]);
+    .in("kind", [noticeKind(s), holdKind(s), sendNowKind(s), approvalKind(s)]);
   if (error) throw new Error(`send gate read failed: ${error.message}`);
-  return gateFromRows(s, data ?? []);
+  return applyApproval(s, gateFromRows(s, data ?? []), now);
+}
+
+/** Records the owner's Approve tap on one version. Returns false on a write error. */
+export async function recordApproval(db: Db, userId: string, s: Pick<SendSlot, "email" | "version">): Promise<boolean> {
+  const { error } = await db.from("notifications").upsert(
+    { user_id: userId, league_id: OPT_OUT.league_id, kind: approvalKind(s), status: "sent", error_message: null, sent_at: new Date().toISOString() },
+    { onConflict: "user_id,league_id,kind" },
+  );
+  if (error) console.error("[email:approve]", approvalKind(s), error.message);
+  return !error;
 }
 
 export async function recordNotice(db: Db, userId: string, s: SendSlot, error: string | null): Promise<void> {
@@ -233,4 +281,15 @@ export function withHoldBanner(html: string, text: string, n: { email: GuardedEm
     html: out,
     text: `PREVIEW. ${what} (version ${n.version}). Nothing to do if it looks right.${n.note ? ` ${n.note}` : ""}\nHold this send: ${n.holdUrl}${n.sendNowUrl ? `\nSend to everyone now: ${n.sendNowUrl}` : ""}\n\n${text}`,
   };
+}
+
+/**
+ * The banner on a preview of a version nobody has approved yet. Silence keeps
+ * it from users, which is the opposite of the Hold banner, so it says so.
+ */
+export function withApproveBanner(html: string, text: string, n: { version: string; when: string; approveUrl: string | null }): { html: string; text: string } {
+  const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  const line = `No user has this email yet (version ${n.version}), and none will until you approve it. Approve it and it goes to everyone each Tuesday, starting ${n.when}.`;
+  const banner = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#15181D" style="background-color:#15181D;"><tr><td align="center" style="padding:14px 12px;"><table role="presentation" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;"><tr><td style="font-family:-apple-system,Helvetica,Arial,sans-serif;font-size:14px;line-height:1.5;color:#FFFFFF;"><b style="color:#F2A93B;">Preview.</b> ${esc(line)}${n.approveUrl ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:10px;"><tr><td bgcolor="#F2A93B" style="background-color:#F2A93B;border-radius:6px;"><a href="${esc(n.approveUrl)}" style="display:inline-block;padding:9px 14px;border-radius:6px;background-color:#F2A93B;color:#15181D;font-weight:700;text-decoration:none;">Approve this email</a></td></tr></table>` : ""}</td></tr></table></td></tr></table>`;
+  return { html: html.replace(/<body[^>]*>/i, (b) => `${b}\n${banner}`), text: `PREVIEW. ${line}${n.approveUrl ? `\nApprove this email: ${n.approveUrl}` : ""}\n\n${text}` };
 }

@@ -111,7 +111,7 @@ async function main() {
 
   console.log("\ncron");
   const route = readFileSync(join(__dirname, "../src/app/api/cron/weekly-brief/route.ts"), "utf8");
-  check("weekly brief cron no longer exits outside the regular season", !/not_regular_season/.test(route) && /composeOffseasonBrief\(/.test(route));
+  check("weekly brief cron no longer exits outside the regular season", !/not_regular_season/.test(route) && /buildTeamRead\(/.test(route));
   check("weekly brief cron reads the season before the send gate (notice and send agree on the template)", route.indexOf("getNflState()") > -1 && route.indexOf("getNflState()") < route.indexOf("readSendGate("));
   const gameDay = readFileSync(join(__dirname, "../src/app/api/cron/game-day/route.ts"), "utf8");
   check("Game Day exits before its send gate outside the regular season, with a log line", gameDay.indexOf("regular_season_only") > -1 && gameDay.indexOf("regular_season_only") < gameDay.indexOf("readSendGate("));

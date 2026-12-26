@@ -89,6 +89,15 @@ const nextConfig: NextConfig = {
     EMAIL_RENDER_FP_GAME_DAY: EMAIL_RENDER_FP["game-day"],
     EMAIL_RENDER_SHA: process.env.VERCEL_GIT_COMMIT_SHA ?? "",
   },
+  // The sealed weekly read is opened as a file, so the build cannot see that these routes need it.
+  outputFileTracingIncludes: {
+    "/api/cron/weekly-brief": ["./sealed/team-read.cjs"],
+    "/api/cron/weekly-brief/notice": ["./sealed/team-read.cjs"],
+    "/api/cron/incident-watch": ["./sealed/team-read.cjs"],
+    "/api/email/*": ["./sealed/team-read.cjs"],
+    "/api/ops/*": ["./sealed/team-read.cjs"],
+    "/admin/email": ["./sealed/team-read.cjs"],
+  },
   turbopack: {
     root: path.join(__dirname),
   },
