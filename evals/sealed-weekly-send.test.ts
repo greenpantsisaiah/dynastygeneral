@@ -17,18 +17,24 @@ const check = (name: string, ok: boolean, detail: unknown = "") => {
   if (!ok) failed++;
 };
 
-const OWNER = "00000000-0000-4000-8000-000000000001", READER = "00000000-0000-4000-8000-000000000002", OUT = "00000000-0000-4000-8000-000000000003", TEAM = "00000000-0000-4000-8000-000000000004";
+const OWNER = "00000000-0000-4000-8000-000000000001", READER = "00000000-0000-4000-8000-000000000002", OUT = "00000000-0000-4000-8000-000000000003", TEAM = "00000000-0000-4000-8000-000000000004", OWNER2 = "00000000-0000-4000-8000-000000000005", TESTER = "00000000-0000-4000-8000-000000000006", READER2 = "00000000-0000-4000-8000-000000000007";
+/** A customer's own Sleeper name; it replays the same real leagues. */
+const FAN = "reader_fan";
 type Row = Record<string, string | null>;
 const db: Record<string, Row[]> = {
   profiles: [
     { id: OWNER, sleeper_username: "izzydabomb", display_name: null },
-    { id: READER, sleeper_username: "izzydabomb", display_name: null },
-    { id: OUT, sleeper_username: "izzydabomb", display_name: null },
+    { id: READER, sleeper_username: FAN, display_name: null },
+    { id: READER2, sleeper_username: FAN, display_name: null },
+    { id: OWNER2, sleeper_username: "izzydabomb", display_name: null },
+    { id: TESTER, sleeper_username: FAN, display_name: null },
+    { id: OUT, sleeper_username: FAN, display_name: null },
     { id: TEAM, sleeper_username: null, display_name: null },
   ],
   notifications: [{ user_id: OUT, league_id: "*", kind: "weekly_brief_optout", status: "sent", sent_at: "2026-12-01T00:00:00Z" }],
 };
-const emails: Record<string, string> = { [READER]: "reader@reader-mail.com", [OUT]: "out@reader-mail.com", [TEAM]: "team@reader-mail.com" };
+const emails: Record<string, string> = { [READER]: "reader@reader-mail.com", [OUT]: "out@reader-mail.com", [TEAM]: "team@reader-mail.com", [OWNER2]: "zz-owner@other-mail.com", [TESTER]: "fan+qa1@reader-mail.com", [READER2]: "reader@work-mail.com" };
+const signedInAt: Record<string, string> = { [OWNER]: "2026-12-01T00:00:00Z", [OWNER2]: "2026-12-20T00:00:00Z" };
 const sent: Array<{ to: string; subject: string; html: string; text: string }> = [];
 
 const like = (p: string) => new RegExp(`^${p.replace(/\\_/g, "\u0001").replace(/[.*+?^${}()|[\]]/g, "\\$&").replace(/%/g, ".*").replace(/_/g, ".").replace(/\u0001/g, "_")}$`);
@@ -66,7 +72,7 @@ async function main() {
         return json({ id: "x" });
       }
       if (url.hostname === "db.invalid") {
-        if (url.pathname.startsWith("/auth/v1/admin/users")) return json({ users: Object.entries(emails).map(([id, email]) => ({ id, email })), aud: "" });
+        if (url.pathname.startsWith("/auth/v1/admin/users")) return json({ users: Object.entries(emails).map(([id, email]) => ({ id, email, app_metadata: {}, last_sign_in_at: signedInAt[id] ?? null })), aud: "" });
         const table = url.pathname.replace("/rest/v1/", "");
         if (req.method === "GET") return json(rows(table, url.searchParams));
         const body = (await req.json()) as Row | Row[];
@@ -89,6 +95,7 @@ async function main() {
         }
         throw new Error(`fake database: ${req.method} ${url.pathname}`);
       }
+      if (url.pathname.endsWith(`/user/${FAN}`)) return replay(req.url.replace(FAN, "izzydabomb"));
       return replay(input, init);
     }) as typeof fetch;
   };
@@ -162,11 +169,16 @@ async function main() {
   const tue = await cron();
   const to = tue.sent.map((m) => m.to).sort();
   check("then Tuesday sends to the reader once", to.filter((x) => x === emails[READER]).length === 1, { to, body: tue.body, errors });
+  check("two people on one Sleeper name at different inboxes both get theirs", to.includes(emails[READER2]), to);
+  check("the founder's two accounts at different inboxes get one copy, at the latest sign-in", to.includes(emails[OWNER2]) && !to.includes(emails[OWNER]), to);
+  check("a test account gets no copy", !to.includes(emails[TESTER]) && tue.body.test_accounts === 1 && tue.body.duplicate === 1, tue.body);
   check("never to an opted-out reader", !to.includes(emails[OUT]), to);
   check("never to an account with no Sleeper name", !to.includes(emails[TEAM]), to);
   const got = tue.sent.find((m) => m.to === emails[READER]);
   check("it is the approved layout, with no preview words", !!got && /dynasty teams/.test(got.html) && !/Preview|Approve/.test(got.subject + got.text), got?.subject);
   check("links are counted as email clicks", /src=email_brief/.test(got?.html ?? ""));
+  // The founder signs in on the other account between hourly runs.
+  signedInAt[OWNER] = "2026-12-22T13:30:00Z";
   const again = await cron();
   check("the next hourly run emails nobody twice", again.sent.length === 0, again.sent.map((m) => m.to));
 

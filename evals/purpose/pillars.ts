@@ -455,8 +455,8 @@ export const PILLARS: Pillar[] = [
       },
       {
         id: "delivery-test-vs-real",
-        story: "Tuesday 7 AM CT: Isaiah's inbox holds his own brief plus the team test accounts' briefs.",
-        passes_when: "Every test account email starts [Test] and carries a banner naming the account; a test account on a customer's Sleeper user, or a second account on the same inbox and Sleeper user, gets no copy.",
+        story: "Tuesday 7 AM CT: Isaiah has several accounts on his own Sleeper name, plus team test accounts.",
+        passes_when: "Isaiah gets one copy across all his accounts and test accounts get none; a second account on the same inbox and Sleeper user gets no copy; two inboxes on one customer's Sleeper name both get theirs; a preview or welcome to a test account starts [Test].",
         status: "live",
         test: "evals/email-audience.test.ts",
       },
