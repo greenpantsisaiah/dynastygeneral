@@ -217,10 +217,10 @@ async function handleCron(request: Request): Promise<Response> {
     for (const u of weekGuard((weekRows ?? []).map((r) => ({ user_id: r.user_id as string, kind: r.kind as string })), weekPrefix, "broadcast").sentUsers) doneThisWeek.add(u);
   }
 
-  // Test accounts are marked and duplicates skipped (audience.ts, 2026-12-08).
+  // Test accounts and duplicates get no broadcast (audience.ts).
   let audience: Awaited<ReturnType<typeof loadAudiencePlan>>;
   try {
-    audience = await loadAudiencePlan(admin, (profiles ?? []).map((p) => ({ id: p.id as string, sleeper_username: (p.sleeper_username as string | null) ?? null })));
+    audience = await loadAudiencePlan(admin, (profiles ?? []).map((p) => ({ id: p.id as string, sleeper_username: (p.sleeper_username as string | null) ?? null })), { optedOut, alreadySent: doneThisWeek });
   } catch (err) {
     console.error("[cron:weekly-brief:audience]", err instanceof Error ? `${err.message}\n${err.stack}` : err);
     return NextResponse.json({ ok: false, error: "audience_unreadable" }, { status: 503 });
@@ -228,7 +228,7 @@ async function handleCron(request: Request): Promise<Response> {
 
   const result = { ok: true, dry, mode: guard.mode, template: templateVersion, offseason, no_sleeper: 0, nothing_to_say: 0, waiting_for_data: 0, duplicate: 0, test_accounts: 0, not_admin: 0, lint_blocked: 0, week: sendKind, eligible: 0, sent: 0, failed: 0, skipped: 0, deferred: 0, flag_off: 0, undeliverable: 0, lint_reasons: {} as Record<string, number> };
   /** Practice run only: one row per recipient, no email addresses. */
-  const auditRows: Array<{ user: string; status: "would_send" | "held" | "already_sent" | "deferred" | "no_email"; block: string[]; warn: string[]; repaired: string[]; compacted: string[]; leagues: number }> = [];
+  const auditRows: Array<{ user: string; status: "would_send" | "held" | "already_sent" | "deferred" | "no_email" | "duplicate" | "test_account"; block: string[]; warn: string[]; repaired: string[]; compacted: string[]; leagues: number }> = [];
   const { Resend } = dry ? { Resend: null } : await import("resend");
   const resend = Resend && apiKey ? new Resend(apiKey) : null;
 
@@ -280,10 +280,11 @@ async function handleCron(request: Request): Promise<Response> {
       return;
     }
     const plan = audience.plan.get(userId);
-    // A second account reading the same Sleeper user into the same inbox
-    // (or a test account on a customer's Sleeper user) repeats a real email.
-    if (plan?.duplicateOf && !preview && !notice) {
-      result.duplicate++;
+    // A test account, or a second account that would repeat one person's email.
+    if (plan?.skip && !preview && !notice) {
+      if (plan.skip === "test") result.test_accounts++;
+      else result.duplicate++;
+      if (audit) auditRows.push({ user: auditUser, status: plan.skip === "test" ? "test_account" : "duplicate", block: [], warn: plan.keptBecause ? [`one copy goes to the ${plan.keptBecause} account`] : [], repaired: [], compacted: [], leagues: 0 });
       return;
     }
     result.eligible++;
@@ -362,7 +363,6 @@ async function handleCron(request: Request): Promise<Response> {
       ? withHoldBanner(brief.html, brief.text, { email: "weekly-brief", version: shortVersion(slot.version), when, holdUrl: hold, sendNowUrl: sendNow, note: "The numbers refresh when it sends." })
       : { html: brief.html, text: brief.text };
     const marked = markForAudience({ subject: brief.subject, ...body }, { audience: plan?.audience ?? "customer", email, sleeperUsername: username });
-    if (plan?.audience === "test") result.test_accounts++;
     const { error: sendErr } = await sendWithRateLimitRetry(() => resend.emails.send({
       from,
       to: email,

@@ -74,7 +74,9 @@ export type GameDayAuditStatus =
   | "undeliverable"
   | "no_unsubscribe_link"
   | "no_read"
-  | "nothing_to_set";
+  | "nothing_to_set"
+  | "duplicate"
+  | "test_account";
 export interface GameDayAuditRow {
   user: string;
   status: GameDayAuditStatus;
@@ -226,10 +228,10 @@ async function handleCron(request: Request): Promise<Response> {
     for (const u of week.sentUsers) done.add(u);
   }
 
-  // Test accounts are marked and duplicates skipped (audience.ts, 2026-12-08).
+  // Test accounts and duplicates get no broadcast (audience.ts).
   let audience: Awaited<ReturnType<typeof loadAudiencePlan>>;
   try {
-    audience = await loadAudiencePlan(admin, (profiles ?? []).map((p) => ({ id: p.id as string, sleeper_username: (p.sleeper_username as string | null) ?? null })));
+    audience = await loadAudiencePlan(admin, (profiles ?? []).map((p) => ({ id: p.id as string, sleeper_username: (p.sleeper_username as string | null) ?? null })), { optedOut, alreadySent: done });
   } catch (err) {
     console.error("[cron:game-day:audience]", err instanceof Error ? `${err.message}\n${err.stack}` : err);
     return NextResponse.json({ ok: false, error: "audience_unreadable" }, { status: 503 });
@@ -278,8 +280,10 @@ async function handleCron(request: Request): Promise<Response> {
       return;
     }
     const plan = audience.plan.get(userId);
-    if (plan?.duplicateOf && !preview && !notice) {
-      result.duplicate++;
+    if (plan?.skip && !preview && !notice) {
+      if (plan.skip === "test") result.test_accounts++;
+      else result.duplicate++;
+      note(plan.skip === "test" ? "test_account" : "duplicate", [], plan.keptBecause ? [`one copy goes to the ${plan.keptBecause} account`] : []);
       return;
     }
     const unsub = unsubscribeUrl(appUrl, userId, "game_day");
@@ -366,7 +370,6 @@ async function handleCron(request: Request): Promise<Response> {
       ? withHoldBanner(out.html, out.text, { email: "game-day", version: slot.version, when: sendLabel(slot.slot, GAME_DAY_CRON.hourUtc), holdUrl: hold, sendNowUrl: sendNow, note: "Injuries and lineups refresh when it sends." })
       : { html: out.html, text: out.text };
     const marked = markForAudience({ subject: out.subject, ...body }, { audience: plan?.audience ?? "customer", email, sleeperUsername: username });
-    if (plan?.audience === "test") result.test_accounts++;
     const { error: sendErr } = await sendWithRateLimitRetry(() => resend.emails.send({
       from: gameDayFrom(),
       to: email,

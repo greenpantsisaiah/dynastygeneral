@@ -54,6 +54,8 @@ const LABEL = {
   no_unsubscribe_link: "no unsubscribe link",
   no_read: "league read failed",
   nothing_to_set: "nothing to set this week",
+  duplicate: "skipped, repeats another account",
+  test_account: "skipped, test account",
 };
 
 export function report(body) {

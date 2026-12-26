@@ -13,13 +13,15 @@
  *    account = isInternalAccount (the growth funnel's one test filter)
  *    over the team address list, except an exact team address, which is a
  *    person's own real account (the founder's brief is not a test).
- * 2. One email per person per send. Accounts that read the same Sleeper
+ * 2. One email per person per broadcast. Accounts that read the same Sleeper
  *    user into the same inbox (plus tags and Gmail dots ignored) get one
- *    copy, and a test account that reads a customer's Sleeper user is
- *    skipped: its email would be a duplicate of a real one.
+ *    copy. The founder's own Sleeper user gets one copy across all inboxes,
+ *    and test accounts get none (Isaiah, 2026-12-26: five Game Day emails at
+ *    10:00, three of them tests). Rule 1 still marks a preview or welcome.
  */
 
 import { isInternalAccount } from "@/lib/growth/weekly-funnel";
+import { isDeliverableAddress } from "@/lib/email/recipient";
 import { JOURNEY_TEST_ACCOUNTS } from "@/lib/auth/journey-signin";
 
 export type Audience = "customer" | "test";
@@ -66,44 +68,77 @@ export function audienceFor(email: string, cfg: AudienceConfig): Audience {
   return isInternalAccount(e, team) ? "test" : "customer";
 }
 
+/**
+ * Sleeper users that are the founder's own. Every account reading one is a
+ * copy of his own email, whatever inbox it uses, so he gets one per send.
+ * Everyone else keeps the narrower same-inbox rule: a Sleeper name is not
+ * verified, so two inboxes on one name can be two people.
+ */
+export const FOUNDER_SLEEPER_USERS: ReadonlySet<string> = new Set(["izzydabomb"]);
+
 export interface AudienceRow {
   userId: string;
   email: string | null;
   sleeperUsername: string | null;
+  /** The rest only picks which founder account keeps the one copy. */
+  /** Marked as a team account (app_metadata.dg_team). */
+  teamAccount?: boolean;
+  lastSignInAt?: string | null;
+  /** Turned this email off. */
+  optedOut?: boolean;
+  /** Already got this send, so nobody else in the group may. */
+  alreadySent?: boolean;
 }
 
 export interface AudiencePlan {
   audience: Audience;
-  /** Set when this account's email would repeat another account's: skip it. */
+  /** Why a broadcast passes this account over; null = it sends. */
+  skip: "test" | "duplicate" | null;
+  /** For a duplicate: the account that gets the one copy. */
   duplicateOf: string | null;
+  /** For a founder duplicate: why the other account was chosen. The practice run prints it. */
+  keptBecause?: "already sent" | "team account" | "latest sign-in";
 }
 
 /**
- * Plan a send: each account's audience and, for a duplicate, the account
- * that gets the one copy. Customers win over test accounts, then the
- * address that sorts first, so the plan does not depend on query order.
+ * Plan a broadcast: each account's audience and whether it gets a copy.
+ * Test accounts never do. The plan does not depend on query order.
  */
 export function planAudience(rows: readonly AudienceRow[], cfg: AudienceConfig): Map<string, AudiencePlan> {
   const out = new Map<string, AudiencePlan>();
-  const withEmail = rows.filter((r): r is AudienceRow & { email: string } => !!r.email);
-  const ranked = withEmail
-    .map((r) => ({ ...r, audience: audienceFor(r.email, cfg) }))
-    .sort((a, b) => (a.audience === b.audience ? a.email.localeCompare(b.email) : a.audience === "customer" ? -1 : 1));
+  const customers: Array<AudienceRow & { email: string; user: string | null }> = [];
+  for (const r of rows) {
+    if (!r.email) continue;
+    const audience = audienceFor(r.email, cfg);
+    if (audience === "test") out.set(r.userId, { audience, skip: "test", duplicateOf: null });
+    else customers.push({ ...r, email: r.email, user: r.sleeperUsername?.trim().toLowerCase() || null });
+  }
+
+  // The founder's keeper: whoever already got this send, then an account
+  // that can get it, then a known team account, then the latest sign-in.
+  const isTeam = (r: { email: string; teamAccount?: boolean }) => cfg.team.has(r.email.trim().toLowerCase()) || !!r.teamAccount;
+  const rank = (r: (typeof customers)[number]) => [r.alreadySent, !r.optedOut && isDeliverableAddress(r.email), isTeam(r)].map((yes) => (yes ? 0 : 1));
+  const signedIn = (r: AudienceRow) => Date.parse(r.lastSignInAt ?? "") || 0;
+  const founderKeeper = customers
+    .filter((r) => r.user && FOUNDER_SLEEPER_USERS.has(r.user))
+    .sort((a, b) => {
+      const [x, y] = [rank(a), rank(b)];
+      return x[0] - y[0] || x[1] - y[1] || x[2] - y[2] || signedIn(b) - signedIn(a) || a.email.localeCompare(b.email);
+    })[0];
+  const keptBecause = founderKeeper?.alreadySent ? "already sent" : founderKeeper && isTeam(founderKeeper) ? "team account" : "latest sign-in";
+
   const keeper = new Map<string, string>();
-  const customerSleeper = new Map<string, string>();
-  for (const r of ranked) {
-    const user = r.sleeperUsername?.trim().toLowerCase() || null;
-    let duplicateOf: string | null = null;
-    if (user) {
-      const key = `${inboxKey(r.email)}|${user}`;
-      duplicateOf = keeper.get(key) ?? null;
-      if (!duplicateOf && r.audience === "test") duplicateOf = customerSleeper.get(user) ?? null;
-      if (!duplicateOf) {
-        keeper.set(key, r.userId);
-        if (r.audience === "customer" && !customerSleeper.has(user)) customerSleeper.set(user, r.userId);
-      }
+  for (const r of customers.sort((a, b) => a.email.localeCompare(b.email))) {
+    let keptBy = r.userId;
+    const founder = !!r.user && FOUNDER_SLEEPER_USERS.has(r.user);
+    if (founder) keptBy = founderKeeper.userId;
+    else if (r.user) {
+      const key = `${inboxKey(r.email)}|${r.user}`;
+      keptBy = keeper.get(key) ?? r.userId;
+      keeper.set(key, keptBy);
     }
-    out.set(r.userId, { audience: r.audience, duplicateOf });
+    const duplicate = keptBy !== r.userId;
+    out.set(r.userId, { audience: "customer", skip: duplicate ? "duplicate" : null, duplicateOf: duplicate ? keptBy : null, ...(duplicate && founder ? { keptBecause } : {}) });
   }
   return out;
 }

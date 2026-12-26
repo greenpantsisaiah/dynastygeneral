@@ -9,8 +9,9 @@
  *
  * Locks: (1) audienceFor marks team aliases, agent tags and test domains as
  * tests and keeps a customer's own plus address and the founder's own
- * address real; (2) planAudience sends one copy per inbox + Sleeper user
- * and skips a test account that reads a customer's Sleeper user; (3) a
+ * address real; (2) planAudience sends one copy per inbox + Sleeper user,
+ * one copy of the founder's own email across all inboxes, and none to test
+ * accounts (Isaiah, 2026-12-26: five Game Day emails at 10:00); (3) a
  * real-league brief rendered for a test account carries "[Test]" and the
  * banner while the customer's copy is byte-identical; (4) every content
  * send (brief, game day, welcome) goes through the rule.
@@ -20,7 +21,7 @@
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { audienceFor, inboxKey, markForAudience, planAudience, TEST_SUBJECT_PREFIX, type AudienceConfig } from "../src/lib/email/audience";
+import { audienceFor, inboxKey, markForAudience, planAudience, TEST_SUBJECT_PREFIX, type AudienceConfig, type AudienceRow } from "../src/lib/email/audience";
 import { loadRealLeagueSnapshot } from "./fixtures/real-leagues/load";
 import { installSnapshotFetch } from "../scripts/lib/snapshot-replay";
 
@@ -73,11 +74,34 @@ for (const order of [rows, [...rows].reverse()]) {
   const sends = ["real", "real-dots"].filter((u) => p.get(u)?.duplicateOf === null);
   check("one copy for the two real izzydabomb accounts on one Gmail inbox", sends.length === 1 && p.get(sends[0])?.audience === "customer", sends.join(","));
   check("the other one is skipped as its duplicate", ["real", "real-dots"].filter((u) => u !== sends[0]).every((u) => p.get(u)?.duplicateOf === sends[0]));
-  check("dgtest (izzydabomb) is skipped as a duplicate of the real izzydabomb copy", p.get("dgtest")?.duplicateOf === sends[0]);
-  check("the ad walk-through accounts still send, as tests", ["adwalk1", "adwalk2", "adwalk3"].every((u) => p.get(u)?.audience === "test" && p.get(u)?.duplicateOf === null));
-  check("a customer on two different inboxes gets both (could be two people)", p.get("fan1")?.duplicateOf === null && p.get("fan1-other-inbox")?.duplicateOf === null);
-  check("accounts with no Sleeper user are never merged", p.get("nouser")?.duplicateOf === null && p.get("nouser2")?.duplicateOf === null);
+  check("test accounts get no copy", ["adwalk1", "adwalk2", "adwalk3", "dgtest"].every((u) => p.get(u)?.audience === "test" && p.get(u)?.skip === "test"));
+  check("a customer on two different inboxes gets both (could be two people)", p.get("fan1")?.skip === null && p.get("fan1-other-inbox")?.skip === null);
+  check("accounts with no Sleeper user are never merged", p.get("nouser")?.skip === null && p.get("nouser2")?.skip === null);
 }
+
+console.log("planAudience: the Dec 26 Game Day inbox");
+const FOUNDER_ROWS: AudienceRow[] = [
+  { userId: "mine-a", email: "founder.personal@gmail.com", sleeperUsername: "izzydabomb", lastSignInAt: "2026-12-20T10:00:00Z" },
+  { userId: "mine-b", email: "founder@studio-mail.com", sleeperUsername: "izzydabomb", lastSignInAt: "2026-12-25T10:00:00Z" },
+  { userId: "mine-c", email: "founder@old-mail.com", sleeperUsername: "IzzyDaBomb ", lastSignInAt: null },
+  { userId: "dead", email: "agent@example.com", sleeperUsername: "izzydabomb", lastSignInAt: "2026-12-26T10:00:00Z" },
+];
+const founderSends = (change: Record<string, Partial<AudienceRow>> = {}) => {
+  const now = [...rows.filter((r) => r.sleeperUsername?.toLowerCase() !== "izzydabomb" || r.userId === "dgtest"), ...FOUNDER_ROWS.map((r) => ({ ...r, ...change[r.userId] }))];
+  const kept = [now, [...now].reverse()].map((o) => {
+    const p = planAudience(o, cfg);
+    return now.filter((r) => r.sleeperUsername?.trim().toLowerCase() === "izzydabomb" && p.get(r.userId)?.skip === null).map((r) => r.userId).join(",");
+  });
+  return kept[0] === kept[1] ? kept[0] : `order-dependent: ${kept.join(" / ")}`;
+};
+const keeps = (name: string, want: string, change?: Record<string, Partial<AudienceRow>>) => {
+  const got = founderSends(change);
+  check(name, got === want, got);
+};
+keeps("three founder accounts at three inboxes get one copy, at the latest sign-in", "mine-b");
+keeps("a team account wins over a later sign-in", "mine-a", { "mine-a": { teamAccount: true } });
+keeps("an opted-out account never holds the copy", "mine-a", { "mine-b": { optedOut: true } });
+keeps("signing in elsewhere mid-send does not bring a second copy", "mine-c", { "mine-c": { alreadySent: true } });
 
 async function realLeague() {
   console.log("a real-league brief, marked for a test account");
@@ -123,7 +147,7 @@ function wiring() {
   }
   for (const f of CONTENT.slice(0, 2)) {
     const src = readFileSync(join(root, f), "utf8");
-    check(`${f} plans the audience (loadAudiencePlan) and skips duplicates`, /loadAudiencePlan\(/.test(src) && /duplicateOf/.test(src));
+    check(`${f} plans the audience (loadAudiencePlan) and skips duplicates and tests`, /loadAudiencePlan\(/.test(src) && /if \(plan\?\.skip && !preview && !notice\)/.test(src));
   }
 }
 
