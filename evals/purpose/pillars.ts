@@ -352,7 +352,7 @@ export const PILLARS: Pillar[] = [
       },
       {
         id: "weekly-sealed-approval",
-        story: "A new version of the Tuesday email is deployed. Isaiah gets the preview Monday; every other account waits.",
+        story: "A new version of the Tuesday email is deployed. Isaiah gets the preview at his own address Monday, even if no account uses that address; every other account waits.",
         passes_when: "Nobody else gets anything until he taps Approve on that exact version; after it, each reader gets it once a week, an opted-out one never; any other version, or missing player data, sends nothing.",
         status: "live",
         test: "evals/sealed-weekly-send.test.ts",
