@@ -51,7 +51,7 @@ import { alreadySentIds, approveUrl, holdUrl, inNoticeWindow, noticeKind, readSe
 import { BRIEF_CRON } from "@/lib/email/brief-schedule";
 import { OPT_OUT, WEEKLY_BRIEF_LIST, unsubscribeUrl } from "@/lib/email/unsubscribe";
 import { optOutKinds, optedOutUsers, sendAllowed } from "@/lib/email/subscriptions";
-import { markForAudience } from "@/lib/email/audience";
+import { markForAudience, ownerPreviewProfile } from "@/lib/email/audience";
 import { loadAudiencePlan } from "@/lib/email/audience-load";
 import { siteOrigin } from "@/lib/site-url";
 
@@ -226,7 +226,7 @@ async function handleCron(request: Request): Promise<Response> {
     return NextResponse.json({ ok: false, error: "audience_unreadable" }, { status: 503 });
   }
 
-  const result = { ok: true, dry, mode: guard.mode, template: templateVersion, offseason, no_sleeper: 0, nothing_to_say: 0, waiting_for_data: 0, duplicate: 0, test_accounts: 0, not_admin: 0, lint_blocked: 0, week: sendKind, eligible: 0, sent: 0, failed: 0, skipped: 0, deferred: 0, flag_off: 0, undeliverable: 0, lint_reasons: {} as Record<string, number> };
+  const result = { ok: true, dry, mode: guard.mode, template: templateVersion, offseason, no_sleeper: 0, nothing_to_say: 0, waiting_for_data: 0, duplicate: 0, test_accounts: 0, lint_blocked: 0, week: sendKind, eligible: 0, sent: 0, failed: 0, skipped: 0, deferred: 0, flag_off: 0, undeliverable: 0, lint_reasons: {} as Record<string, number> };
   /** Practice run only: one row per recipient, no email addresses. */
   const auditRows: Array<{ user: string; status: "would_send" | "held" | "already_sent" | "deferred" | "no_email" | "duplicate" | "test_account"; block: string[]; warn: string[]; repaired: string[]; compacted: string[]; leagues: number }> = [];
   const { Resend } = dry ? { Resend: null } : await import("resend");
@@ -237,17 +237,23 @@ async function handleCron(request: Request): Promise<Response> {
   // Tuesday ceiling about 3x while staying under Resend's default 2
   // requests per second. Counters are shared; JS runs one callback at a time.
   let unsubscribeUnconfigured = false;
-  const queue = [...(profiles ?? [])];
+  let queue = [...(profiles ?? [])];
+  // A preview goes to the owner's inbox and nowhere else, whether or not an account uses it.
+  if (preview) {
+    const owner = ownerPreviewProfile(queue as Array<{ id: string; sleeper_username: string | null; display_name: string | null }>, audience, OWNER_PREVIEW_EMAIL);
+    if (!owner) console.error("[cron:weekly-brief:owner-preview]", "no account to build the owner's preview from; it did not go out");
+    queue = owner ? [owner] : [];
+  }
   const handleProfile = async (profile: (typeof queue)[number]): Promise<void> => {
     const userId = profile.id as string;
-    // Preview runs skip the flag (so a preview works with the flag off) but
-    // only ever reach the admin list, checked against the auth email below.
+    // Preview runs skip the flag, so a preview works with the flag off.
     if (!preview && !flagOn("weekly_brief_email", userId)) {
       result.flag_off++;
       return;
     }
     const auditUser = (profile.sleeper_username as string | null) ?? `account ${userId.slice(0, 8)}`;
-    if (optedOut.has(userId)) {
+    // Unsubscribing one account never hides the owner's own preview.
+    if (optedOut.has(userId) && !preview) {
       result.skipped++;
       return;
     }
@@ -266,17 +272,13 @@ async function handleCron(request: Request): Promise<Response> {
       unsubscribeUnconfigured = true;
       return;
     }
-    const email = audience.emails.get(userId) ?? null;
+    const email = preview ? OWNER_PREVIEW_EMAIL : (audience.emails.get(userId) ?? null);
     if (!email) {
       result.skipped++;
       return;
     }
     if (!isDeliverableAddress(email)) {
       result.undeliverable++;
-      return;
-    }
-    if (preview && !preview.has(email.toLowerCase())) {
-      result.not_admin++;
       return;
     }
     const plan = audience.plan.get(userId);
@@ -347,13 +349,12 @@ async function handleCron(request: Request): Promise<Response> {
       }
     }
     // Last check before the send: a list that is off never gets mail (issue #371).
-    if (!sendAllowed({ userId, list: "weekly_brief", optedOut })) {
+    if (!preview && !sendAllowed({ userId, list: "weekly_brief", optedOut })) {
       result.skipped++;
       return;
     }
-    // An unapproved version offers Approve, to the owner only; an approved one offers Hold and Send now.
-    const isOwner = email.toLowerCase() === OWNER_PREVIEW_EMAIL;
-    const approve = notice && !gate.approved && isOwner ? approveUrl(appUrl, userId, slot) : null;
+    // An unapproved version offers Approve; an approved one offers Hold and Send now.
+    const approve = notice && !gate.approved ? approveUrl(appUrl, userId, slot) : null;
     const hold = notice && gate.approved ? holdUrl(appUrl, userId, slot) : null;
     const sendNow = notice && gate.approved ? sendNowUrl(appUrl, userId, slot) : null;
     const when = sendLabel(slot.slot, BRIEF_CRON.hourUtc);

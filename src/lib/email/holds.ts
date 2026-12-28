@@ -6,7 +6,8 @@
  * one tap on the Hold page stops that send.
  *
  * Both facts live in the existing `notifications` table (no migration):
- * - notice: one row per preview recipient, kind `email_notice:{email}:{version}:{slot}`,
+ * - notice: one row per preview recipient, kind `email_notice:{email}:{version}:{slot}`
+ *   (weekly brief: `email_notice_owner:...`, written only for the owner's own inbox),
  *   written when the preview went out. No notice, no broadcast.
  * - hold: one row, kind `email_hold:{email}:{version}:{slot}`, written by the
  *   Hold page for the signed-in-by-link recipient. Any hold row stops the send.
@@ -45,7 +46,12 @@ export interface SendSlot {
 const SLOT_RE = /^(\d{4}-\d{2}-\d{2}|live)$/;
 export const isSlot = (s: string | null): s is string => !!s && SLOT_RE.test(s);
 
-export const noticeKind = (s: SendSlot) => `email_notice:${s.email}:${s.version}:${s.slot}`;
+/**
+ * The weekly brief's row means the owner's own inbox got the preview. The
+ * plain kind was also written for other preview addresses, so on 2026-12-28 it
+ * read "sent" while the Approve button had reached nobody.
+ */
+export const noticeKind = (s: SendSlot) => `${s.email === "weekly-brief" ? "email_notice_owner" : "email_notice"}:${s.email}:${s.version}:${s.slot}`;
 export const holdKind = (s: SendSlot) => `email_hold:${s.email}:${s.version}:${s.slot}`;
 /**
  * Send now (2026-12-02): the owner tapped "Send now" on a preview, so this

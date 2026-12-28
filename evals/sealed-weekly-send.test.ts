@@ -115,7 +115,8 @@ async function main() {
   globalThis.Date = FakeDate as DateConstructor;
 
   const { OWNER_PREVIEW_EMAIL } = await import("../src/lib/email/send-guard");
-  emails[OWNER] = OWNER_PREVIEW_EMAIL;
+  // As in production on Dec 28: no account uses the owner's preview address.
+  emails[OWNER] = "owner@personal-mail.com";
   const { GET } = await import("../src/app/api/cron/weekly-brief/route");
   const approve = await import("../src/app/api/email/approve/route");
   const approvals = await import("../src/app/api/ops/email-approvals/route");
@@ -136,7 +137,11 @@ async function main() {
   mute();
 
   const mon = await cron("/notice");
-  check("Monday's preview goes to the owner and the reply inbox only", mon.sent.every((m) => [OWNER_PREVIEW_EMAIL, "team@reader-mail.com"].includes(m.to)) && mon.sent.some((m) => m.to === OWNER_PREVIEW_EMAIL), mon);
+  check("Monday's preview goes once, to the owner's inbox only, though no account uses that address", mon.sent.length === 1 && mon.sent[0].to === OWNER_PREVIEW_EMAIL, { body: mon.body, to: mon.sent.map((m) => m.to) });
+  signedInAt[OWNER] = "2026-12-21T14:30:00Z";
+  const monAgain = await cron("/notice");
+  check("the next hourly preview run sends no second preview", monAgain.sent.length === 0, monAgain.sent.map((m) => m.to));
+  signedInAt[OWNER] = "2026-12-01T00:00:00Z";
   const preview = mon.sent.find((m) => m.to === OWNER_PREVIEW_EMAIL);
   const link = /https:\S+\/api\/email\/approve\?\S+/.exec(preview?.text ?? "")?.[0] ?? "";
   check("it carries Approve, and no Hold or Send now", !!link && !/api\/email\/(hold|send-now)/.test(preview?.text ?? ""));

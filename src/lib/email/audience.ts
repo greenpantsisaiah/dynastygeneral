@@ -143,6 +143,24 @@ export function planAudience(rows: readonly AudienceRow[], cfg: AudienceConfig):
   return out;
 }
 
+/**
+ * The profile the owner's preview is built from: his address's own account
+ * when it has a Sleeper name, else the founder account that keeps his one
+ * copy. His address may have no account, and the preview must still reach it.
+ */
+export function ownerPreviewProfile<P extends { id: string; sleeper_username: string | null }>(
+  profiles: readonly P[],
+  audience: { emails: ReadonlyMap<string, string>; plan: ReadonlyMap<string, AudiencePlan> },
+  ownerEmail: string,
+): P | null {
+  const named = profiles.filter((p) => p.sleeper_username);
+  return (
+    named.find((p) => audience.emails.get(p.id) === ownerEmail) ??
+    named.find((p) => FOUNDER_SLEEPER_USERS.has(p.sleeper_username!.trim().toLowerCase()) && audience.plan.get(p.id)?.skip === null) ??
+    null
+  );
+}
+
 export const TEST_SUBJECT_PREFIX = "[Test]";
 
 export function testSubject(subject: string): string {

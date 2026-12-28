@@ -38,6 +38,6 @@ Before this, users only got the template version Isaiah had approved in a Vercel
 
 ## Where it lives
 
-- Notices and holds are rows in `notifications` (no migration): `email_notice:{email}:{version}:{slot}` and `email_hold:{email}:{version}:{slot}`.
+- Notices and holds are rows in `notifications` (no migration): `email_notice:{email}:{version}:{slot}` (weekly brief: `email_notice_owner:...`, written only when the preview went to the owner's own inbox) and `email_hold:{email}:{version}:{slot}`.
 - `slot` is the send date (YYYY-MM-DD, UTC) for weekly emails, or `live` for welcome. Code: `src/lib/email/holds.ts`.
 - The `EMAIL_*_APPROVED_VERSION` env vars are no longer read and can be deleted from Vercel.
