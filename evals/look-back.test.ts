@@ -392,17 +392,8 @@ async function main() {
       check(`${c.leagueName}: the claim names every drop the roster limit needs`, (c.drop ? 1 : 0) + (c.extraDrops?.length ?? 0) === needed, `${c.drop?.name} + ${c.extraDrops?.map((d) => d.name).join()}`);
     }
 
-    // #643: every "No claim" line that ranked out compares two gains; no claim COUNT after the comparison word.
     const { buildDecisionItems } = await import("../src/lib/decisions/items");
     const { allShifts, MAX_SHIFT_ROWS } = await import("../src/lib/email/trade-desk/render");
-    const holdLines = [...(dm.claimHolds ?? []).map((h) => h.line)].filter((x) => /^No claim in .+ would gain/.test(x));
-    check("#643: ranked-out lines never put a claim count after 'less than'", holdLines.every((x) => !/(less|smaller) than the (\d+ claims|claim) named/.test(x) && !/your leagues/.test(x)), holdLines.join(" | "));
-    check("#643: each ranked-out line compares a gain on both sides, with units", holdLines.every((x) => /would gain \d+ value points?.*(less than the (\d+|under 1)-point gain from claiming .+ in .+|and the brief names a claim of the same size first, .+ in .+ \((\d+|under 1)-point gain\))\.$/.test(x) || /would gain under 1 value point/.test(x) || /gain from claiming .+ in /.test(x) || /more than the (\d+|under 1)-point gain from .+ in .+, but the brief caps its claims/.test(x)), holdLines.join(" | "));
-    const { rankedOutLine } = await import("../src/lib/email/trade-desk/waivers");
-    const eqLine = rankedOutLine({ leagueName: "A", add: { name: "X Y", value: 10 } as never, drop: null, position: "WR", gain: 5 }, [{ leagueName: "12 Man.", add: { name: "Greg Dulcich" } as never, gain: 5 }]);
-    const kindLine = rankedOutLine({ leagueName: "Imaginary Football", add: { name: "Baker Mayfield", value: 12 } as never, drop: null, position: "QB", gain: 5, reasonKind: "thin" }, [{ leagueName: "Europa", add: { name: "Pat Freiermuth" } as never, gain: 4, reasonKind: "stash" }]);
-    check("#739: a larger gain cut by claim kind says the kind, never \"same size\"", !/same size/.test(kindLine) && /more than the 4-point gain from Pat Freiermuth in Europa, but the brief caps its claims and puts cover for a hurt starter ahead of a room upgrade\.$/.test(kindLine), kindLine);
-    check("#643: an equal-gain ranked-out line reads as a gain", /same size first, Greg Dulcich in 12 Man\. \(5-point gain\)\.$/.test(eqLine) && !/first \(5 value points\)/.test(eqLine), eqLine);
     // #647: an injured player who is the key injury on several rows prints once, and outlook moves lead.
     const shiftRows = allShifts(dm, Number.POSITIVE_INFINITY);
     const injuryClauses = new Map<string, number>();

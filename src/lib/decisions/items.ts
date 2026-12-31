@@ -529,7 +529,7 @@ function leagueCall(l: DeskLeague, m: TradeDeskModel, season: string): LeagueCal
 /**
  * The brief's "Worth claiming" cards as items, one per claim, with the
  * email's own copy (render.ts), so /home shows the claims its headline
- * names. Every claim in `m.claims` is in the email (topClaims caps it).
+ * names, then the claims the email had no room for (`appOnly`, #989).
  */
 export function claimItems(m: TradeDeskModel, season: string): ClaimItem[] {
   const cs = m.claims ?? [];
@@ -544,7 +544,7 @@ export function claimItems(m: TradeDeskModel, season: string): ClaimItem[] {
     deadline_label: null,
     priority: 900 - i,
     title: claimTitle(c),
-    delivery: { emailed: true, email: "tuesday_trade_desk" as const },
+    delivery: c.appOnly ? { emailed: false as const } : { emailed: true as const, email: "tuesday_trade_desk" as const },
     kicker: `Worth claiming${cs.length > 1 ? ` · ${i + 1} of ${cs.length}` : ""} · ${c.leagueName.trim()}`,
     runs_label: c.runsLabel,
     faab: c.faab,

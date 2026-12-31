@@ -782,13 +782,13 @@ async function main() {
             const strip = renderToStaticMarkup(SeasonStrip({ week: wk, standing: null, totalTeams: teamsIn(lid), verdict: l.verdict ?? null, playoff: l.playoff ?? null, planHref: "#plan" }) ?? React.createElement("i")).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
             const oneSeason = isOneSeasonKind(l.kind);
             const planText = oneSeason
-              ? JSON.stringify(buildSeasonPlan(l, { claim: null, hold: seasonPlanHold(l), rankedOut: null }))
+              ? JSON.stringify(buildSeasonPlan(l, { claim: null, hold: seasonPlanHold(l) }))
               : l.plan
                 ? JSON.stringify(planCardFor(l, l.plan, ns.season_start_date ?? null, null, false, { now }))
                 : "";
             const pageText = `${strip} ${planText}`;
             if (oneSeason && process.env.SCENARIO_OUT) {
-              const card = buildSeasonPlan(l, { claim: null, hold: seasonPlanHold(l), rankedOut: null });
+              const card = buildSeasonPlan(l, { claim: null, hold: seasonPlanHold(l) });
               dumpRender(`${sc.name}-seasonplan-${lid}`, renderToStaticMarkup(SeasonPlanCardView({ card, leagueName: name, kind: l.kind === "best_ball" ? "best_ball" : "redraft" })), `${card.means}`);
             }
             const kind = l.playoff?.status.kind ?? null;

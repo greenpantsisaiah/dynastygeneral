@@ -68,7 +68,11 @@ async function main() {
   const live = buildTradeDeskModel({ ownerName: owner, tier: "pro", resultsWeek, leagues: drifted, seasonStartDate: ns.season_start_date, now });
   const pinned = pinEmailedClaims({ model: live, emailed });
   const home = buildDecisionItems({ model: pinned, season: ns.season });
-  const homeClaims = home.items.filter((i): i is ClaimItem => i.kind === "claim");
+  const everyClaim = home.items.filter((i): i is ClaimItem => i.kind === "claim");
+  const homeClaims = everyClaim.filter((c) => c.delivery.emailed);
+  // The leagues the email's cap left out show their own claim, after the emailed ones (#989).
+  const appOnly = everyClaim.filter((c) => !c.delivery.emailed);
+  check("app-only claims come last, one per league the email named no claim in", everyClaim.slice(homeClaims.length).every((c) => appOnly.includes(c)) && appOnly.every((c) => !emailedClaimItems.some((e) => e.league_id === c.league_id)), appOnly.map((c) => c.title).join(" | "));
   check("/home claim titles equal the email's", JSON.stringify(homeClaims.map((c) => c.title)) === JSON.stringify(emailedClaimItems.map((c) => c.title)), homeClaims.map((c) => c.title).join(" | "));
   check("/home claim ids equal the email's (email links land)", homeClaims.every((c, i) => c.id === emailedClaimItems[i].id));
   check("/home headline names no live-only add", !/ Later\b/.test(home.digest.headline) && !/ Later\b/.test(home.digest.subline ?? ""), home.digest.headline);
@@ -78,7 +82,7 @@ async function main() {
   const taken = live.leagues.map((l) => (l.leagueId === first.leagueId ? { ...l, rosteredIds: [...(l.rosteredIds ?? []), first.add.id] } : l));
   const afterTaken = pinEmailedClaims({ model: { ...live, leagues: taken }, emailed });
   check("the rostered add is gone", !(afterTaken.claims ?? []).some((c) => c.add.id === first.add.id));
-  check("no live claim fills its place until the next brief", !(afterTaken.claims ?? []).some((c) => c.add.id.endsWith("-later")));
+  check("no live claim fills its place until the next brief", !(afterTaken.claims ?? []).some((c) => c.leagueId === first.leagueId && c.add.id.endsWith("-later")));
   if (first.drop) {
     const dropped = live.leagues.map((l) => (l.leagueId === first.leagueId ? { ...l, myPlayerIds: (l.myPlayerIds ?? []).filter((id) => id !== first.drop!.id) } : l));
     check("a claim whose drop already left the roster drops off", !(pinEmailedClaims({ model: { ...live, leagues: dropped }, emailed }).claims ?? []).some((c) => c.add.id === first.add.id));
@@ -117,7 +121,9 @@ async function main() {
   }
 
   console.log("\n4. No emailed claims: /home reads the live claims");
-  check("live claims pass through untouched", pinEmailedClaims({ model: live, emailed: null }) === live);
+  const unpinned = pinEmailedClaims({ model: live, emailed: null }).claims ?? [];
+  check("the live claims pass through first, untouched", (live.claims ?? []).every((c, i) => unpinned[i] === c));
+  check("then every claim the email's cap would cut (#989)", unpinned.length === (live.claims ?? []).length + (live.appClaims ?? []).length && unpinned.length === live.leagues.flatMap((l) => l.waivers ?? []).length, String(unpinned.length));
 
   console.log(`\n${passed} passed, ${failed} failed`);
   if (failed) process.exit(1);

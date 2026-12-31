@@ -156,7 +156,6 @@ import { PostureBanner } from "@/components/league/posture-banner";
 import { PlanCardView } from "@/components/league/plan-card";
 import { SeasonPlanCardView } from "@/components/league/season-plan-card";
 import { buildSeasonPlan, isOneSeasonKind, seasonPlanHold } from "@/lib/strategy/posture/season-plan";
-import { rankedOutHolds } from "@/lib/email/trade-desk/model";
 import { gameClockFor } from "@/lib/decisions/game-clock";
 import { otherPlansForLeague, planCardFor, planDots } from "@/lib/email/trade-desk/plans";
 import { FuturePickCabinet } from "@/components/league/future-pick-cabinet";
@@ -2358,7 +2357,6 @@ async function LeagueHub({
         return buildSeasonPlan(seasonLeague, {
           claim: weekMoves?.claims[0]?.claim ?? null,
           hold,
-          rankedOut: rankedOutHolds(weekInputs?.leagues ?? []).find((h) => h.leagueId === leagueId) ?? null,
           // The "This week" block above already prints this hold as a card.
           holdShown: !!hold && !!weekMoves?.holds.some((h) => h.line === hold.line),
           now: new Date(),
